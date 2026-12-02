@@ -24,8 +24,8 @@ from njord.models import Base
 UNSAFE = {"POST", "PUT", "PATCH", "DELETE"}
 LOGIN = ("POST", "/api/auth/login")
 # First run: nobody can sign in yet, so setup is guarded by its one-time code instead (test_setup).
-SETUP = ("POST", "/api/setup")
-NO_SESSION_WRITES = {LOGIN, SETUP}
+SETUP = {("POST", "/api/setup"), ("POST", "/api/setup/check")}
+NO_SESSION_WRITES = {LOGIN, *SETUP}
 
 
 def _calls(dependant):

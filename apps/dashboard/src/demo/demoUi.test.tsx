@@ -88,7 +88,7 @@ describe('the demo build', () => {
   it('has no sign-out: there is nobody to sign out', async () => {
     demo()
     renderAt(<SettingsPage />, '/settings/security', '/settings/:section?')
-    expect(await screen.findByRole('heading', { name: 'Sign-in and security' })).toBeInTheDocument()
+    expect(await screen.findByRole('heading', { name: 'Change your password' })).toBeInTheDocument()
     expect(screen.queryByRole('button', { name: 'Sign out' })).not.toBeInTheDocument()
 
     vi.stubGlobal('matchMedia', windowWidth(400))

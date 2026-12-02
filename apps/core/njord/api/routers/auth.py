@@ -1,6 +1,6 @@
 from fastapi import APIRouter, Depends, HTTPException, Request, Response
 from pydantic import BaseModel, Field
-from sqlalchemy import select
+from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
 from njord.accounts.people import check_sign_in
@@ -34,7 +34,7 @@ def login(body: LoginIn, request: Request, response: Response, db: Session = Dep
         request.app.state.ip_limiter.check(request.client.host if request.client else "?")
     except RateLimited:
         raise HTTPException(status_code=429, detail="Too many attempts, try again later") from None
-    user = db.scalar(select(User).where(User.username == body.username))
+    user = db.scalar(select(User).where(func.lower(User.username) == body.username.lower()))
     ok = verify_password(body.password, user.password_hash if user else _DUMMY_HASH)
     if user is None or not ok:
         record_audit(db, None, "auth.login_failed", "", {"reason": "bad_credentials"})
@@ -101,6 +101,10 @@ def change_password(
         record_audit(db, ctx.user.id, "auth.password_change_refused", f"user:{ctx.user.id}")
         db.commit()
         raise HTTPException(status_code=403, detail="The current password is not right")
+    if body.new == body.current:
+        raise HTTPException(
+            status_code=422, detail="Choose a password different from the current one"
+        )
     check_sign_in(ctx.user.username, body.new)
     ctx.user.password_hash = hash_password(body.new)
     revoke_other_sessions(db, ctx.user.id, ctx.session.id)

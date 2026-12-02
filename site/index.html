@@ -243,7 +243,7 @@
     <div class="install">
       <div class="install__copy">
         <h2 id="i-title" class="h2">Run it on your computer</h2>
-        <p class="lede">You need Docker, or Python 3.15 and Node.js 26 on macOS or Linux (the README has both ways). The demo household is Alex and Sam, so create your sign-in as Alex to look around.</p>
+        <p class="lede">You need Docker, or Python 3.15 and Node.js 26 on macOS or Linux (the README has both ways). Then open it in your browser: four short steps set up your household, with any number of people.</p>
         <div class="fit">
           <div>
             <h3 class="heading">Made for</h3>
@@ -262,9 +262,8 @@
         </div>
 <pre id="install-code"><code>git clone https://github.com/Merk87/njord.git && cd njord
 
-docker compose up -d   # http://localhost:8090
-docker compose run --rm njord create-user --username you --member Alex
-docker compose run --rm njord seed-demo</code></pre>
+docker compose up -d        # http://localhost:8090
+docker compose logs njord   # the setup code for your first visit</code></pre>
       </div>
     </div>
   </section>

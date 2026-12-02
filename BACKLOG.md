@@ -27,7 +27,6 @@ See `security/THREAT_MODEL.md` for the model and `security/HARDENING.md` for dep
 - **P1** Before any non-local deployment (Phase 6): HTTPS with `NJORD_COOKIE_SECURE=true`, a restricted `NJORD_ALLOWED_HOSTS`, a reverse proxy that passes the client address (the login rate limiter keys on it), MFA, off-site encrypted backups.
 - **P2** Rate limiting is in memory and per process: it resets on restart. Fine for one local process.
 - **P2** Sessions have a fixed lifetime (default 12 hours) and no "sign out everywhere" button.
-- **P2** No password change screen: change it with the CLI (create a new user) until one exists.
 - **P2** The Content-Security-Policy allows inline styles (the charting library sets styles on SVG elements at run time). Scripts are `'self'` only.
 - **P2** Multipart uploads are parsed by the framework before the handler's own size check; the request-size middleware bounds this (64 MB uploads, 1 MB JSON), but a streaming parser with per-file limits would be tighter.
 - **P3** Run PDF parsing in a separate low-privilege process with CPU and memory limits (today it runs in-process with caps on pages, text, decompressed size and time).
@@ -40,7 +39,7 @@ Live bank aggregation and screen scraping (ADR 0008), payment initiation, compan
 - **P2** Transactions has no person filter on the server: the person switch narrows the newest page in the browser and says so. Add `view=` (or `member_id=`) to `GET /transactions`.
 - **P2** Totals the redesign shows as counts because the browser must not add money: per-person and per-institution totals on Accounts, "£4,612 a month out" on Scheduled money, the four "What it is made of" buckets. Add them to `reporting` if wanted.
 - **P2** Overpayment allowance ("of £19,040 allowed") and ISA allowance used this tax year: no data yet.
-- **P2** "Add a person", password change and loading or removing the demo household from the browser: no endpoints yet.
+- **P2** Removing the demo household from the browser: no endpoint yet (people, sign-ins and passwords are managed in Settings).
 - **P3** Search is plain matching (v1); natural-language questions ("Food this year") are out of scope.
 - **P3** "Share with Sam" on the month summary (left out in v1).
 - **P3** No automated axe run: the dashboard has no axe dependency. Accessibility is covered by role/name tests, keyboard tests and a manual pass.

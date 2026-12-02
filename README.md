@@ -40,18 +40,38 @@ The quickest way. You need Docker with Compose.
 
 ```bash
 git clone https://github.com/Merk87/njord.git && cd njord
-docker compose up -d                          # builds the image and starts Njord on http://localhost:8090
-docker compose run --rm njord create-user --username you --member "Your name"   # your sign-in (prompts for a password)
-docker compose run --rm njord seed-demo       # optional: the synthetic demo household (sign in as --member Alex)
+docker compose up -d          # builds the image and starts Njord on http://localhost:8090
+docker compose logs njord     # the one-time setup code for your first visit
 ```
 
+Open http://localhost:8090 and follow the four steps: the setup code, the people in your household (any number), your sign-in, and the reporting currency. Everyone else's sign-ins are given later in Settings > Household and people.
+
 - **Your data** lives in the `njord-data` volume: it survives `docker compose down` and rebuilds; `docker compose down -v` deletes it.
-- **First run:** while nobody can sign in, Njord prints a one-time setup code in its log (`docker compose logs njord`). The browser setup screens that use it are on their way; until then, create the first sign-in with `create-user` as above.
+- **First run:** while nobody can sign in, Njord prints a one-time setup code in its log; it works once and only until setup is done. Prefer the terminal? `docker compose run --rm njord create-user --username you --member "Your name"` makes a sign-in instead. The reporting currency is chosen once, at setup (`NJORD_REPORTING_CURRENCY` is only its default).
 - **Any command** runs the same way: `docker compose run --rm njord create-user …` for another person, `docker compose run --rm njord backup --out /data/backups/njord.njordbak`, then `docker compose cp njord:/data/backups ./backups` to take the backup off the container.
 - **Settings** go in a `.env` beside `compose.yaml`: `NJORD_PORT` (default 8090), `NJORD_FX_AUTO_FETCH` (off by default), `NJORD_REPORTING_CURRENCY`.
 - **Update:** `git pull && docker compose up -d --build`.
 
 The container runs as an unprivileged user with a read-only filesystem, no Linux capabilities and its port published on `127.0.0.1` only. It is for your own machine, not a server: read [`security/HARDENING.md`](security/HARDENING.md) before putting Njord anywhere else.
+
+### Open it from other devices at home
+
+One computer runs Njord; phones and laptops on the same Wi-Fi open it in their browser. `compose.home.yaml` puts [Caddy](https://caddyserver.com/) in front of Njord with HTTPS from its own local certificate authority, so passwords, the session and your figures are encrypted on the network. Njord itself is then reachable only through Caddy.
+
+```bash
+# NJORD_HOST: this computer's address on your network, e.g. 192.168.1.20 or my-mac.local
+NJORD_HOST=192.168.1.20 docker compose -f compose.yaml -f compose.home.yaml up -d
+```
+
+To use it every time, put `NJORD_HOST=192.168.1.20` and `COMPOSE_FILE=compose.yaml:compose.home.yaml` in `.env` and run `docker compose up -d`. Then open `https://192.168.1.20` on any device at home.
+
+**Trust the certificate once per device.** Browsers warn about it until each device trusts Njord's local authority. Copy it out with `docker compose cp caddy:/data/caddy/pki/authorities/local/root.crt ./njord-home-ca.crt`, then install `njord-home-ca.crt`: on macOS in Keychain Access (set it to Always Trust); on iPhone or iPad open the file, install the profile in Settings, then turn it on in Settings > General > About > Certificate Trust Settings; on Android in Settings > Security > Encryption and credentials > Install a certificate > CA certificate; on Windows double-click it and install it in "Trusted Root Certification Authorities". The authority lives in the `caddy-data` volume and lasts ten years; keep the volume, or every device has to trust a new one.
+
+Good to know:
+- Give the computer a fixed address on your router (a DHCP reservation), or use its `.local` name, so the address in `NJORD_HOST` keeps working.
+- The setup code still guards the first run: someone on the Wi-Fi cannot claim Njord without the code from this computer's terminal.
+- Ports 80 and 443 are published on every network interface (`NJORD_HOME_BIND` narrows it to one address, `NJORD_HTTPS_PORT` and `NJORD_HTTP_PORT` move them). Do not forward them on your router: this is for your home network, not the internet.
+- With Docker Desktop (macOS, Windows) every device may appear to Njord with the same address, so the sign-in limits count them together.
 
 ## Requirements (to run it from source)
 
@@ -69,13 +89,10 @@ cp .env.example .env            # optional; defaults work for local use
 python3.15 -m venv apps/core/.venv
 apps/core/.venv/bin/pip install -e 'apps/core[dev]'
 apps/core/.venv/bin/python -m njord.cli init-db
-apps/core/.venv/bin/python -m njord.cli create-user --username you --member "Your name"   # prompts for a password (12+ characters)
-apps/core/.venv/bin/python -m njord.cli seed-demo       # optional: a synthetic demo household, flagged as demo in the UI
-
 scripts/serve.sh                # builds the dashboard and serves API + dashboard on http://localhost:8090
 ```
 
-`create-user` is run once per person who signs in; the household can have any number of people, and the same `--member` name links a sign-in to an existing person. Passwords and backup passphrases are always prompted for, never passed on the command line.
+The first time, `serve.sh` prints a one-time setup code: open http://localhost:8090 and the setup asks for it, then for your household and your sign-in. From the terminal instead, `apps/core/.venv/bin/python -m njord.cli create-user --username you --member "Your name"` makes a sign-in (it prompts for a password of 12 or more characters), and `seed-demo` fills an empty database with the synthetic demo household. Passwords and backup passphrases are always prompted for, never passed on the command line.
 
 ### Try it without your own data
 

@@ -94,3 +94,47 @@ def test_you_change_your_password_with_the_current_one_and_other_sessions_end(ap
     short = client.put("/api/auth/password", json={"current": NEW_PASSWORD, "new": "short"})
     assert short.status_code == 422
     assert "auth.password_change" in audit_actions(app)
+
+
+def test_settings_lists_each_person_with_their_sign_in_and_what_they_own(client):
+    robin = client.post("/api/members", json={"name": "Robin"}).json()
+    make_account(
+        client,
+        "Joint",
+        "current",
+        owners=[{"member_id": 1, "share_bp": 5000}, {"member_id": 2, "share_bp": 5000}],
+    )
+    people = {p["name"]: p for p in client.get("/api/people").json()}
+    assert people["Alex"]["sign_in"]["username"] == "alex" and people["Alex"]["accounts"] == 1
+    assert people["Sam"]["accounts"] == 1
+    assert people["Robin"] == {
+        "id": robin["id"],
+        "name": "Robin",
+        "sign_in": None,
+        "accounts": 0,
+        "flows": 0,
+    }
+
+
+def test_anyone_can_give_another_person_a_new_password_which_ends_their_sessions(app, client):
+    sam_client = TestClient(app)
+    sam_client.post("/api/auth/login", json={"username": "sam", "password": PASSWORD})
+    users = {u["username"]: u["id"] for u in client.get("/api/users").json()}
+    r = client.put(f"/api/users/{users['sam']}/password", json={"new": NEW_PASSWORD})
+    assert r.status_code == 204
+    assert sam_client.get("/api/auth/me").status_code == 401
+    login = TestClient(app).post(
+        "/api/auth/login", json={"username": "sam", "password": NEW_PASSWORD}
+    )
+    assert login.status_code == 200
+    # Your own goes through Sign-in and security, with the current one.
+    assert (
+        client.put(f"/api/users/{users['alex']}/password", json={"new": NEW_PASSWORD}).status_code
+        == 422
+    )
+    assert "sign_in.password_set" in audit_actions(app)
+
+
+def test_a_new_password_must_differ_from_the_current_one(client):
+    r = client.put("/api/auth/password", json={"current": PASSWORD, "new": PASSWORD})
+    assert r.status_code == 422

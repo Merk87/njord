@@ -9,12 +9,12 @@ import Accounts from './pages/accounts/Accounts'
 import CashPlan from './pages/cashplan/CashPlan'
 import MoneyFlow from './pages/flow/MoneyFlow'
 import CloseMonth from './pages/inbox/CloseMonth'
-import Login from './pages/Login'
 import More from './pages/More'
 import Overview from './pages/overview/Overview'
 import PlanPage from './pages/plan/PlanPage'
 import SettingsPage from './pages/settings/SettingsPage'
 import TransactionsPage from './pages/transactions/TransactionsPage'
+import SignedOut from './pages/setup/SignedOut'
 
 // Every screen has an address. The addresses of the pages the redesign replaced redirect to the
 // screen that took their place, so old bookmarks still land somewhere sensible.
@@ -23,7 +23,7 @@ export default function App() {
   if (state.status === 'loading') {
     return <p className="grid min-h-screen place-items-center bg-page text-muted">Loading…</p>
   }
-  if (state.status === 'anon') return <Login onLoggedIn={signedIn} />
+  if (state.status === 'anon') return <SignedOut onSignedIn={signedIn} />
 
   return (
     <HouseholdProvider>

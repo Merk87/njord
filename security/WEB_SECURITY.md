@@ -15,7 +15,7 @@ GET routes never change state. The one deliberate exception is the audit note wr
 
 ### Every state-changing route
 
-Generated from the routers by `apps/core/tests/test_csrf.py`, which reads the same list. Two state-changing routes have no CSRF token because no session exists yet: `POST /api/auth/login` (protected by the Origin check, JSON-only bodies and the rate limiter) and `POST /api/setup`, the first run. Setup also needs the one-time setup code the server prints in its own output while nobody can sign in (about 59 bits, compared in constant time, 5 attempts per 5 minutes per address), and it closes for good once the first sign-in exists. `GET /api/setup` answers only whether setup is needed.
+Generated from the routers by `apps/core/tests/test_csrf.py`, which reads the same list. Three state-changing routes have no CSRF token because no session exists yet: `POST /api/auth/login` (protected by the Origin check, JSON-only bodies and the rate limiter), and `POST /api/setup` and `POST /api/setup/check`, the first run. Setup also needs the one-time setup code the server prints in its own output while nobody can sign in (eight characters from 31, about 40 bits, compared in constant time; the check and the setup share a limit of 5 attempts per 5 minutes per address), and it closes for good once the first sign-in exists. `GET /api/setup` answers only whether setup is needed.
 
 | Method | Path | `csrf_protected` | Body |
 |---|---|---|---|
@@ -69,6 +69,7 @@ Generated from the routers by `apps/core/tests/test_csrf.py`, which reads the sa
 | PUT | `/api/transactions/{transaction_id}` | yes | JSON or none |
 | POST | `/api/users` | yes | JSON or none |
 | DELETE | `/api/users/{user_id}` | yes | JSON or none |
+| PUT | `/api/users/{user_id}/password` | yes | JSON or none |
 
 ### Tests (`apps/core/tests/test_csrf.py`)
 

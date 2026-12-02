@@ -2,10 +2,9 @@ import clsx from 'clsx'
 import { useState, type FormEvent, type ReactNode } from 'react'
 import { useParams } from 'react-router'
 import { api, errorText } from '../../api/client'
-import { useAuth } from '../../auth'
 import { PageHeader } from '../../components/shell/PageHeader'
 import { RouterLink } from '../../components/shell/RouterLink'
-import { Button, Card, ConfirmDelete, ErrorText, Input, Label, MoneyRow, PersonMark, SegmentedControl, Select } from '../../components/ui'
+import { Button, Card, ConfirmDelete, ErrorText, Input, Label, MoneyRow, SegmentedControl, Select } from '../../components/ui'
 import { isDemo, NOTHING_SAVED } from '../../demo/mode'
 import { now } from '../../lib/clock'
 import { isoDate, longDate } from '../../lib/dates'
@@ -15,6 +14,8 @@ import { useApi } from '../../lib/useApi'
 import { isWide, useSizeClass } from '../../lib/useUrlState'
 import { useTheme, type ThemePreference } from '../../theme'
 import type { FxRate } from '../../types'
+import { HouseholdPeople } from './People'
+import { SignInSecurity } from './Security'
 
 export const SECTIONS = [
   { id: 'household', title: 'Household and people', hint: 'Who shares the money' },
@@ -51,11 +52,11 @@ export default function SettingsPage() {
   }
 
   const body: Record<Section, ReactNode> = {
-    household: <Household />,
+    household: <HouseholdPeople />,
     appearance: <Appearance />,
     rates: <Rates />,
     data: <YourData />,
-    security: <Security />,
+    security: <SignInSecurity />,
   }
   return (
     <>
@@ -81,25 +82,6 @@ export default function SettingsPage() {
         <div className={wide ? 'col-span-9 max-w-3xl space-y-4' : 'col-span-12 space-y-4'}>{body[current]}</div>
       </div>
     </>
-  )
-}
-
-function Household() {
-  const { members } = useHousehold()
-  const { state } = useAuth()
-  return (
-    <Card title="Household and people">
-      <ul className="divide-y divide-line">
-        {members.map((m) => (
-          <li key={m.id} className="flex items-center gap-3 py-2.5 text-sm">
-            <PersonMark people={members} id={m.id} name={m.name} size="md" />
-            <span className="text-ink">{m.name}</span>
-            {state.status === 'authed' && state.user.member_id === m.id && <span className="text-small text-muted">signed in as {state.user.username}</span>}
-          </li>
-        ))}
-      </ul>
-      <p className="mt-3 text-small text-muted">Each person has a colour and an initial everywhere their money appears. Sign-ins for a person are added with the command line (`python -m njord.cli create-user`).</p>
-    </Card>
   )
 }
 
@@ -256,25 +238,6 @@ function YourData() {
             <CopyLine text="python -m njord.cli init-db" />
           </div>
         </div>
-      )}
-    </Card>
-  )
-}
-
-function Security() {
-  const { state, signOut } = useAuth()
-  return (
-    <Card title="Sign-in and security">
-      {state.status === 'authed' && (
-        <p className="text-sm text-ink">
-          Signed in as {state.user.username} ({state.user.member_name}).
-        </p>
-      )}
-      <p className="mt-2 text-small text-muted">A session ends when you sign out or after a fixed number of hours. Njord cannot change a password yet; new sign-ins are made with the command line (`create-user`).</p>
-      {!isDemo() && (
-        <Button variant="ghost" className="mt-3" onClick={() => void signOut()}>
-          Sign out
-        </Button>
       )}
     </Card>
   )

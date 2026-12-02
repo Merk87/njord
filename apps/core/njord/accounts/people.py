@@ -91,7 +91,8 @@ def add_sign_in(s: Session, member_id: int, username: str, password: str) -> Use
     check_sign_in(username, password)
     if s.get(HouseholdMember, member_id) is None:
         raise AccountError("no such person")
-    if s.scalar(select(User.id).where(func.lower(User.username) == username.lower())):
+    username = username.lower()  # sign-in ignores case, so usernames are kept in lowercase
+    if s.scalar(select(User.id).where(func.lower(User.username) == username)):
         raise AccountError("that username is taken")
     user = User(username=username, password_hash=hash_password(password), member_id=member_id)
     s.add(user)
@@ -109,3 +110,46 @@ def remove_sign_in(s: Session, user_id: int, current_user_id: int) -> None:
         s.delete(token)
     s.delete(user)
     s.flush()
+
+
+def set_password(s: Session, user_id: int, password: str, by_user_id: int) -> None:
+    """Someone else's new password (they lost theirs). Every session of theirs ends."""
+    if user_id == by_user_id:
+        raise AccountError("change your own password in Sign-in and security, with the current one")
+    user = s.get(User, user_id)
+    if user is None:
+        raise AccountError("no such sign-in")
+    check_sign_in(user.username, password)
+    user.password_hash = hash_password(password)
+    for token in s.scalars(select(SessionToken).where(SessionToken.user_id == user_id)):
+        s.delete(token)
+    s.flush()
+
+
+def list_people(s: Session) -> list[dict]:
+    """Everyone, in order, with their sign-in and how much they own (for Settings)."""
+    users = {u.member_id: u for u in s.scalars(select(User).order_by(User.id))}
+    accounts = dict(
+        s.execute(
+            select(AccountOwner.member_id, func.count(AccountOwner.account_id)).group_by(
+                AccountOwner.member_id
+            )
+        ).all()
+    )
+    flows = dict(
+        s.execute(
+            select(FlowOwner.member_id, func.count(FlowOwner.flow_id)).group_by(FlowOwner.member_id)
+        ).all()
+    )
+    return [
+        {
+            "id": m.id,
+            "name": m.name,
+            "sign_in": (
+                {"id": users[m.id].id, "username": users[m.id].username} if m.id in users else None
+            ),
+            "accounts": accounts.get(m.id, 0),
+            "flows": flows.get(m.id, 0),
+        }
+        for m in s.scalars(select(HouseholdMember).order_by(HouseholdMember.id))
+    ]

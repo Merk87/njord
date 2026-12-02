@@ -25,6 +25,9 @@ Requirements for any deployment beyond one household member's own machine. Njord
 - Image and dependency vulnerability scanning.
 - Behind Docker's port mapping every request seems to come from the bridge address, so the sign-in rate limiter cannot tell clients apart; a reverse proxy that forwards the client address is required beyond localhost.
 
+### Home network mode (`compose.home.yaml`)
+For one household's own Wi-Fi, not the internet: Caddy terminates HTTPS with a certificate from its local authority (`tls internal`) and forwards to Njord, which publishes no port of its own. Njord runs with `NJORD_COOKIE_SECURE=true` (Secure cookie, HSTS), `NJORD_ALLOWED_HOSTS` set to `NJORD_HOST`, and takes the client address from Caddy (`FORWARDED_ALLOW_IPS`), so sign-in limits see each device. Caddy runs as an unprivileged user (`docker/caddy.Dockerfile`) with no capabilities, `no-new-privileges` and a read-only filesystem; ports 80 and 443 are allowed by the container's own `net.ipv4.ip_unprivileged_port_start`. Its admin API is off. Do not forward its ports on the router; for access from outside the home, use the Host section above (VPN, no public exposure).
+
 ## Application
 - HTTPS (certificate approach decided in Phase 6).
 - MFA and device approval for sign-in.

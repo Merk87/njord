@@ -232,3 +232,12 @@ export interface FlowDetail {
   truncated: boolean
 }
 export interface FlowFocus extends FlowReport { node: FlowNode; breadcrumb: { id: string; label: string; value_minor?: number }[]; all_minor?: number }
+
+// Settings > Household and people: a person, their sign-in and what they own.
+export interface Person {
+  id: number
+  name: string
+  sign_in: { id: number; username: string } | null
+  accounts: number
+  flows: number
+}

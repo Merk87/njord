@@ -18,6 +18,10 @@ class PersonIn(BaseModel):
     name: str = Field(max_length=200)
 
 
+class NewPasswordIn(BaseModel):
+    new: str = Field(max_length=500)
+
+
 class SignInIn(BaseModel):
     member_id: int
     username: str = Field(max_length=100)
@@ -30,6 +34,12 @@ def members(_: AuthContext = Depends(auth), db: Session = Depends(get_db)):
         MemberOut(id=m.id, name=m.name)
         for m in db.scalars(select(HouseholdMember).order_by(HouseholdMember.id))
     ]
+
+
+@router.get("/people")
+def household_people(_: AuthContext = Depends(auth), db: Session = Depends(get_db)):
+    """Settings > Household and people: each person, their sign-in and what they own."""
+    return people.list_people(db)
 
 
 @router.post("/members", response_model=MemberOut, status_code=201)
@@ -96,4 +106,16 @@ def remove_sign_in(
 ):
     people.remove_sign_in(db, user_id, ctx.user.id)
     record_audit(db, ctx.user.id, "sign_in.remove", f"user:{user_id}")
+    db.commit()
+
+
+@router.put("/users/{user_id}/password", status_code=204)
+def set_password(
+    user_id: int,
+    body: NewPasswordIn,
+    ctx: AuthContext = Depends(csrf_protected),
+    db: Session = Depends(get_db),
+):
+    people.set_password(db, user_id, body.new, ctx.user.id)
+    record_audit(db, ctx.user.id, "sign_in.password_set", f"user:{user_id}")
     db.commit()

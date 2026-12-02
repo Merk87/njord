@@ -23,6 +23,7 @@ beforeEach(() => {
   vi.mocked(api.get).mockImplementation(async (path: string) => {
     if (path === '/meta') return meta
     if (path === '/members') return membersFixture
+    if (path === '/people') return [{ id: 1, name: 'Alex', sign_in: { id: 1, username: 'alex' }, accounts: 3, flows: 0 }, { id: 2, name: 'Sam', sign_in: null, accounts: 2, flows: 0 }]
     if (path.startsWith('/close/status')) return {}
     if (path === '/fx-rates') return [{ id: 1, as_of: '2026-01-01', base: 'USD', quote: 'GBP', rate: '0.80000000', source: 'manual' }]
     throw new Error(`unexpected ${path}`)
@@ -36,7 +37,7 @@ describe('Settings', () => {
     const page = at()
     const nav = await screen.findByRole('navigation', { name: 'Settings' })
     expect(within(nav).getByRole('link', { name: 'Household and people' })).toHaveAttribute('aria-current', 'page')
-    expect(await screen.findByText('Alex')).toBeInTheDocument()
+    expect(await screen.findByText('Signs in as alex · owns or shares 3 accounts')).toBeInTheDocument()
     await userEvent.click(within(nav).getByRole('link', { name: 'Exchange rates' }))
     expect(page.location()).toBe('/settings/rates')
   })
@@ -106,9 +107,9 @@ describe('Settings', () => {
     expect(await screen.findByText('Removing the demo household')).toBeInTheDocument()
   })
 
-  it('signs out (moved)', async () => {
+  it('signs out', async () => {
     at('security')
-    expect(await screen.findByText('Signed in as alex (Alex).')).toBeInTheDocument()
+    expect(await screen.findByText('Signed in as alex on this browser')).toBeInTheDocument()
     await userEvent.click(screen.getByRole('button', { name: /sign out/i }))
     expect(signOut).toHaveBeenCalled()
   })

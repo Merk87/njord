@@ -1,0 +1,42 @@
+# Njord on your home network: one computer runs it, phones and laptops on the same Wi-Fi open
+# https://<this computer's address>. Add to compose.yaml:
+#
+#   NJORD_HOST=192.168.1.20 docker compose -f compose.yaml -f compose.home.yaml up -d
+#
+# or put NJORD_HOST and COMPOSE_FILE=compose.yaml:compose.home.yaml in .env and use
+# `docker compose up -d`. Each device trusts Njord's local certificate once (see the README).
+services:
+  njord:
+    ports: !reset [] # reachable only through Caddy, never directly
+    environment:
+      NJORD_ALLOWED_HOSTS: '["${NJORD_HOST:?set NJORD_HOST to this computer''s address on the network}","localhost","127.0.0.1"]'
+      NJORD_COOKIE_SECURE: "true" # HTTPS only: Secure cookie and HSTS
+      FORWARDED_ALLOW_IPS: "*" # take the client address from Caddy (Njord is not published)
+
+  caddy:
+    build:
+      context: docker
+      dockerfile: caddy.Dockerfile
+    image: njord-caddy:local
+    depends_on: [njord]
+    environment:
+      NJORD_HOST: "${NJORD_HOST}"
+    ports:
+      - "${NJORD_HOME_BIND:-0.0.0.0}:${NJORD_HTTPS_PORT:-443}:443"
+      - "${NJORD_HOME_BIND:-0.0.0.0}:${NJORD_HTTP_PORT:-80}:80" # only redirects to HTTPS
+    volumes:
+      - caddy-data:/data # the local certificate authority: keep it, or every device trusts anew
+      - caddy-config:/config
+    sysctls:
+      net.ipv4.ip_unprivileged_port_start: 0 # ports 80 and 443 without root or capabilities
+    read_only: true
+    tmpfs:
+      - /tmp
+    cap_drop: [ALL]
+    security_opt:
+      - no-new-privileges:true
+    restart: unless-stopped
+
+volumes:
+  caddy-data:
+  caddy-config:
