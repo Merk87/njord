@@ -1,6 +1,7 @@
 import { screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { monthLabel } from '../../components/spending/MonthlyChart'
 import { membersFixture, metaFixture } from '../../test-fixtures'
 import { renderAt, windowWidth } from '../../test-utils'
 import type { CategoryRules, CategorySuggestions, SpendingReport } from '../../types'
@@ -171,7 +172,8 @@ describe('Spending', () => {
     expect(page.params().get('months')).toBe('24')
     await waitFor(() => expect(calls()).toContain('/reports/spending?months=24'))
     await userEvent.click(within(card).getByRole('button', { name: 'View as table' }))
-    expect(within(card).getByRole('table')).toHaveTextContent('Nov ’26 (incomplete)')
+    // The short month comes from the runtime's locale data ("Nov ’26" or "Nov 26"): ask the same formatter.
+    expect(within(card).getByRole('table')).toHaveTextContent(`${monthLabel('2026-11')} (incomplete)`)
   })
 
   it('compares each category with a usual month and shows who the money goes to', async () => {
