@@ -13,7 +13,4 @@ Plain HTML, CSS and a little JavaScript: no build step, no dependencies, and no 
 
 Preview locally: `python3 -m http.server -d site 8000`, then open http://localhost:8000.
 
-One-off setup:
-
-1. Move `site/deploy/pages.yml` to `.github/workflows/pages.yml` and push it (the workflow file has to be pushed by you: automated tools cannot add workflows).
-2. In the repository settings, under Pages, set Source to "GitHub Actions".
+Publishing: `.github/workflows/pages.yml` deploys `site/` to GitHub Pages on every push to `main` that touches it (Pages source: "GitHub Actions"). Run it by hand from the Actions tab with "Run workflow".

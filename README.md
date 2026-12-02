@@ -2,6 +2,8 @@
 
 Private, self-hosted personal finance and net-worth tracking for a two-person UK household.
 
+Website: [merk87.github.io/njord](https://merk87.github.io/njord/) (the landing page lives in [`site/`](site/README.md)).
+
 Njord runs on your own computer. It reads the statements you download from your banks (CSV and PDF), keeps everything in one SQLite file, and shows you what you own, what you owe and where the money goes. It never logs in to a bank and never asks for a bank credential.
 
 > **Status: early, single-household software.** It was built for one real household and is published so others can read, run and adapt it. It is not a hosted service, has no support, and has only been run locally on one machine. Read the [disclaimer](#disclaimer) and [security model](#privacy-and-security-model) before trusting it with real data.
