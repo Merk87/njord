@@ -45,10 +45,11 @@ export function DayByDay({ a, days, onDays, moved }: { a: PlannerAccount; days: 
           <ResponsiveContainer width="100%" height={260} initialDimension={{ width: 640, height: 260 }}>
             <LineChart data={data} margin={{ top: 22, right: 16, left: 8, bottom: 22 }}>
               <XAxis dataKey="on" hide />
-              <YAxis hide domain={[(min: number) => Math.min(min, a.buffer_minor), 'dataMax']} />
+              {/* The buffer is always in range, so its line still shows when the balance stays under it */}
+              <YAxis hide domain={[(min: number) => Math.min(min, a.buffer_minor), (max: number) => Math.max(max, a.buffer_minor)]} />
               <Tooltip formatter={(v) => formatMinor(Number(v), c)} labelFormatter={(l) => longDate(String(l))} contentStyle={{ background: p.surface, border: 'none', borderRadius: 12, color: p.ink }} />
               {a.buffer_minor > 0 && (
-                <ReferenceLine y={a.buffer_minor} stroke={p.warn} strokeDasharray="4 4" label={{ value: `Buffer ${formatWhole(a.buffer_minor, c)}`, position: 'insideBottomLeft', fill: p.muted, fontSize: 12 }} />
+                <ReferenceLine y={a.buffer_minor} stroke={p.warn} strokeDasharray="4 4" label={{ value: `Buffer ${formatWhole(a.buffer_minor, c)}`, position: 'insideBottomRight', fill: p.warn, fontSize: 12 }} />
               )}
               <Line type="stepAfter" dataKey="before" name="If nothing moves" stroke={p.assets} strokeWidth={2.5} dot={false} isAnimationActive={!reduced} />
               {showAfter && <Line type="stepAfter" dataKey="after" name="After the move" stroke={p.ok} strokeWidth={2} strokeDasharray="6 5" dot={false} isAnimationActive={!reduced} />}

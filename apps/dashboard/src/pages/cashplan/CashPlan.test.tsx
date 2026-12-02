@@ -1,6 +1,6 @@
 import { screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, onTestFinished, vi } from 'vitest'
 import { ApiError } from '../../api/client'
 import { membersFixture, metaFixture } from '../../test-fixtures'
 import { renderAt, windowWidth } from '../../test-utils'
@@ -97,6 +97,18 @@ describe('Cash plan', () => {
     handlers['/planner'] = () => ({ ...plan, shortfall_minor: 50000 })
     renderAt(<CashPlan />, '/cash-plan')
     expect(await screen.findByRole('alert')).toHaveTextContent('No current account can cover this without dropping below its own buffer.')
+  })
+
+  it('still draws the buffer line when the balance stays under it the whole time', async () => {
+    // jsdom has no layout: give the chart a size so Recharts draws it
+    const rect = vi.spyOn(HTMLElement.prototype, 'getBoundingClientRect').mockReturnValue(DOMRect.fromRect({ width: 640, height: 260 }))
+    onTestFinished(() => rect.mockRestore())
+    const under = { ...plan.accounts[1], opening_minor: 30000, lowest_minor: 20000, lowest_before_minor: 20000, daily: days([30000, 25000, 20000]), daily_before: days([30000, 25000, 20000]) }
+    handlers['/planner'] = () => ({ ...plan, transfers: [], accounts: [plan.accounts[0], under] })
+    renderAt(<CashPlan />, '/cash-plan?account=2')
+    const chart = await screen.findByRole('region', { name: /Joint Bills, day by day/ })
+    await waitFor(() => expect(chart.querySelector('.recharts-line')).not.toBeNull())
+    expect(chart.querySelector('.recharts-reference-line')).not.toBeNull()
   })
 
   it('says nothing needs moving when the account stays above its buffer', async () => {
