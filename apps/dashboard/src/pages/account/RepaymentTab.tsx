@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react'
 import { Line, LineChart, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts'
-import { api, ApiError } from '../../api/client'
+import { api, errorText } from '../../api/client'
 import { DataTable, TableToggle, useTableView } from '../../components/charts/TableView'
 import { Badge, Button, Card, ConfirmDelete, ErrorState, ErrorText, Input, Modal, Skeleton } from '../../components/ui'
 import { isValidAmount } from '../../lib/amount'
@@ -11,8 +11,8 @@ import { useApi } from '../../lib/useApi'
 import { usePalette } from '../../theme'
 import type { Account, Mortgage, ScheduleRow } from '../../types'
 import { MortgageTermForm, OverpaymentForm, PdfImport, SetupForm } from './forms/mortgageForms'
+import { tooltipStyle } from '../../components/charts/common'
 
-const fail = (e: unknown) => (e instanceof ApiError ? e.message : 'Could not reach the server')
 const STATEMENT_TOLERANCE = 1000 // £10: a projection this close to the statement agrees
 
 const ordinal = (n: number) => `${n}${n % 10 === 1 && n !== 11 ? 'st' : n % 10 === 2 && n !== 12 ? 'nd' : n % 10 === 3 && n !== 13 ? 'rd' : 'th'}`
@@ -29,10 +29,10 @@ const thin = (rows: ScheduleRow[]) => rows.filter((_, i) => i % 3 === 2 || i ===
 
 function Fact({ label, value, hint }: { label: string; value: string; hint?: string }) {
   return (
-    <div className="rounded-[20px] bg-surface p-4 shadow-tile">
-      <p className="text-[13px] text-muted">{label}</p>
+    <div className="rounded-tile-compact bg-surface p-4 shadow-tile">
+      <p className="text-small text-muted">{label}</p>
       <p className="figure mt-1 text-question text-ink">{value}</p>
-      {hint && <p className="text-[13px] text-muted">{hint}</p>}
+      {hint && <p className="text-small text-muted">{hint}</p>}
     </div>
   )
 }
@@ -63,7 +63,7 @@ export function RepaymentTab({ account, onChanged }: { account: Account; onChang
       onChanged()
       return true
     } catch (e) {
-      setError(fail(e))
+      setError(errorText(e))
       return false
     }
   }
@@ -111,7 +111,7 @@ export function RepaymentTab({ account, onChanged }: { account: Account; onChang
                   <LineChart data={data} margin={{ top: 8, right: 8, left: 4, bottom: 0 }}>
                     <XAxis dataKey="date" tickFormatter={(d) => String(d).slice(0, 4)} stroke={p.muted} tick={{ fill: p.muted, fontSize: 12 }} minTickGap={48} tickLine={false} />
                     <YAxis hide />
-                    <Tooltip formatter={(v) => formatMinor(Number(v), c)} labelFormatter={(l) => longDate(String(l))} contentStyle={{ background: p.surface, border: 'none', borderRadius: 12, color: p.ink }} />
+                    <Tooltip formatter={(v) => formatMinor(Number(v), c)} labelFormatter={(l) => longDate(String(l))} {...tooltipStyle(p)} />
                     <Line type="monotone" dataKey="planned" name="As planned" stroke={p.assets} strokeWidth={2.5} dot={false} isAnimationActive={!reduced} />
                     {w && <Line type="monotone" dataKey="what" name="With the extra" stroke={p.ok} strokeWidth={2.5} strokeDasharray="6 5" dot={false} isAnimationActive={!reduced} />}
                   </LineChart>
@@ -126,7 +126,7 @@ export function RepaymentTab({ account, onChanged }: { account: Account; onChang
                 rows={data.map((d) => [longDate(d.date), formatMinor(d.planned, c), ...(w ? [d.what !== undefined ? formatMinor(d.what, c) : '–'] : [])])}
               />
             )}
-            <p className="mt-2 flex flex-wrap gap-x-4 gap-y-1 text-[13px] text-muted">
+            <p className="mt-2 flex flex-wrap gap-x-4 gap-y-1 text-small text-muted">
               <span>Solid: as planned.</span>
               {w && (
                 <span className="text-ok">
@@ -144,7 +144,7 @@ export function RepaymentTab({ account, onChanged }: { account: Account; onChang
               </Button>
               <TableToggle on={table} onChange={setTable} />
             </div>
-            <p id="what-if-note" className="mt-1 text-[12px] text-muted">
+            <p id="what-if-note" className="mt-1 text-label text-muted">
               Trying a figure changes nothing; only “Add as a real overpayment” records one.
             </p>
           </Card>

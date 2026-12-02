@@ -22,7 +22,6 @@ export interface Palette {
   assets: string
   liabilities: string
   neutral: string
-  exposure: string
   // Money flow chart: where money comes from, and the three groups it ends up in
   flowSource: string
   flowHousing: string
@@ -45,7 +44,6 @@ export const palette: Record<Mode, Palette> = {
     assets: '#5b3df5',
     liabilities: '#c2361f',
     neutral: '#6b6b80',
-    exposure: '#007f86',
     flowSource: '#5b3df5',
     flowHousing: '#2f6fe0',
     flowEveryday: '#c4610a',
@@ -65,7 +63,6 @@ export const palette: Record<Mode, Palette> = {
     assets: '#9d8cff',
     liabilities: '#ff7d6b',
     neutral: '#8e8ea3',
-    exposure: '#3cc8c8',
     flowSource: '#9d8cff',
     flowHousing: '#6aa8ff',
     flowEveryday: '#f29a4a',
@@ -81,7 +78,6 @@ export const members: Record<Mode, readonly string[]> = {
   dark: ['#9d8cff', '#ff7fae', '#3cc8c8', '#ffa552', '#6aa8ff', '#b7d85a', '#d58cff', '#a3a3b5'],
 }
 
-export const memberColour = (mode: Mode, index: number): string => members[mode][index % members[mode].length]
 
 function luminance(hex: string): number {
   const channels = [1, 3, 5].map((i) => parseInt(hex.slice(i, i + 2), 16) / 255)

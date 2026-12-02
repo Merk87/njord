@@ -1,5 +1,5 @@
 import { useState } from 'react'
-import { api, ApiError } from '../../api/client'
+import { api, errorText } from '../../api/client'
 import OwnerShares, { isCompleteOwnership, type ShareValues } from '../../components/OwnerShares'
 import { Badge, Button, Card, ConfirmDelete, ErrorText } from '../../components/ui'
 import { now } from '../../lib/clock'
@@ -12,20 +12,19 @@ import type { Account, Member, SavingsAccount } from '../../types'
 import { DeleteDialog, ownersPayload } from './forms/accountForms'
 import { SavingsTermForm } from './forms/savingsForms'
 
-const fail = (e: unknown) => (e instanceof ApiError ? e.message : 'Could not reach the server')
 const SAVINGS = ['savings', 'cash_isa']
 
 function Fact({ label, value }: { label: string; value: string }) {
   return (
     <div>
-      <dt className="text-[13px] text-muted">{label}</dt>
+      <dt className="text-small text-muted">{label}</dt>
       <dd className="text-sm text-ink">{value}</dd>
     </div>
   )
 }
 
 // Details: what the account is, who owns it and in what shares, its savings rates, and closing or
-// deleting it (moved from the old Accounts and Savings pages).
+// deleting it.
 export function DetailsTab({ account, members, onChanged, onDeleted }: { account: Account; members: Member[]; onChanged: () => void; onDeleted: () => void }) {
   const [shares, setShares] = useState<ShareValues | null>(null)
   const [confirming, setConfirming] = useState(false)
@@ -47,7 +46,7 @@ export function DetailsTab({ account, members, onChanged, onDeleted }: { account
       onChanged()
       return true
     } catch (e) {
-      setError(fail(e))
+      setError(errorText(e))
       return false
     }
   }

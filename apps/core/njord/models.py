@@ -1,6 +1,6 @@
 """ORM tables. Money columns are integers (minor units / scaled rates); never Float or Numeric."""
 
-from datetime import UTC, date, datetime
+from datetime import date, datetime
 
 from sqlalchemy import (
     BigInteger,
@@ -13,12 +13,11 @@ from sqlalchemy import (
     String,
     Text,
     UniqueConstraint,
+    false,
 )
 from sqlalchemy.orm import DeclarativeBase, Mapped, mapped_column
 
-
-def _now() -> datetime:
-    return datetime.now(UTC).replace(tzinfo=None)
+from njord.dates import utc_now
 
 
 class Base(DeclarativeBase):
@@ -46,7 +45,7 @@ class SessionToken(Base):
     token_hash: Mapped[str] = mapped_column(String(64), unique=True)
     csrf_token: Mapped[str] = mapped_column(String(64))
     expires_at: Mapped[datetime] = mapped_column(DateTime)
-    created_at: Mapped[datetime] = mapped_column(DateTime, default=_now)
+    created_at: Mapped[datetime] = mapped_column(DateTime, default=utc_now)
 
 
 class Institution(Base):
@@ -92,7 +91,7 @@ class ImportBatch(Base):
     parser: Mapped[str] = mapped_column(String(50))
     status: Mapped[str] = mapped_column(String(20), default="committed")
     row_count: Mapped[int] = mapped_column(Integer, default=0)
-    created_at: Mapped[datetime] = mapped_column(DateTime, default=_now)
+    created_at: Mapped[datetime] = mapped_column(DateTime, default=utc_now)
     actor_user_id: Mapped[int | None] = mapped_column(Integer, nullable=True)
 
 
@@ -131,7 +130,7 @@ class FxRate(Base):
 class AuditEvent(Base):
     __tablename__ = "audit_event"
     id: Mapped[int] = mapped_column(Integer, primary_key=True)
-    at: Mapped[datetime] = mapped_column(DateTime, default=_now)
+    at: Mapped[datetime] = mapped_column(DateTime, default=utc_now)
     actor_user_id: Mapped[int | None] = mapped_column(Integer, nullable=True)
     action: Mapped[str] = mapped_column(String(60))
     target: Mapped[str] = mapped_column(String(120), default="")
@@ -223,7 +222,9 @@ class Position(Base):
     id: Mapped[int] = mapped_column(Integer, primary_key=True)
     account_id: Mapped[int] = mapped_column(ForeignKey("account.id", ondelete="CASCADE"))
     ticker: Mapped[str] = mapped_column(String(20))
-    kind: Mapped[str] = mapped_column(String(12), default="open_market")  # or "rsu"
+    kind: Mapped[str] = mapped_column(
+        String(12), default="open_market", server_default="open_market"
+    )  # or "rsu"
     as_of: Mapped[date] = mapped_column(Date)
     shares_micro: Mapped[int] = mapped_column(BigInteger)
     price_scaled: Mapped[int | None] = mapped_column(BigInteger, nullable=True)
@@ -351,7 +352,7 @@ class BankTransaction(Base):
     category: Mapped[str | None] = mapped_column(String(80), nullable=True)
     # True when a category rule gave the category, so changing the rule can move it; a category
     # the owner or the bank chose is never touched by a rule.
-    rule_applied: Mapped[bool] = mapped_column(default=False)
+    rule_applied: Mapped[bool] = mapped_column(default=False, server_default=false())
     excluded: Mapped[bool] = mapped_column(default=False)
     row_key: Mapped[str] = mapped_column(String(64))
     import_batch_id: Mapped[int | None] = mapped_column(
@@ -366,5 +367,5 @@ class MonthClose(Base):
     __tablename__ = "month_close"
     id: Mapped[int] = mapped_column(Integer, primary_key=True)
     month: Mapped[str] = mapped_column(String(7), unique=True)  # YYYY-MM
-    closed_at: Mapped[datetime] = mapped_column(DateTime, default=_now)
+    closed_at: Mapped[datetime] = mapped_column(DateTime, default=utc_now)
     closed_by: Mapped[int | None] = mapped_column(Integer, nullable=True)  # the user who closed it

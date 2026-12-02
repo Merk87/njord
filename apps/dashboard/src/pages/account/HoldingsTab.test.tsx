@@ -1,6 +1,6 @@
 import { render, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
-import { MemoryRouter } from 'react-router-dom'
+import { MemoryRouter } from 'react-router'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { ThemeProvider } from '../../theme'
 import type { Account } from '../../types'
@@ -35,7 +35,7 @@ const unvestedRsu = {
 }
 const data = {
   as_of: '2026-11-30',
-  summary: { owned_gbp_minor: 300000, unvested_gbp_minor: 3000000, foreign_gbp_minor: 915480, complete: true },
+  summary: { owned_gbp_minor: 300000, unvested_gbp_minor: 3000000, foreign_gbp_minor: 915480, complete: true, owned_by_account: [{ account_id: 20, owned_gbp_minor: 300000, complete: true }, { account_id: 21, owned_gbp_minor: 0, complete: true }] },
   holdings: [openMarket, unvestedRsu],
   foreign: [{
     account_id: 18, name: 'Revolut USD', currency: 'USD', native_minor: 1200000, gbp_minor: 915480, rate: '0.7629', since: '2026-11-16', fx_effect_minor: 3480,
@@ -82,6 +82,14 @@ describe('Holdings (moved from Markets)', () => {
     expect(within(card).getByText(/Paid £2,600\.00 at each day’s rate/)).toBeInTheDocument()
     expect(screen.getAllByRole('region', { name: 'ACME' })).toHaveLength(1)
     expect(screen.getByText('Prices from 30 November')).toBeInTheDocument()
+  })
+
+  it('shows what the account holds as the server added it up, and says when a rate is missing', async () => {
+    markets = { ...data, summary: { ...data.summary, owned_by_account: [{ account_id: 20, owned_gbp_minor: 123_456, complete: false }] } }
+    show(accounts[0])
+    const held = await screen.findByRole('region', { name: 'Held here' })
+    expect(held).toHaveTextContent('£1,235')
+    expect(held).toHaveTextContent('Some shares have no exchange rate yet and are not counted.')
   })
 
   it('does not fill an RSU card with zeros when nothing has vested, and lists the schedule', async () => {

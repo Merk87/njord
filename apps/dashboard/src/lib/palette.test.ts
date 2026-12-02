@@ -22,12 +22,12 @@ describe.each(['light', 'dark'] as const)('%s theme palette meets WCAG AA', (mod
     }
   })
   it('has chart colours distinguishable from the surface (3:1)', () => {
-    for (const colour of [p.assets, p.liabilities, p.neutral, p.exposure]) {
+    for (const colour of [p.assets, p.liabilities, p.neutral]) {
       expect(contrastRatio(colour, p.surface)).toBeGreaterThanOrEqual(3)
     }
   })
   it('keeps the chart series distinct from each other', () => {
-    const colours = [p.assets, p.liabilities, p.neutral, p.exposure]
+    const colours = [p.assets, p.liabilities, p.neutral]
     expect(new Set(colours).size).toBe(colours.length)
   })
 })

@@ -55,7 +55,7 @@ class OwnersIn(BaseModel):
     owners: list[OwnerShareIn] = Field(min_length=1)
 
 
-class CloseIn(BaseModel):
+class AccountCloseIn(BaseModel):
     on: date
 
 

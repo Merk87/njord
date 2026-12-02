@@ -18,9 +18,9 @@ def test_only_mortgage_accounts_can_be_configured(client):
     assert configure(client, current).status_code == 422
 
 
-def test_an_unconfigured_mortgage_is_listed_and_asks_for_setup(client):
+def test_an_unconfigured_mortgage_asks_for_setup(client):
     acct = mortgage(client)
-    row = client.get("/api/mortgages").json()[0]
+    row = client.get(f"/api/mortgages/{acct['id']}").json()
     assert row["account_id"] == acct["id"] and row["configured"] is False
 
 

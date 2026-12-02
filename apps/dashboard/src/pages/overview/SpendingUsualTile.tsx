@@ -15,7 +15,7 @@ export function UsualRows({ data, currency, rows = ROWS }: { data: AgainstUsual;
   return (
     <ul className="space-y-2.5">
       {shown.map((c) => {
-        const diff = c.usual_minor === null ? null : c.spending_minor - c.usual_minor
+        const diff = c.vs_usual_minor
         const words = diff === null ? 'no usual yet' : formatWhole(diff, currency) === formatWhole(0, currency) ? 'as usual' : `${formatWhole(diff, currency, { sign: true })} vs usual`
         const valueText = `${formatWhole(c.spending_minor, currency)}${diff === null ? '' : `, ${words}`}`
         return (
@@ -30,7 +30,7 @@ export function UsualRows({ data, currency, rows = ROWS }: { data: AgainstUsual;
               fillClassName={diff !== null && diff > 0 ? 'bg-flow-everyday' : 'bg-flow-everyday/50'}
             />
             <span className="figure text-right text-ink">{formatWhole(c.spending_minor, currency)}</span>
-            <span className={clsx('text-right text-[13px]', diff === null || words === 'as usual' ? 'text-muted' : diff > 0 ? 'text-danger' : 'text-ok')}>{words}</span>
+            <span className={clsx('text-right text-small', diff === null || words === 'as usual' ? 'text-muted' : diff > 0 ? 'text-danger' : 'text-ok')}>{words}</span>
           </li>
         )
       })}

@@ -1,4 +1,4 @@
-import { Navigate, Route, Routes } from 'react-router-dom'
+import { Navigate, Route, Routes } from 'react-router'
 import { useAuth } from './auth'
 import { AppShell } from './components/shell/AppShell'
 import { HouseholdProvider } from './lib/household'
@@ -16,8 +16,8 @@ import PlanPage from './pages/plan/PlanPage'
 import SettingsPage from './pages/settings/SettingsPage'
 import TransactionsPage from './pages/transactions/TransactionsPage'
 
-// Routes from the redesign spec (section 2). Old pages keep their old addresses until the screen
-// that replaces them exists; then the address becomes a redirect.
+// Every screen has an address. The addresses of the pages the redesign replaced redirect to the
+// screen that took their place, so old bookmarks still land somewhere sensible.
 export default function App() {
   const { state, signedIn } = useAuth()
   if (state.status === 'loading') {
@@ -49,7 +49,7 @@ export default function App() {
           <Route path="/snapshots" element={<Navigate to="/accounts" replace />} />
           <Route path="/mortgages" element={<MortgagesRedirect />} />
           <Route path="/savings" element={<Navigate to="/accounts?by=group" replace />} />
-                    <Route path="*" element={<Navigate to="/" replace />} />
+          <Route path="*" element={<Navigate to="/" replace />} />
         </Routes>
       </AppShell>
     </HouseholdProvider>

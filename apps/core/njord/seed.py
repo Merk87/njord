@@ -12,7 +12,6 @@ childminder starting tomorrow is a scheduled payment the contributions do not co
 plan sees Joint Bills dip below its buffer and suggests a move from Alex Current.
 """
 
-import calendar
 import hashlib
 import random
 from collections import Counter
@@ -23,6 +22,7 @@ from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from njord.accounts.service import create_account, create_institution, create_member
+from njord.dates import last_day
 from njord.flows.service import create_flow
 from njord.forecast.service import create_goal, set_growth
 from njord.ledger.snapshots import add_snapshot, set_fx_rate
@@ -257,10 +257,6 @@ class _Tx:
     category: str | None
 
 
-def _month_end(year: int, month: int) -> date:
-    return date(year, month, calendar.monthrange(year, month)[1])
-
-
 def _first_of(day: date, months_back: int) -> date:
     index = day.year * 12 + day.month - 1 - months_back
     return date(index // 12, index % 12 + 1, 1)
@@ -273,7 +269,7 @@ def _points(today: date) -> list[date]:
         month -= 1
         if month == 0:
             year, month = year - 1, 12
-        points.add(_month_end(year, month))
+        points.add(last_day(year, month))
     return sorted(points)
 
 
@@ -283,7 +279,7 @@ def _by_name(s: Session, model, name: str):
 
 def _month_rows(rng: random.Random, first: date, newest_complete: bool) -> list[_Tx]:
     """One month of payments on the three current accounts, before any top-up."""
-    last = _month_end(first.year, first.month)
+    last = last_day(first.year, first.month)
     rows: list[_Tx] = []
 
     def add(account: str, day: int, amount: int, description: str, category: str | None):
@@ -362,7 +358,7 @@ def _transactions(today: date) -> list[_Tx]:
     """Every payment of the demo, in date order, with Joint Bills topped up when it runs low."""
     rng = random.Random(20261201)
     current = date(today.year, today.month, 1)
-    month_end = _month_end(today.year, today.month)
+    month_end = last_day(today.year, today.month)
     # One account's statement for the current month is not in yet, so the month stays partial.
     cutoff = {ALEX: today, SAM: today, JOINT: min(today, month_end - timedelta(days=4))}
     out: list[_Tx] = []
@@ -409,7 +405,7 @@ def _add_transactions(
         month = f"{t.on.year:04d}-{t.on.month:02d}"
         batch = batches.get((t.account, month))
         if batch is None:
-            made = _month_end(t.on.year, t.on.month) + timedelta(days=2)
+            made = last_day(t.on.year, t.on.month) + timedelta(days=2)
             batch = ImportBatch(
                 file_sha256=hashlib.sha256(f"njord-demo|{t.account}|{month}".encode()).hexdigest(),
                 parser="demo/1",

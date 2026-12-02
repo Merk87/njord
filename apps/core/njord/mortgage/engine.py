@@ -12,6 +12,7 @@ from calendar import monthrange
 from dataclasses import dataclass
 from datetime import date, timedelta
 
+from njord.dates import month_end
 from njord.money import MAX_MINOR, PPM, div_half_even
 
 DAYS_IN_YEAR = 365
@@ -135,10 +136,6 @@ def _accrue(
     return div_half_even(numerator, DAYS_IN_YEAR * PPM), balance, overpaid
 
 
-def _last_day(on: date) -> date:
-    return date(on.year, on.month, monthrange(on.year, on.month)[1])
-
-
 def _month_end_row(
     start: date,
     balance: int,
@@ -152,7 +149,7 @@ def _month_end_row(
     is rebuilt by adding back what the anchor already reflects (the payment and any overpayments
     made since), so the month's interest is complete.
     """
-    end = _last_day(start) if start < _last_day(start) else _last_day(start + timedelta(days=1))
+    end = month_end(start) if start < month_end(start) else month_end(start + timedelta(days=1))
     base = date(end.year, end.month, 1) - timedelta(days=1)  # the previous month end
     pay_on = _payment_date(end.year, end.month, payment_day)
     payment_plan = _term_at(terms, pay_on).payment_minor
@@ -207,7 +204,7 @@ def _project_month_end(
         row = _month_end_row(start, balance, payment_day, terms, overpayments)
         # Only a whole month says anything: a part month starts after a payment the anchor
         # already reflects, while its interest covers the full month.
-        whole_month = row.start == _last_day(row.start)
+        whole_month = row.start == month_end(row.start)
         if (
             whole_month
             and row.payment < row.interest

@@ -80,7 +80,7 @@ def _minor(token: str, currency: str) -> int:
 def _date(month: str, day: str, year: str, names: dict[str, int]) -> date:
     try:
         return date(int(year), names[month], int(day))
-    except (KeyError, ValueError):
+    except KeyError, ValueError:
         raise ImportFormatError("the statement has an unreadable date") from None
 
 

@@ -3,6 +3,8 @@ import io
 import json
 import os
 import stat
+import tempfile
+from contextlib import closing
 from datetime import date, datetime
 
 import pytest
@@ -155,7 +157,8 @@ def test_new_backups_record_a_strong_scrypt_cost_and_old_ones_still_restore(popu
 
     # A format 1 file (fixed N = 2**15, as written by earlier versions) is still read.
     plain = tmp_path / "plain.db"
-    sqlite3.connect(str(db_path)).backup(sqlite3.connect(str(plain)))
+    with closing(sqlite3.connect(str(db_path))) as src, closing(sqlite3.connect(str(plain))) as dst:
+        src.backup(dst)
     salt, nonce = b"s" * 16, b"n" * 12
     old = eb.MAGIC_V1 + salt + nonce
     old += AESGCM(eb._key(PASS, salt, 2**15)).encrypt(nonce, plain.read_bytes(), eb.MAGIC_V1)
@@ -192,3 +195,27 @@ def test_overwriting_a_backup_keeps_it_private_and_leaves_no_partial_file(popula
     backup_encrypted(db_path, backup, PASS)
     assert stat.S_IMODE(os.stat(backup).st_mode) == 0o600
     assert [p.name for p in tmp_path.iterdir() if p.name.endswith(".partial")] == []
+
+
+def test_backing_up_a_database_that_is_not_there_fails_and_creates_nothing(tmp_path):
+    missing = tmp_path / "missing.db"
+    out = tmp_path / "backup.njordbak"
+    with pytest.raises(BackupError, match="no database"):
+        backup_encrypted(missing, out, PASS)
+    assert not missing.exists()
+    assert not out.exists()
+
+
+def test_the_copy_being_encrypted_never_touches_the_disk(populated, tmp_path, monkeypatch):
+    made: list[str] = []
+    real = tempfile.mkstemp
+
+    def watched(*args, **kwargs):
+        fd, name = real(*args, **kwargs)
+        made.append(name)
+        return fd, name
+
+    monkeypatch.setattr(tempfile, "mkstemp", watched)
+    db_path, _ = populated
+    backup_encrypted(db_path, tmp_path / "b.njordbak", PASS)
+    assert all(name.endswith(".partial") for name in made)  # only the encrypted output's temp file

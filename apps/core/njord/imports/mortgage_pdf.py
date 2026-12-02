@@ -44,7 +44,7 @@ def _money(text: str) -> int:
 def _day(day: str, month: str, year: int) -> date:
     try:
         return date(year, _MONTHS[month], int(day))
-    except (KeyError, ValueError):
+    except KeyError, ValueError:
         raise ImportFormatError("the mortgage PDF has an unreadable date") from None
 
 

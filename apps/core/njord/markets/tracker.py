@@ -322,11 +322,23 @@ def _summary(holdings: list[dict], foreign: list[dict]) -> dict:
     unvested = [h["unvested_value_gbp_minor"] for h in holdings if h["unvested_value_minor"]]
     cash = [f["gbp_minor"] for f in foreign]
     everything = [*owned, *unvested, *cash]
+    by_account: dict[int, list[int | None]] = {}
+    for h in holdings:
+        by_account.setdefault(h["account_id"], []).append(h["value_gbp_minor"])
     return {
         "owned_gbp_minor": sum(v for v in owned if v is not None),
         "unvested_gbp_minor": sum(v for v in unvested if v is not None),
         "foreign_gbp_minor": sum(v for v in cash if v is not None),
         "complete": all(v is not None for v in everything),
+        # What each account holds (vested, in pounds), for its own page.
+        "owned_by_account": [
+            {
+                "account_id": account_id,
+                "owned_gbp_minor": sum(v for v in values if v is not None),
+                "complete": all(v is not None for v in values),
+            }
+            for account_id, values in sorted(by_account.items())
+        ],
     }
 
 

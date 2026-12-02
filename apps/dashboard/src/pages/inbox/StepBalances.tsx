@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState, type FormEvent } from 'react'
-import { api, ApiError } from '../../api/client'
+import { api, errorText } from '../../api/client'
 import { Badge, Button, Card, EmptyState, ErrorState, ErrorText, Input, SkeletonRows } from '../../components/ui'
 import { isValidAmount } from '../../lib/amount'
 import { monthName } from '../../lib/dates'
@@ -9,7 +9,7 @@ import type { CheckinRow } from '../../types'
 import { loadTyped, saveTyped } from './store'
 import { plural } from './useStatements'
 
-// Step 3: type the balances no file gives you, for the month end (moved from the old Check-in).
+// Step 3: type the balances no file gives you, for the month end.
 // Typed values are kept on this device for the month until they are saved.
 export function StepBalances({ month, monthEnd, onSaved }: { month: string; monthEnd: string; onSaved: (saved: number) => void }) {
   const rows = useApi<CheckinRow[]>(`/checkin?as_of=${monthEnd}`)
@@ -54,7 +54,7 @@ export function StepBalances({ month, monthEnd, onSaved }: { month: string; mont
       rows.reload()
       onSaved(res.saved)
     } catch (e) {
-      setError(e instanceof ApiError ? e.message : 'Could not reach the server')
+      setError(errorText(e))
     }
   }
 
@@ -76,7 +76,7 @@ export function StepBalances({ month, monthEnd, onSaved }: { month: string; mont
                 <li key={r.account_id} className="flex flex-wrap items-center justify-between gap-3 py-2.5">
                   <div className="min-w-0">
                     <p className="text-sm font-semibold text-ink">{r.name}</p>
-                    <p className="text-[13px] text-muted">{r.last_minor === null ? 'No balance yet' : `${lastMonth(r)} ${formatMinor(r.last_minor, r.currency)}`}</p>
+                    <p className="text-small text-muted">{r.last_minor === null ? 'No balance yet' : `${lastMonth(r)} ${formatMinor(r.last_minor, r.currency)}`}</p>
                   </div>
                   <Input
                     aria-label={`Balance for ${r.name}`}
@@ -91,7 +91,7 @@ export function StepBalances({ month, monthEnd, onSaved }: { month: string; mont
                 </li>
               ))}
             </ul>
-            <p className="text-[13px] text-muted">Blank rows are skipped. Debts are typed as what you owe.</p>
+            <p className="text-small text-muted">Blank rows are skipped. Debts are typed as what you owe.</p>
             {error && <ErrorText>{error}</ErrorText>}
             <div className="flex flex-wrap items-center justify-between gap-2">
               {previous && filled.length < missing.length ? (

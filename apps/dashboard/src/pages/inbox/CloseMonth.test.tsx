@@ -267,6 +267,15 @@ describe('Close the month: the month in one line', () => {
     expect(within(moved).getByRole('link', { name: 'See where it went' })).toHaveAttribute('href', '/flow?end=2026-11-30')
   })
 
+  it('leaves out an account type whose change is not known instead of failing', async () => {
+    const overview = handlers['/reports/overview']
+    handlers['/reports/overview'] = (p) => ({ ...(overview(p) as object), changes_by_type: [{ type: 'pension', kind: 'asset', change_minor: null }, { type: 'savings', kind: 'asset', change_minor: 78_100 }] })
+    renderAt(<CloseMonth />, '/inbox?step=4')
+    const moved = await screen.findByRole('region', { name: 'What moved it' })
+    expect(moved).toHaveTextContent('Savings+£781')
+    expect(moved).not.toHaveTextContent('Pension')
+  })
+
   it('closes the month and says so', async () => {
     vi.mocked(api.post).mockResolvedValueOnce({ ...status, closed: true })
     renderAt(<CloseMonth />, '/inbox?step=4')

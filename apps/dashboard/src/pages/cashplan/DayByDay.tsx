@@ -6,6 +6,7 @@ import { formatMinor, formatWhole } from '../../lib/money'
 import { useReducedMotion } from '../../lib/motion'
 import { usePalette } from '../../theme'
 import type { PlannerAccount } from '../../types'
+import { tooltipStyle } from '../../components/charts/common'
 
 export type Days = '30' | '60' | '90'
 export const DAYS: readonly Days[] = ['30', '60', '90']
@@ -47,7 +48,7 @@ export function DayByDay({ a, days, onDays, moved }: { a: PlannerAccount; days: 
               <XAxis dataKey="on" hide />
               {/* The buffer is always in range, so its line still shows when the balance stays under it */}
               <YAxis hide domain={[(min: number) => Math.min(min, a.buffer_minor), (max: number) => Math.max(max, a.buffer_minor)]} />
-              <Tooltip formatter={(v) => formatMinor(Number(v), c)} labelFormatter={(l) => longDate(String(l))} contentStyle={{ background: p.surface, border: 'none', borderRadius: 12, color: p.ink }} />
+              <Tooltip formatter={(v) => formatMinor(Number(v), c)} labelFormatter={(l) => longDate(String(l))} {...tooltipStyle(p)} />
               {a.buffer_minor > 0 && (
                 <ReferenceLine y={a.buffer_minor} stroke={p.warn} strokeDasharray="4 4" label={{ value: `Buffer ${formatWhole(a.buffer_minor, c)}`, position: 'insideBottomRight', fill: p.warn, fontSize: 12 }} />
               )}
@@ -78,7 +79,7 @@ export function DayByDay({ a, days, onDays, moved }: { a: PlannerAccount; days: 
           </div>
         </div>
       )}
-      <p className="mt-2 text-[13px] text-muted">{showAfter ? 'Solid: if nothing is moved. Dashed: after the move. ' : ''}A projection, not a balance.</p>
+      <p className="mt-2 text-small text-muted">{showAfter ? 'Solid: if nothing is moved. Dashed: after the move. ' : ''}A projection, not a balance.</p>
       <TableToggle on={table} onChange={setTable} className="mt-1" />
     </Card>
   )

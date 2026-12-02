@@ -2,7 +2,7 @@ import { StrictMode } from 'react'
 import { createRoot } from 'react-dom/client'
 // Instrument Sans, self-hosted: the font files are bundled and served by Njord, never fetched from a CDN.
 import '@fontsource-variable/instrument-sans'
-import { BrowserRouter, HashRouter } from 'react-router-dom'
+import { BrowserRouter, HashRouter } from 'react-router'
 import App from './App'
 import { AuthProvider } from './auth'
 import { isDemo } from './demo/mode'

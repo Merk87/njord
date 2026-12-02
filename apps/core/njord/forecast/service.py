@@ -11,6 +11,7 @@ from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from njord.accounts.service import AccountError
+from njord.dates import last_day
 from njord.flows.service import all_flows, occurrences
 from njord.forecast.engine import extra_needed, simulate
 from njord.ledger.snapshots import NotFound
@@ -24,16 +25,11 @@ from njord.savings.engine import SCALE, RateTerm, forecast_rates, simulate_rates
 MAX_MONTHS = 480
 
 
-def month_end(year: int, month: int) -> date:
-    nxt = date(year + month // 12, month % 12 + 1, 1)
-    return nxt - timedelta(days=1)
-
-
 def future_months(today: date, count: int) -> list[date]:
     out = []
     for k in range(1, count + 1):
         index = today.year * 12 + today.month - 1 + k
-        out.append(month_end(index // 12, index % 12 + 1))
+        out.append(last_day(index // 12, index % 12 + 1))
     return out
 
 

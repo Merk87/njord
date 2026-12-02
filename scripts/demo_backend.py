@@ -21,6 +21,7 @@ from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "apps" / "core"))
 
 import uvicorn
+
 from njord.demo import DemoRefused, demo_app, prepare_demo_db
 
 
@@ -32,9 +33,7 @@ def main() -> int:
     args = parser.parse_args()
     password = os.environ.get("NJORD_DEMO_PASSWORD", "")
     if len(password) < 12:
-        print(
-            "NJORD_DEMO_PASSWORD must hold the demo sign-in's password", file=sys.stderr
-        )
+        print("NJORD_DEMO_PASSWORD must hold the demo sign-in's password", file=sys.stderr)
         return 1
     try:
         prepare_demo_db(args.db, args.today, password)

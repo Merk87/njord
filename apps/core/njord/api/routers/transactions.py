@@ -8,6 +8,7 @@ from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
 from njord.api.deps import AuthContext, auth, csrf_protected, get_db
+from njord.api.uploads import read_upload
 from njord.imports import transactions as tx_import
 from njord.imports.snapshot_csv import ImportFormatError
 from njord.ledger.snapshots import NotFound
@@ -17,13 +18,6 @@ from njord.reporting.spending import spending_report
 from njord.security.audit import record_audit
 
 router = APIRouter(tags=["transactions"])
-
-
-def _read(file: UploadFile) -> bytes:
-    data = file.file.read(tx_import.MAX_BYTES + 1)
-    if len(data) > tx_import.MAX_BYTES:
-        raise ImportFormatError("file is too large")
-    return data
 
 
 @router.post("/imports/transactions/preview")
@@ -36,7 +30,11 @@ def preview(
     db: Session = Depends(get_db),
 ):
     return jsonable_encoder(
-        asdict(tx_import.preview(db, _read(file), account_id, profile, file_account))
+        asdict(
+            tx_import.preview(
+                db, read_upload(file, tx_import.MAX_BYTES), account_id, profile, file_account
+            )
+        )
     )
 
 
@@ -49,7 +47,9 @@ def commit(
     ctx: AuthContext = Depends(csrf_protected),
     db: Session = Depends(get_db),
 ):
-    batch, added = tx_import.commit(db, _read(file), account_id, profile, ctx.user.id, file_account)
+    batch, added = tx_import.commit(
+        db, read_upload(file, tx_import.MAX_BYTES), account_id, profile, ctx.user.id, file_account
+    )
     db.commit()
     return {"batch_id": batch.id, "added": added}
 

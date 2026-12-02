@@ -1,5 +1,5 @@
 import { useState, type ReactNode } from 'react'
-import { api, ApiError } from '../../api/client'
+import { api, errorText } from '../../api/client'
 import AddShares from '../../components/markets/AddShares'
 import ForeignCard from '../../components/markets/ForeignCard'
 import HoldingCard from '../../components/markets/HoldingCard'
@@ -11,17 +11,16 @@ import { formatWhole } from '../../lib/money'
 import { useApi } from '../../lib/useApi'
 import type { Account, MarketsData } from '../../types'
 
-const fail = (e: unknown) => (e instanceof ApiError ? e.message : 'Could not reach the server')
 // Accounts that can hold shares, as before the redesign: the first shares of a pension or an
 // "other asset" are added here, and the account then gets its own Holdings tab.
 export const HOLDS_SHARES_ANYWHERE = ['investment', 'stocks_isa', 'other_asset', 'pension']
 
 function Figure({ label, value, hint }: { label: string; value: string; hint: string }) {
   return (
-    <div className="rounded-[20px] bg-surface p-[18px] shadow-tile medium:rounded-tile medium:px-6 medium:py-5">
+    <div className="rounded-tile-compact bg-surface p-tile-compact shadow-tile medium:rounded-tile medium:px-6 medium:py-5">
       <p className="text-sm text-muted">{label}</p>
       <p className="figure mt-1 text-title text-ink">{value}</p>
-      <p className="mt-0.5 text-[13px] text-muted">{hint}</p>
+      <p className="mt-0.5 text-small text-muted">{hint}</p>
     </div>
   )
 }
@@ -34,7 +33,7 @@ function Section({ title, hint, children }: { title: string; hint: string; child
         <h2 id={id} className="text-heading font-semibold text-ink">
           {title}
         </h2>
-        <p className="text-[13px] text-muted">{hint}</p>
+        <p className="text-small text-muted">{hint}</p>
       </div>
       {children}
     </section>
@@ -69,7 +68,7 @@ export default function MarketsPage() {
       setProblems(r.errors ?? [])
       data.reload()
     } catch (e) {
-      setError(fail(e))
+      setError(errorText(e))
     } finally {
       setBusy(false)
     }
@@ -81,7 +80,7 @@ export default function MarketsPage() {
       data.reload()
       void refresh()
     } catch (e) {
-      setError(fail(e))
+      setError(errorText(e))
     }
   }
 
@@ -100,7 +99,7 @@ export default function MarketsPage() {
         }
       />
       <div className="space-y-6">
-        {d?.as_of && <p className="-mt-3 text-[13px] text-muted">Prices from {dayMonthLong(d.as_of)}{d.as_of.length > 10 ? `, ${d.as_of.slice(11, 16)}` : ''}</p>}
+        {d?.as_of && <p className="-mt-3 text-small text-muted">Prices from {dayMonthLong(d.as_of)}{d.as_of.length > 10 ? `, ${d.as_of.slice(11, 16)}` : ''}</p>}
         {note && (
           <p role="status" className="text-sm text-ink">
             {note}
@@ -124,14 +123,14 @@ export default function MarketsPage() {
               <Figure label="Still to vest" value={formatWhole(s.unvested_gbp_minor, 'GBP')} hint="RSUs not yet yours: not in net worth" />
               <Figure label="Cash in other currencies" value={formatWhole(s.foreign_gbp_minor, 'GBP')} hint="Converted at today’s rate" />
             </div>
-            {!s.complete && <p className="mt-2 text-[13px] text-warn">Some figures are left out because an exchange rate is missing.</p>}
+            {!s.complete && <p className="mt-2 text-small text-warn">Some figures are left out because an exchange rate is missing.</p>}
           </section>
         )}
 
         {d && d.holdings.length === 0 && (
           <Card>
             <EmptyState action={{ label: 'Add shares', onClick: () => setAdding(true) }}>
-              Add the shares you hold and Njord follows their price and value. Open market purchases, RSU vests, shares still to vest and whole vesting schedules all go in from the same form. The account comes first: an Investment, Stocks & Shares ISA, Pension or Other asset account, in the currency it is counted in.
+              Add the shares you hold and Njord follows their price and value. Open market purchases, RSU vests, shares still to vest and whole vesting schedules all go in from the same form. The account comes first: an investment, stocks and shares ISA, pension or other asset account, in the currency it is counted in.
             </EmptyState>
           </Card>
         )}
@@ -164,7 +163,7 @@ export default function MarketsPage() {
           </Section>
         )}
         {d && d.holdings.length > 0 && (
-          <p className="text-[13px] text-muted">
+          <p className="text-small text-muted">
             Each account also has these cards on its own Holdings tab, in{' '}
             <RouterLink href="/accounts" className="font-semibold text-accent hover:underline">
               Accounts

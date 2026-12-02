@@ -27,6 +27,7 @@ Generated from the routers by `apps/core/tests/test_csrf.py`, which reads the sa
 | PUT | `/api/categories/rules` | yes | JSON or none |
 | PUT | `/api/categories/rules/bulk` | yes | JSON or none |
 | POST | `/api/checkin` | yes | JSON or none |
+| POST | `/api/close` | yes | JSON or none |
 | POST | `/api/flows` | yes | JSON or none |
 | DELETE | `/api/flows/{flow_id}` | yes | JSON or none |
 | DELETE | `/api/flows/{flow_id}/entries/{period}` | yes | JSON or none |
@@ -74,7 +75,7 @@ Generated from the routers by `apps/core/tests/test_csrf.py`, which reads the sa
 
 ## XSS
 
-**Findings (dashboard, `apps/dashboard/src`)**: no `dangerouslySetInnerHTML`, `innerHTML`, `outerHTML`, `insertAdjacentHTML`, `document.write`, `eval`, `new Function` or `srcDoc` anywhere. No `href` or `src` is built from data: the only links are static (`#categorise`, `/api/export/json`, `/api/export/csv`). No tokens are stored in the browser (the CSRF token lives in a JavaScript variable; `localStorage` holds only the theme name). Text from outside Njord (bank descriptions, payee and category names, account and institution names, file names, error messages, tickers) is rendered as React text nodes, which React escapes. Chart tooltips (Recharts `formatter` and the custom Sankey `content`) return strings or text elements, not markup. API error text is shown as text.
+**Findings (dashboard, `apps/dashboard/src`)**: no `dangerouslySetInnerHTML`, `innerHTML`, `outerHTML`, `insertAdjacentHTML`, `document.write`, `eval`, `new Function` or `srcDoc` anywhere. Links are in-app addresses built from numeric ids and from values passed through `URLSearchParams` or `encodeURIComponent` (an account page, a Money flow level, a filtered Transactions list), plus the two export downloads (`/api/export/json`, `/api/export/csv`); no `href` or `src` takes a URL from data. No tokens are stored in the browser: the CSRF token lives in a JavaScript variable. `sessionStorage` holds table views and notices dismissed for the session. `localStorage` holds the theme, the person view, cash plan moves dismissed for good, and an unfinished month close (the step and any balances typed but not yet saved, so "Save and finish later" works); signing out forgets the month close. Statement files chosen for a month close stay in memory only. Text from outside Njord (bank descriptions, payee and category names, account and institution names, file names, error messages, tickers) is rendered as React text nodes, which React escapes. Chart tooltips (Recharts `formatter` and the custom Sankey `content`) return strings or text elements, not markup. API error text is shown as text.
 
 **Response headers** (every response, including static files and refused hosts):
 
@@ -91,7 +92,7 @@ Generated from the routers by `apps/core/tests/test_csrf.py`, which reads the sa
 
 Scripts are `'self'` only: no inline script and no `eval`. The built `index.html` contains one external module script and no inline script. The one weakening is `style-src 'unsafe-inline'`, needed because the charting library sets inline styles on SVG elements; inline styles cannot run script, and `img-src`/`default-src` stop style-based exfiltration to other hosts.
 
-**Tests**: `apps/dashboard/src/lib/xss.test.tsx` pushes `<script>`, `<img onerror>`, `<a href="javascript:...">`, a bare `javascript:` URL and an attribute-breaking string through the account table, the liquid and liability breakdowns, the transactions page (descriptions, categories, payees, rules, suggestions, account names) and the inbox (file names, kinds, warnings, errors, account choices) and asserts that none became an element, an event attribute or a link. `apps/core/tests/test_hardening.py` asserts the CSP on the dashboard pages, API answers and static files, that the built `index.html` has no inline script, and that `..` paths cannot escape the static directory.
+**Tests**: `apps/dashboard/src/lib/xss.test.tsx` pushes `<script>`, `<img onerror>`, `<a href="javascript:...">`, a bare `javascript:` URL and an attribute-breaking string through Accounts (account, institution and member names), Money flow (flow labels, payees, payment descriptions), Transactions and Spending (descriptions, categories, payees, rules, suggestions) and the Inbox (file names, account names, API error messages) and asserts that none became an element, an event attribute or a link. `apps/core/tests/test_hardening.py` asserts the CSP on the dashboard pages, API answers and static files, that the built `index.html` has no inline script, and that `..` paths cannot escape the static directory.
 
 ## Residual risks
 

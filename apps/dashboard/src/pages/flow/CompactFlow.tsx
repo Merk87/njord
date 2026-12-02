@@ -56,7 +56,7 @@ export function CompactFlow({
           <ul className="mt-3 flex flex-wrap gap-2" aria-label="Where it came from">
             {sources.map((s) => (
               <li key={s.id}>
-                <button type="button" onClick={() => onSelect(s.id)} className="min-h-11 rounded-full bg-surface-2 px-3 text-[13px] text-ink focus-visible:outline-2 focus-visible:outline-accent">
+                <button type="button" onClick={() => onSelect(s.id)} className="min-h-11 rounded-full bg-surface-2 px-3 text-small text-ink focus-visible:outline-2 focus-visible:outline-accent">
                   {s.label} <span className="figure">{formatWhole(s.value_minor, c)}</span>
                 </button>
               </li>

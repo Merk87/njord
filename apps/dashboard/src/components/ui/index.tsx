@@ -41,13 +41,13 @@ export function Card({
 }) {
   const id = useId()
   return (
-    <section aria-labelledby={title ? id : undefined} className={clsx('min-w-0 rounded-[20px] bg-surface p-[18px] shadow-tile medium:rounded-tile medium:px-6 medium:py-5.5', className)}>
+    <section aria-labelledby={title ? id : undefined} className={clsx('min-w-0 rounded-tile-compact bg-surface p-tile-compact shadow-tile medium:rounded-tile medium:px-6 medium:py-5.5', className)}>
       {(title || action) && (
         <header className="mb-3 flex items-baseline justify-between gap-2">
           {title && (
             <h2 id={id} className="text-heading font-semibold text-ink">
               {title}
-              {subtitle && <span className="ml-2 text-[13px] font-normal text-muted">{subtitle}</span>}
+              {subtitle && <span className="ml-2 text-small font-normal text-muted">{subtitle}</span>}
             </h2>
           )}
           {action}
@@ -57,7 +57,6 @@ export function Card({
     </section>
   )
 }
-export const Tile = Card
 
 type Tone = 'neutral' | 'ok' | 'warn' | 'danger' | 'info'
 const tones: Record<Tone, string> = {
@@ -68,7 +67,7 @@ const tones: Record<Tone, string> = {
   info: 'border-accent text-accent',
 }
 export function Badge({ tone = 'neutral', children }: { tone?: Tone; children: ReactNode }) {
-  return <span className={clsx('inline-block rounded-full border px-2 py-0.5 text-xs font-semibold', tones[tone])}>{children}</span>
+  return <span className={clsx('inline-block rounded-full border px-2 py-0.5 text-label font-semibold', tones[tone])}>{children}</span>
 }
 
 const field = 'rounded-control border border-line bg-surface px-2.5 py-1.5 text-sm text-ink focus-visible:outline-2 focus-visible:outline-accent'
@@ -188,7 +187,6 @@ export type { SegmentOption } from './SegmentedControl'
 export { MainNav, TabBar } from './nav'
 export type { LinkComponent, LinkProps, NavItem, TabItem } from './nav'
 export { AskBar } from './AskBar'
-export { NetWorth } from './NetWorth'
 export { Logo } from './Logo'
 export { Tabs } from './Tabs'
 export type { TabSpec } from './Tabs'
@@ -207,5 +205,5 @@ export type { OwnerShare } from './OwnerDots'
 export { Meter } from './Meter'
 export { RingProgress } from './RingProgress'
 export { Skeleton, SkeletonRows, EmptyState, ErrorState } from './states'
-export { PersonMark, memberBg, memberText, indexOf as personIndex, initial } from './people'
+export { PersonMark, memberBg, indexOf as personIndex, initial } from './people'
 export type { Person } from './people'

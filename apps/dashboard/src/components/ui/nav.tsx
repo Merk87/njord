@@ -78,14 +78,14 @@ export function TabBar({ items, current, link: Link = A }: { items: readonly Tab
                 href={item.href}
                 aria-current={on ? 'page' : undefined}
                 className={clsx(
-                  'flex min-h-12 flex-col items-center justify-center gap-0.5 py-1.5 text-[11px] leading-tight focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-accent',
+                  'flex min-h-12 flex-col items-center justify-center gap-0.5 py-1.5 text-label leading-tight focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-accent',
                   on ? 'font-semibold text-ink' : 'text-muted',
                 )}
               >
                 <span className={clsx('relative flex h-7 w-12 items-center justify-center rounded-full [&>svg]:size-5', on && 'bg-surface-2')}>
                   {item.icon}
                   {item.count ? (
-                    <span aria-hidden="true" className="absolute -top-0.5 right-1.5 min-w-4 rounded-full bg-accent px-1 text-center text-[10px] font-bold leading-4 text-page">
+                    <span aria-hidden="true" className="absolute -top-0.5 right-1.5 min-w-4 rounded-full bg-accent px-1 text-center text-label font-bold leading-4 text-page">
                       {item.count}
                     </span>
                   ) : null}

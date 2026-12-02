@@ -22,6 +22,7 @@ from njord.imports.snapshot_csv import ImportBlocked, ImportFormatError
 from njord.ledger.snapshots import SnapshotConflict
 from njord.models import Account, Institution
 from njord.mortgage import pdf_import
+from njord.security.audit import record_audit
 
 MAX_FILES = 100
 MAX_TOTAL_BYTES = 60_000_000
@@ -202,6 +203,8 @@ def _commit(db: Session, data: bytes, t: Target, actor: int | None) -> dict:
                 plan = pdf_import.plan_import(db, t.account.id, t.mortgage)
                 pdf_import.apply_import(db, t.account.id, plan)
                 added = len(plan.new_snapshots)
+                # Audited as from the mortgage's own page (transactions audit in their commit).
+                record_audit(db, actor, "mortgage.import", f"account:{t.account.id}")
             else:
                 _, added = tx_import.commit(
                     db, data, t.account.id, "auto", actor, t.ref if t.use_file_account else None

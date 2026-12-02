@@ -1,11 +1,35 @@
+import weakref
 from collections.abc import Iterator
 from pathlib import Path
 
 import pytest
-from sqlalchemy import Engine
+from sqlalchemy import Engine, event
 from sqlalchemy.orm import Session
 
 from njord.db import make_engine
+
+
+@pytest.fixture(autouse=True)
+def _no_env_file(monkeypatch) -> None:
+    """Tests never read the owner's .env (it could point at the real database or turn on fetching)."""
+    from njord.config import Settings
+
+    monkeypatch.setitem(Settings.model_config, "env_file", None)
+
+
+@pytest.fixture(autouse=True)
+def _close_engines() -> Iterator[None]:
+    """Every engine a test opened is closed when it ends, so no database is left open."""
+    opened: weakref.WeakSet[Engine] = weakref.WeakSet()
+
+    def seen(connection) -> None:
+        opened.add(connection.engine)
+
+    event.listen(Engine, "engine_connect", seen)
+    yield
+    event.remove(Engine, "engine_connect", seen)
+    for engine in list(opened):
+        engine.dispose()
 
 
 @pytest.fixture
@@ -58,7 +82,8 @@ def app(tmp_path):
 
     application.state.fx_get = lambda url: '{"rates": {}}'
     application.state.market_get = no_prices
-    return application
+    yield application
+    engine.dispose()
 
 
 @pytest.fixture

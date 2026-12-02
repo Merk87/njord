@@ -11,7 +11,6 @@ def make_engine(db_path: Path) -> Engine:
     db_path.parent.mkdir(parents=True, exist_ok=True)
     engine = create_engine(
         f"sqlite:///{db_path}",
-        future=True,
         hide_parameters=True,  # errors and logs must not echo amounts or descriptions
     )
 
@@ -32,6 +31,16 @@ def make_engine(db_path: Path) -> Engine:
         conn.exec_driver_sql("BEGIN")
 
     return engine
+
+
+@contextmanager
+def engine_at(db_path: Path) -> Iterator[Engine]:
+    """An engine for one job, with its connections closed when the job is done."""
+    engine = make_engine(db_path)
+    try:
+        yield engine
+    finally:
+        engine.dispose()
 
 
 @contextmanager

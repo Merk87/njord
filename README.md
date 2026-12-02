@@ -36,8 +36,8 @@ There are no bank aggregators, open-banking links, screen scraping or stored ban
 
 ## Requirements
 
-- Python 3.13
-- Node.js and [pnpm](https://pnpm.io/)
+- Python 3.15
+- Node.js 26 (the current LTS) with corepack, which installs the pnpm version the dashboard names in `apps/dashboard/package.json`: `npm install --global corepack@latest && corepack enable`
 - macOS or Linux (developed on macOS)
 
 ## Install and run
@@ -47,7 +47,7 @@ git clone https://github.com/Merk87/njord.git && cd njord
 cp .env.example .env            # optional; defaults work for local use
 
 # one-off: create the environment and the database, then your sign-in
-python3.13 -m venv apps/core/.venv
+python3.15 -m venv apps/core/.venv
 apps/core/.venv/bin/pip install -e 'apps/core[dev]'
 apps/core/.venv/bin/python -m njord.cli init-db
 apps/core/.venv/bin/python -m njord.cli create-user --username you --member "Your name"   # prompts for a password (12+ characters)
@@ -122,7 +122,7 @@ The full model and the audit findings are in [`security/THREAT_MODEL.md`](securi
 
 ### External services
 
-Both are optional (`NJORD_FX_AUTO_FETCH=false` turns them off; type rates and prices by hand instead).
+Both are optional. `NJORD_FX_AUTO_FETCH=false` stops the automatic fetch; then nothing is sent unless you press "Refresh prices" in Markets or run `fetch-fx`. Type rates and prices by hand instead.
 
 1. **Frankfurter** (`api.frankfurter.dev`) republishes European Central Bank reference rates, with no key. Sent: a currency pair and a date range.
 2. **Yahoo Finance's unofficial chart endpoint** (`query1.finance.yahoo.com`) for daily share closing prices, with no key. Sent: a ticker and a date range. It is **not an official API**: it can change, break or be withdrawn without notice, and Yahoo's terms may restrict its use. `njord/markets/prices.py` is the only file that knows its shape, so it can be swapped for a keyed provider.

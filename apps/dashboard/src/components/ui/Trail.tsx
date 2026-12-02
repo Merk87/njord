@@ -20,7 +20,7 @@ export function Trail({
   onSelect: (id: string) => void
   className?: string
 }) {
-  const chip = 'inline-flex min-h-11 medium:min-h-8 items-center gap-1.5 rounded-full px-2.5 py-1 text-[13px] whitespace-nowrap'
+  const chip = 'inline-flex min-h-11 medium:min-h-8 items-center gap-1.5 rounded-full px-2.5 py-1 text-small whitespace-nowrap'
   return (
     <nav aria-label="Trail" className={className}>
       <ol className="flex flex-wrap items-center gap-1">

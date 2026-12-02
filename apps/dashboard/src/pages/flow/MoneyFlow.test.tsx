@@ -22,7 +22,7 @@ const report = (end = '2026-11-30') => ({
     n('grp:everyday', 'Everyday spending', 1, 'everyday', 169200),
     n('grp:saved', 'Saved and invested', 1, 'saved', 294300),
     n('dst:housing:Mortgage', 'Mortgage', 2, 'housing', 271500),
-    n('dst:everyday:Food', 'Food', 2, 'everyday', 61200, { usual_minor: 56000 }),
+    n('dst:everyday:Food', 'Food', 2, 'everyday', 61200, { usual_minor: 56000, vs_usual_minor: 5200 }),
     n('dst:everyday:Transport', 'Transport', 2, 'everyday', 108000),
     n('dst:saved:Left in accounts', 'Left in accounts', 2, 'saved', 294300),
   ],
@@ -44,8 +44,8 @@ const focusGroup = {
     n('src:Alex salary', 'Alex salary', 0, null, 118500),
     n('src:Sam salary', 'Sam salary', 0, null, 50700),
     n('grp:everyday', 'Everyday spending', 1, 'everyday', 169200),
-    n('dst:everyday:Food', 'Food', 2, 'everyday', 61200, { usual_minor: 56000 }),
-    n('dst:everyday:Transport', 'Transport', 2, 'everyday', 108000, { usual_minor: 112000 }),
+    n('dst:everyday:Food', 'Food', 2, 'everyday', 61200, { usual_minor: 56000, vs_usual_minor: 5200 }),
+    n('dst:everyday:Transport', 'Transport', 2, 'everyday', 108000, { usual_minor: 112000, vs_usual_minor: -4000 }),
   ],
   links: [
     { source: 'src:Alex salary', target: 'grp:everyday', value_minor: 118500 },
@@ -55,11 +55,11 @@ const focusGroup = {
   ],
 }
 const focusFood = {
-  ...report(), node: n('dst:everyday:Food', 'Food', 2, 'everyday', 61200, { usual_minor: 56000 }), all_minor: 735000, total_in_minor: 61200,
+  ...report(), node: n('dst:everyday:Food', 'Food', 2, 'everyday', 61200, { usual_minor: 56000, vs_usual_minor: 5200 }), all_minor: 735000, total_in_minor: 61200,
   breadcrumb: [{ id: 'grp:everyday', label: 'Everyday spending', value_minor: 169200 }, { id: 'dst:everyday:Food', label: 'Food', value_minor: 61200 }],
   nodes: [
     n('grp:everyday', 'Everyday spending', 1, 'everyday', 61200),
-    n('dst:everyday:Food', 'Food', 2, 'everyday', 61200, { usual_minor: 56000 }),
+    n('dst:everyday:Food', 'Food', 2, 'everyday', 61200, { usual_minor: 56000, vs_usual_minor: 5200 }),
     n('pay:everyday:Food:Corner Grocer', 'Corner Grocer', 3, 'everyday', 25400),
     n('pay:everyday:Food:Fresco', 'Fresco', 3, 'everyday', 18000),
     n('pay:everyday:Food:Other payees', 'Other payees (6)', 3, 'everyday', 17800, { folded: 6 }),
@@ -214,6 +214,13 @@ describe('Money flow, levels', () => {
     expect(within(list).getByRole('button', { name: /Corner Grocer.*5 payments/ })).toBeInTheDocument()
     expect(within(chart()).getByRole('button', { name: 'Other payees (6) £178' })).toBeInTheDocument()
     expect(within(trail()).getAllByRole('button').map((b) => b.textContent)).toEqual(['All money £7,350', 'Everyday spending £1,692'])
+  })
+
+  it('shows the server’s total for the payments, which counts each person’s share in a person view', async () => {
+    handlers['/reports/flow/detail'] = () => ({ ...detailGrocer, total_minor: 6175 })
+    renderAt(<MoneyFlow />, '/flow?node=dst:everyday:Food&payee=Corner%20Grocer&view=member:1')
+    const list = await screen.findByRole('region', { name: 'Payments to Corner Grocer' })
+    expect(list).toHaveTextContent('2 payments, £61.75.')
   })
 
   it('restores a payee level exactly from its address, with the payee highlighted', async () => {

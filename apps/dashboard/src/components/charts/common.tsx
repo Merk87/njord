@@ -1,3 +1,4 @@
+import { radius, shadow } from '../../design-tokens'
 import { longDate } from '../../lib/dates'
 import { formatMinor } from '../../lib/money'
 import type { Palette } from '../../lib/palette'
@@ -6,8 +7,9 @@ import type { SeriesPoint } from '../../types'
 export const CHART_HEIGHT = 260
 export const INITIAL = { width: 640, height: CHART_HEIGHT }
 
+// Every chart tooltip floats the same way: surface, control radius, the float shadow, no border.
 export const tooltipStyle = (p: Palette) => ({
-  contentStyle: { background: p.surface, border: `1px solid ${p.line}`, borderRadius: 6, color: p.ink },
+  contentStyle: { background: p.surface, border: 'none', borderRadius: radius.control, boxShadow: shadow.float, color: p.ink },
   labelStyle: { color: p.muted },
   itemStyle: { color: p.ink },
 })
@@ -29,22 +31,6 @@ export function trimLeadingEmpty(series: SeriesPoint[]): SeriesPoint[] {
 export type Quality = 'estimated' | 'incomplete' | ''
 export const qualityOf = (p: SeriesPoint): Quality => (p.partial ? 'incomplete' : p.estimated ? 'estimated' : '')
 
-// Runs of consecutive points that are not plain real data, each reaching the next point so a
-// run of a single month still has width.
-export function qualityBands(series: SeriesPoint[]): { from: string; to: string; kind: 'estimated' | 'incomplete' }[] {
-  const bands: { from: string; to: string; kind: 'estimated' | 'incomplete' }[] = []
-  let i = 0
-  while (i < series.length) {
-    const kind = qualityOf(series[i])
-    if (!kind) { i += 1; continue }
-    let j = i
-    while (j + 1 < series.length && qualityOf(series[j + 1]) === kind) j += 1
-    bands.push({ from: series[i].date, to: series[Math.min(j + 1, series.length - 1)].date, kind })
-    i = j + 1
-  }
-  return bands
-}
-
 export function dataQualityNote(series: SeriesPoint[], format: (iso: string) => string = longDate, estimatedAccounts: string[] = []): string | null {
   const last = (kind: 'estimated' | 'incomplete') => [...series].reverse().find((p) => qualityOf(p) === kind)?.date
   const est = last('estimated')
@@ -59,5 +45,5 @@ export function dataQualityNote(series: SeriesPoint[], format: (iso: string) => 
     est && estimatedAccounts.length > 0
       ? ` ${estimatedAccounts.length} account${estimatedAccounts.length === 1 ? '' : 's'} only ${estimatedAccounts.length === 1 ? 'has' : 'have'} a start value and the latest balance, so the months between are interpolated: ${estimatedAccounts.join(', ')}.`
       : ''
-  return `${parts.join('. ')}.${who} Amber areas are reconstructed estimates and grey areas are months where some accounts had no balance yet; real balances replace estimates as you enter them.`
+  return `${parts.join('. ')}.${who} The table view marks those months; real balances replace estimates as you enter them.`
 }

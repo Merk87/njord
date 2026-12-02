@@ -12,7 +12,12 @@ case "$NJORD_DB_PATH" in /*) ;; *) NJORD_DB_PATH="$ROOT/$NJORD_DB_PATH" ;; esac
 export NJORD_DB_PATH
 
 cd "$ROOT/apps/core"
-PY="${PYTHON:-python3.13}"
+PY="${PYTHON:-python3.15}"
+# A virtualenv made with an older Python is rebuilt: Njord needs 3.15 (it only holds installed packages).
+if [ -d .venv ] && ! .venv/bin/python -c 'import sys; sys.exit(sys.version_info < (3, 15))' 2>/dev/null; then
+  echo "rebuilding apps/core/.venv for Python 3.15"
+  rm -rf .venv
+fi
 [ -d .venv ] || "$PY" -m venv .venv
 .venv/bin/pip install -q -e '.[dev]'
 .venv/bin/python -m njord.cli init-db

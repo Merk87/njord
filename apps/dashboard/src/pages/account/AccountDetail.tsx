@@ -1,5 +1,5 @@
 import { useMemo } from 'react'
-import { useNavigate, useParams } from 'react-router-dom'
+import { useNavigate, useParams } from 'react-router'
 import { PageHeader } from '../../components/shell/PageHeader'
 import { Card, EmptyState, ErrorState, OwnerDots, Skeleton, Tabs, type TabSpec } from '../../components/ui'
 import { RouterLink } from '../../components/shell/RouterLink'
@@ -111,7 +111,7 @@ export default function AccountDetail() {
             <div className="text-right">
               <p className={`figure-display text-[2.5rem] ${owed ? 'text-danger' : 'text-ink'}`}>{owed ? formatWhole(balance, account.currency) : formatMinor(balance, account.currency)}</p>
               {last && (
-                <p className="text-[13px] text-muted">
+                <p className="text-small text-muted">
                   {owed ? 'owed on ' : ''}
                   {dayMonthLong(last.as_of)}, {sourceWord(last.source)}
                 </p>

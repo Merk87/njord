@@ -1,6 +1,6 @@
 import json
 
-from api_helpers import make_account
+from api_helpers import audit_actions, make_account
 from pdf_helpers import make_pdf, revolut_pdf, statement_pdf
 
 STATEMENT_ROWS = [
@@ -108,6 +108,13 @@ def test_a_mortgage_summary_goes_to_the_mortgage_at_that_lender(client):
         and other["id"] != home["id"]
     )
     assert t["summary"]["new"] == 1
+
+
+def test_a_mortgage_summary_imported_from_the_inbox_is_audited_like_one_from_its_page(app, client):
+    make_account(client, "Barclays Home", "mortgage")
+    done = post(client, "commit", [("m.pdf", MORTGAGE)]).json()
+    assert target(done, "m.pdf")["result"]["added"] == 1
+    assert "mortgage.import" in audit_actions(app)
 
 
 def test_a_yonder_csv_goes_to_the_yonder_card_and_a_barclays_csv_to_its_account(client):

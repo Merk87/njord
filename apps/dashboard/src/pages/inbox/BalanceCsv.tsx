@@ -1,5 +1,5 @@
 import { useState, type ChangeEvent } from 'react'
-import { api, ApiError } from '../../api/client'
+import { api, errorText } from '../../api/client'
 import { Badge, Button, Card, ErrorText, Label } from '../../components/ui'
 import { longDate } from '../../lib/dates'
 import { formatMinor } from '../../lib/money'
@@ -7,7 +7,7 @@ import type { ImportPreview } from '../../types'
 
 const TONE = { new: 'ok', unchanged: 'neutral', conflict: 'danger', error: 'danger' } as const
 
-// Balances for many accounts at once, from a spreadsheet (moved from the old Imports page).
+// Balances for many accounts at once, from a spreadsheet.
 export function BalanceCsv() {
   const [file, setFile] = useState<File | null>(null)
   const [preview, setPreview] = useState<ImportPreview | null>(null)
@@ -15,7 +15,7 @@ export function BalanceCsv() {
   const [result, setResult] = useState<string | null>(null)
   const [busy, setBusy] = useState(false)
 
-  const fail = (e: unknown) => setError(e instanceof ApiError ? e.message : 'Could not reach the server')
+  const fail = (e: unknown) => setError(errorText(e))
 
   async function choose(event: ChangeEvent<HTMLInputElement>) {
     const chosen = event.target.files?.[0] ?? null
@@ -58,7 +58,7 @@ export function BalanceCsv() {
           <Label text="CSV file">
             <input type="file" accept=".csv,text/csv" onChange={choose} className="block text-sm text-ink" />
           </Label>
-          <p className="text-xs text-muted">
+          <p className="text-label text-muted">
             Columns: <code>account</code>, <code>as_of</code> (YYYY-MM-DD or DD/MM/YYYY), <code>amount</code>, optional <code>currency</code>. Quote amounts that contain commas, for example "£1,234.50".
             Nothing is saved until you press Import.
           </p>

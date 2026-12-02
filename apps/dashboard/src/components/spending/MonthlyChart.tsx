@@ -1,4 +1,4 @@
-import { Bar, CartesianGrid, Cell, ComposedChart, Line, ReferenceLine, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts'
+import { Bar, CartesianGrid, ComposedChart, Line, Rectangle, ReferenceLine, ResponsiveContainer, Tooltip, XAxis, YAxis, type BarShapeProps } from 'recharts'
 import { shortDate } from '../../lib/dates'
 import { formatAxis } from '../../lib/money'
 import { usePalette } from '../../theme'
@@ -19,7 +19,8 @@ export default function MonthlyChart({ report }: { report: SpendingReport }) {
   const data = report.months
     .filter((m) => m.income_minor || m.spending_minor)
     .map((m) => ({ label: monthLabel(m.month), income: m.income_minor, spending: m.spending_minor, net: m.net_minor, partial: partial.has(m.month) }))
-  const faint = (d: { partial: boolean }) => (d.partial ? 0.4 : 1)
+  // A month some account has not reached the end of is drawn faint.
+  const bar = (props: BarShapeProps) => <Rectangle {...props} fillOpacity={(props.payload as { partial?: boolean } | undefined)?.partial ? 0.4 : 1} />
   return (
     <div>
       <ResponsiveContainer width="100%" height={CHART_HEIGHT} initialDimension={INITIAL}>
@@ -29,12 +30,8 @@ export default function MonthlyChart({ report }: { report: SpendingReport }) {
           <YAxis tickFormatter={(v) => formatAxis(Number(v))} stroke={p.muted} tick={{ fill: p.muted, fontSize: 12 }} width={56} />
           <ReferenceLine y={0} stroke={p.muted} />
           <Tooltip cursor={{ fill: p.surface2, fillOpacity: 0.6 }} formatter={money(report.currency)} itemSorter={byOrder(['In', 'Out', 'Net'])} {...tooltipStyle(p)} />
-          <Bar dataKey="income" name="In" fill={c.moneyIn} maxBarSize={24} radius={[4, 4, 0, 0]}>
-            {data.map((d) => <Cell key={d.label} fill={c.moneyIn} fillOpacity={faint(d)} />)}
-          </Bar>
-          <Bar dataKey="spending" name="Out" fill={c.moneyOut} maxBarSize={24} radius={[4, 4, 0, 0]}>
-            {data.map((d) => <Cell key={d.label} fill={c.moneyOut} fillOpacity={faint(d)} />)}
-          </Bar>
+          <Bar dataKey="income" name="In" fill={c.moneyIn} maxBarSize={24} radius={[4, 4, 0, 0]} shape={bar} />
+          <Bar dataKey="spending" name="Out" fill={c.moneyOut} maxBarSize={24} radius={[4, 4, 0, 0]} shape={bar} />
           <Line dataKey="net" name="Net" stroke={p.ink} strokeWidth={2} strokeLinecap="round" strokeLinejoin="round" dot={{ r: 4, fill: p.ink, stroke: p.surface, strokeWidth: 2 }} activeDot={{ r: 6, fill: p.ink, stroke: p.surface, strokeWidth: 2 }} />
         </ComposedChart>
       </ResponsiveContainer>

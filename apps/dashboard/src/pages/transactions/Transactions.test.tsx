@@ -43,7 +43,7 @@ const suggestions: CategorySuggestions = {
 
 const rules: CategoryRules = { rules: [{ payee: 'Acme Payroll Ltd', category: 'Salary', count: 12, total_minor: 9600000 }, { payee: 'Example Consulting', category: 'Income', count: 3, total_minor: 1950000 }] }
 
-const withUsual = { ...report, internal_count: 4, internal_minor: 220000, against_usual: { month: '2026-10', partial: false, categories: [{ category: 'Food', spending_minor: 61200, usual_minor: 56000 }] } }
+const withUsual = { ...report, internal_count: 4, internal_minor: 220000, against_usual: { month: '2026-10', partial: false, categories: [{ category: 'Food', spending_minor: 61200, usual_minor: 56000, vs_usual_minor: 5200 }] } }
 const accounts = [
   { id: 1, institution: 'Northbank', name: 'Joint Bills', currency: 'GBP', status: 'active', type: 'current', kind: 'asset', liquid: true, closed_on: null, institution_id: 1, owners: [{ member_id: 1, member_name: 'Alex', share_bp: 5000 }, { member_id: 2, member_name: 'Sam', share_bp: 5000 }] },
   { id: 2, institution: 'Northbank', name: 'Sam Current', currency: 'GBP', status: 'active', type: 'current', kind: 'asset', liquid: true, closed_on: null, institution_id: 1, owners: [{ member_id: 2, member_name: 'Sam', share_bp: 10000 }] },

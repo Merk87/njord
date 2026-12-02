@@ -4,7 +4,7 @@ from hypothesis import given
 from hypothesis import strategies as st
 
 from njord.accounts.service import create_account, create_institution, create_member
-from njord.reporting.spending import median
+from njord.money import median
 from njord.reporting.views import ViewShares
 
 

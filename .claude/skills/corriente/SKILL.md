@@ -10,7 +10,7 @@ Read `docs/design/corriente.md` before designing anything new. This skill is the
 ## Where tokens come from
 
 - Colour: `apps/dashboard/src/lib/palette.ts` only. In JSX use Tailwind utilities (`bg-surface`, `text-muted`, `bg-accent`, `text-flow-saved`, `bg-member-3`). In SVG and Recharts use `usePalette()` from `src/theme.tsx`.
-- Everything else: `apps/dashboard/src/design-tokens.ts` (`text`, `space`, `radius`, `shadow`, `motion`, `layout`, `flowChart`) and the matching utilities in `src/index.css` (`rounded-control`, `rounded-tile`, `rounded-mark`, `shadow-tile`, `shadow-float`, `ease-corriente`, `text-display`, `text-title`, `text-heading`, `text-label`, `.figure`, `.figure-display`).
+- Everything else: `apps/dashboard/src/design-tokens.ts` (`text`, `space`, `radius`, `shadow`, `motion`, `layout`, `flowChart`) and the matching utilities in `src/index.css` (`rounded-control`, `rounded-tile`, `rounded-tile-compact`, `rounded-mark`, `p-tile-compact`, `max-w-page`, `shadow-tile`, `shadow-float`, `ease-corriente`, `text-display`, `text-title`, `text-heading`, `text-small`, `text-label`, `.figure`, `.figure-display`).
 
 Never write a hex value, an rgba colour or a pixel radius in a component.
 
@@ -27,8 +27,8 @@ Never write a hex value, an rgba colour or a pixel radius in a component.
 - Radii carry hierarchy: controls 12, pills full, tiles 24, chart marks 3.
 - Tiles have no border; only floating layers use `shadow-float`.
 - Figures use `.figure`; the page's single headline number uses `.figure-display`.
-- Charts: labels at least 12px, every chart in `ChartCard` with a table fallback, amounts signed so colour is never the only signal.
-- Members are colours by index (`memberColour(mode, i)`, `--color-member-1..8`), never by name. Households can have any number of people.
+- Charts: labels at least 12px, every chart with a table view (`TableToggle` and `DataTable` from `components/charts/TableView.tsx`), amounts signed so colour is never the only signal.
+- Members are colours by index (`memberBg(personIndex(people, id))`, `--color-member-1..8`), never by name. Households can have any number of people.
 - Motion only in response to the person; 120ms hover, 200ms open or change.
 - UK English, sentence case, no all-caps labels or eyebrows.
 - No magazine, editorial or print styling.
@@ -40,11 +40,10 @@ Never write a hex value, an rgba colour or a pixel radius in a component.
 
 ## The money flow chart
 
-`components/charts/FlowChart.tsx`. Links take the colour of the group they feed (`flowHousing`, `flowEveryday`, `flowSaved`); sources use `flowSource`. Geometry, opacities and label room come from `flowChart` in `design-tokens.ts`. On compact screens it shows only sources and the three groups. Keep the hover highlight, the empty and error copy, and the table fallback when changing it.
+`components/flow/FlowSankey.tsx` (the Overview's `FlowTile` and the Money flow page use it). Links take the colour of the group they feed (`flowHousing`, `flowEveryday`, `flowSaved`); sources use `flowSource`. Geometry, opacities and label room come from `flowChart` in `design-tokens.ts`. On compact screens it shows only sources and the three groups. Keep the hover highlight, the empty and error copy, and the table fallback when changing it.
 
 ## Fonts
 
 One family for the whole app, chosen by `--font-brand` in `index.css` (Instrument Sans by default, Source Serif 4 as the alternative). Never set `font-sans` or `font-serif` on a component and never mix the two; components inherit.
 
-
-Self-hosted through Fontsource (`@fontsource-variable/instrument-sans`, `@fontsource-variable/source-serif-4`), imported in `src/main.tsx`. Never add a font CDN link: Njord makes no third-party requests.
+Self-hosted through Fontsource: `@fontsource-variable/instrument-sans` is installed and imported in `src/main.tsx`; switching to Source Serif 4 means adding `@fontsource-variable/source-serif-4` the same way. Never add a font CDN link: Njord makes no third-party requests.

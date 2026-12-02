@@ -77,12 +77,27 @@ def test_each_category_of_the_month_is_set_against_its_usual(client):
     usual = spending(client, months=12)["against_usual"]
     assert usual["month"] == "2026-11" and usual["partial"] is False
     assert usual["categories"] == [
-        {"category": "Housing", "spending_minor": 95_000, "usual_minor": 90_000},
+        {
+            "category": "Housing",
+            "spending_minor": 95_000,
+            "usual_minor": 90_000,
+            "vs_usual_minor": 5_000,
+        },
         # 0, 100.00, 200.01, 300.00, 400.00, 600.00 -> the middle two average to 250.00 (even)
-        {"category": "Groceries", "spending_minor": 25_000, "usual_minor": 25_000},
-        {"category": "Gifts", "spending_minor": 4_500, "usual_minor": 0},
+        {
+            "category": "Groceries",
+            "spending_minor": 25_000,
+            "usual_minor": 25_000,
+            "vs_usual_minor": 0,
+        },
+        {"category": "Gifts", "spending_minor": 4_500, "usual_minor": 0, "vs_usual_minor": 4_500},
         # Nothing this month, but a usual: still listed, so the drop shows.
-        {"category": "Leisure", "spending_minor": 0, "usual_minor": 3_000},
+        {
+            "category": "Leisure",
+            "spending_minor": 0,
+            "usual_minor": 3_000,
+            "vs_usual_minor": -3_000,
+        },
     ]
 
 
@@ -115,7 +130,12 @@ def test_fewer_than_three_months_with_money_give_no_usual(client):
     load(client, main, "11-11-11 11111111", rows)
     usual = spending(client)["against_usual"]
     assert usual["categories"] == [
-        {"category": "Groceries", "spending_minor": 9_000, "usual_minor": None}
+        {
+            "category": "Groceries",
+            "spending_minor": 9_000,
+            "usual_minor": None,
+            "vs_usual_minor": None,
+        }
     ]
 
 

@@ -18,7 +18,18 @@ export const loadStatements = (month: string) => memory.get(month) ?? emptyState
 export const saveStatements = (month: string, state: StatementsState) => memory.set(month, state)
 export const forgetStatements = () => memory.clear()
 
-const key = (month: string, what: string) => `njord-close-${month}-${what}`
+const PREFIX = 'njord-close-'
+const key = (month: string, what: string) => `${PREFIX}${month}-${what}`
+
+// Signing out forgets every unfinished month close: typed balances, steps and held files.
+export function forgetCloseDrafts() {
+  forgetStatements()
+  try {
+    for (const k of Object.keys(localStorage)) if (k.startsWith(PREFIX)) localStorage.removeItem(k)
+  } catch {
+    // nothing was kept
+  }
+}
 
 export function loadTyped(month: string): Record<number, string> {
   try {

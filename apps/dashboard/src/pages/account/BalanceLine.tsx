@@ -2,7 +2,7 @@ import { Area, AreaChart, ReferenceLine, ResponsiveContainer, YAxis } from 'rech
 import { DataTable, TableToggle, useTableView } from '../../components/charts/TableView'
 import { Card } from '../../components/ui'
 import { now } from '../../lib/clock'
-import { addMonths, monthName, monthOf, monthShortYear } from '../../lib/dates'
+import { addMonths, isoDate, monthName, monthOf, monthShortYear } from '../../lib/dates'
 import { formatMinor, formatWhole } from '../../lib/money'
 import { useReducedMotion } from '../../lib/motion'
 import { usePalette } from '../../theme'
@@ -14,7 +14,7 @@ export function BalanceLine({ row, buffer, title = 'Balance' }: { row: AccountRo
   const p = usePalette()
   const reduced = useReducedMotion()
   const [table, setTable] = useTableView(`balance-${row.account_id}`)
-  const last = monthOf(row.last_as_of ?? now().toISOString())
+  const last = monthOf(row.last_as_of ?? isoDate(now()))
   const n = row.sparkline.length
   const sign = row.kind === 'liability' ? -1 : 1
   const points = row.sparkline.map((v, i) => ({ month: addMonths(last, i - (n - 1)), value: v === null ? null : sign * v }))
@@ -41,7 +41,7 @@ export function BalanceLine({ row, buffer, title = 'Balance' }: { row: AccountRo
           </div>
         </div>
       )}
-      <p className="mt-2 text-[13px] text-muted">
+      <p className="mt-2 text-small text-muted">
         {buffer !== null && buffer > 0 ? `Buffer ${formatWhole(buffer, c)}. ` : ''}Lowest this year: {formatWhole(lowest.value, c)} in {monthName(`${lowest.month}-01`)}.
       </p>
       <TableToggle on={table} onChange={setTable} className="mt-1" />

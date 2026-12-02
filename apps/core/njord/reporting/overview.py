@@ -8,7 +8,6 @@ Views:
                member views always sum exactly to the household figures)
 """
 
-import calendar
 from dataclasses import dataclass, field
 from datetime import date, timedelta
 
@@ -16,6 +15,7 @@ from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from njord.accounts.types import ACCOUNT_TYPES, effective_liquid
+from njord.dates import last_day
 from njord.ledger.snapshots import balance_as_of, fx_rate_as_of
 from njord.models import (
     Account,
@@ -25,7 +25,6 @@ from njord.models import (
     Institution,
 )
 from njord.money import allocate, convert, div_half_even
-from njord.reporting.views import UnknownView as UnknownView  # where callers have found it
 from njord.reporting.views import parse_view
 
 STALE_DAYS = 45
@@ -148,15 +147,11 @@ class _Totals:
     by_currency: dict[str, int] = field(default_factory=dict)
 
 
-def _month_end(year: int, month: int) -> date:
-    return date(year, month, calendar.monthrange(year, month)[1])
-
-
 def _series_dates(start: date, end: date) -> list[date]:
     dates = {start, end}
     year, month = start.year, start.month
     while True:
-        last = _month_end(year, month)
+        last = last_day(year, month)
         if last > end:
             break
         if last >= start:
@@ -171,8 +166,8 @@ def _previous_month_point(end: date, months: int = 1) -> date:
     """The same day `months` earlier; the month end when `end` is a month end."""
     index = end.year * 12 + end.month - 1 - months
     year, month = index // 12, index % 12 + 1
-    last = _month_end(year, month)
-    if end == _month_end(end.year, end.month):
+    last = last_day(year, month)
+    if end == last_day(end.year, end.month):
         return last
     return date(year, month, min(end.day, last.day))
 

@@ -39,7 +39,7 @@ from njord.ledger.snapshots import FxConflict, NotFound, SnapshotConflict
 from njord.markets.prices import Getter as MarketGetter
 from njord.markets.prices import http_get as market_http_get
 from njord.money import MoneyError
-from njord.reporting.overview import UnknownView
+from njord.reporting.views import UnknownView
 from njord.security.bodylimit import BodyLimitMiddleware
 from njord.security.headers import security_headers
 from njord.security.origin import SameOriginWritesMiddleware
@@ -89,6 +89,8 @@ def create_app(
         finally:
             if stop is not None:
                 stop()
+            if engine is None:  # the app made its own engine: close its connections
+                _app.state.engine.dispose()
 
     app = FastAPI(title="Njord", docs_url=None, redoc_url=None, openapi_url=None, lifespan=lifespan)
     app.state.settings = settings

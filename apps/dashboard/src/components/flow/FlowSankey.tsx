@@ -337,7 +337,7 @@ export function FlowSankey({
 function Tooltip({ x, y, width, tip }: { x: number; y: number; width: number; tip: FlowTip }): ReactNode {
   const left = Math.min(Math.max(8, x + 14), Math.max(8, width - 260))
   return (
-    <div role="tooltip" className="pointer-events-none absolute z-20 w-60 rounded-control bg-surface p-3 text-[13px] shadow-float" style={{ left, top: y + 14 }}>
+    <div role="tooltip" className="pointer-events-none absolute z-20 w-60 rounded-control bg-surface p-3 text-small shadow-float" style={{ left, top: y + 14 }}>
       <p className="font-semibold text-ink">{tip.title}</p>
       <p className="figure mt-0.5 text-question text-ink">{tip.amount}</p>
       {tip.lines.map((l) => (

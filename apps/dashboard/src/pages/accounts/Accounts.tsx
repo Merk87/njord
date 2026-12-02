@@ -64,10 +64,10 @@ function Row({ r, account, members, ctx, compact }: { r: AccountRow; account?: A
             {!compact && badges.map((b) => <Badge key={b.text} tone={b.tone}>{b.text}</Badge>)}
           </span>
           {compact ? (
-            <span className="block text-[13px] text-muted">{[r.institution, ...badges.map((b) => b.text)].join(' · ')}</span>
+            <span className="block text-small text-muted">{[r.institution, ...badges.map((b) => b.text)].join(' · ')}</span>
           ) : null}
         </span>
-        {!compact && <span className="hidden w-28 truncate text-[13px] text-muted expanded:block">{r.institution}</span>}
+        {!compact && <span className="hidden w-28 truncate text-small text-muted expanded:block">{r.institution}</span>}
         {!compact && (
           <span className="hidden large:block">
             <Sparkline values={r.sparkline} width={72} height={22} />
@@ -77,9 +77,9 @@ function Row({ r, account, members, ctx, compact }: { r: AccountRow; account?: A
           <span className={clsx('figure block text-sm', value !== null && value < 0 ? 'text-ink' : 'text-ink')}>
             {value !== null ? formatMinor(value, ctx.reporting) : r.native_balance !== null ? formatMinor(r.native_balance, r.currency) : '–'}
           </span>
-          {compact && r.last_as_of && <span className="block text-[12px] text-muted">{dayMonth(r.last_as_of)}</span>}
+          {compact && r.last_as_of && <span className="block text-label text-muted">{dayMonth(r.last_as_of)}</span>}
         </span>
-        {!compact && <span className="w-14 shrink-0 text-right text-[13px] text-muted">{r.last_as_of ? dayMonth(r.last_as_of) : ''}</span>}
+        {!compact && <span className="w-14 shrink-0 text-right text-small text-muted">{r.last_as_of ? dayMonth(r.last_as_of) : ''}</span>}
       </RouterLink>
     </li>
   )
@@ -162,7 +162,7 @@ export default function Accounts() {
                 <RouterLink href={`/accounts/${a.id}`} className="text-sm text-ink hover:underline">
                   {a.name}
                 </RouterLink>
-                {a.closed_on && <span className="ml-2 text-[13px] text-muted">closed {shortDate(a.closed_on)}</span>}
+                {a.closed_on && <span className="ml-2 text-small text-muted">closed {shortDate(a.closed_on)}</span>}
               </li>
             ))}
           </ul>
@@ -264,9 +264,9 @@ function MadeOf({ o }: { o: Overview }) {
   const foreign = o.currency_exposure.filter((e) => e.currency !== c && e.amount_gbp !== 0)
   const totalLiquidity = o.liquidity.liquid + o.liquidity.illiquid
   return (
-    <section id="made-of" aria-labelledby="made-of-title" className="scroll-mt-6 rounded-[20px] bg-surface p-[18px] shadow-tile medium:rounded-tile medium:px-6 medium:py-5.5">
+    <section id="made-of" aria-labelledby="made-of-title" className="scroll-mt-6 rounded-tile-compact bg-surface p-tile-compact shadow-tile medium:rounded-tile medium:px-6 medium:py-5.5">
       <h2 id="made-of-title" className="text-heading font-semibold text-ink">
-        What it is made of <span className="ml-2 text-[13px] font-normal text-muted">Assets only</span>
+        What it is made of <span className="ml-2 text-small font-normal text-muted">Assets only</span>
       </h2>
       {totalLiquidity > 0 && (
         <div aria-hidden="true" className="mt-3 flex h-2.5 gap-0.5 overflow-hidden rounded-full">
@@ -274,7 +274,7 @@ function MadeOf({ o }: { o: Overview }) {
           <span className="bg-neutral" style={{ width: `${(o.liquidity.illiquid * 100) / totalLiquidity}%` }} />
         </div>
       )}
-      <p className="mt-1.5 text-[13px] text-muted">
+      <p className="mt-1.5 text-small text-muted">
         {formatWhole(o.liquidity.liquid, c)} liquid, {formatWhole(o.liquidity.illiquid, c)} tied up
       </p>
       <ul className="mt-3 space-y-2.5">
@@ -287,7 +287,7 @@ function MadeOf({ o }: { o: Overview }) {
         ))}
       </ul>
       {foreign.length > 0 && (
-        <p className="mt-3 text-[13px] text-muted">
+        <p className="mt-3 text-small text-muted">
           In other currencies: {foreign.map((f) => `${formatWhole(f.amount_gbp, c)} (${f.currency})`).join(', ')}.{' '}
           <RouterLink href="/settings/rates" className="font-semibold text-accent hover:underline">
             Rates

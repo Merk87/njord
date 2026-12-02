@@ -186,6 +186,12 @@ def test_usual_is_the_median_of_the_six_months_before_with_a_half_even_middle(cl
     assert nodes["src:Salary"]["usual_minor"] == 100_000
     assert nodes["grp:everyday"]["usual_minor"] == 25_000
     assert all("usual_minor" in n for n in nodes.values())
+    # The difference comes ready-made, so the dashboard never subtracts money itself.
+    assert all(
+        n["vs_usual_minor"]
+        == (None if n["usual_minor"] is None else n["value_minor"] - n["usual_minor"])
+        for n in nodes.values()
+    )
 
 
 def test_a_month_with_no_money_at_all_does_not_count(client):
@@ -200,6 +206,7 @@ def test_fewer_than_three_months_with_money_give_no_usual(client):
     nodes = by_id(flow(client))
     assert nodes["dst:everyday:Groceries"]["usual_minor"] is None
     assert nodes["src:Salary"]["usual_minor"] is None
+    assert nodes["dst:everyday:Groceries"]["vs_usual_minor"] is None
 
 
 def test_a_year_has_no_usual(client):

@@ -43,13 +43,13 @@ export function MoneyRow({
       {marker && <span className="flex shrink-0 items-center">{marker}</span>}
       <span className="min-w-0 flex-1">
         <span className="block truncate text-sm text-ink">{title}</span>
-        {secondary && <span className="block text-[13px] text-muted">{secondary}</span>}
+        {secondary && <span className="block text-small text-muted">{secondary}</span>}
       </span>
       {trailing}
       {(amount !== undefined || after) && (
         <span className="shrink-0 text-right">
           {amount !== undefined && <span className={clsx('figure block text-sm text-ink', amountClassName)}>{amount}</span>}
-          {after && <span className="block text-[13px]">{after}</span>}
+          {after && <span className="block text-small">{after}</span>}
         </span>
       )}
       {chevron && (

@@ -6,11 +6,11 @@ accounts (those are what the planner itself recommends).
 """
 
 import re
-import statistics
 from collections import Counter, defaultdict
 from dataclasses import dataclass
 from datetime import date, timedelta
 
+from njord.money import median
 from njord.reporting.internal import names_member
 
 LOOKBACK_DAYS = 190
@@ -104,14 +104,14 @@ def _usual_day(group: list[Tx], direction: str) -> int:
 def _item(account_id: int, direction: str, key: str, group: list[Tx]) -> Item:
     group = sorted(group, key=lambda t: t.on)
     amounts = [abs(t.amount) for t in group]
-    middle = int(statistics.median(amounts))
+    middle = median(amounts)
     spread = (max(amounts) - min(amounts)) * 100
     return Item(
         account_id,
         key,
         direction,
         Counter(t.description.strip() for t in group).most_common(1)[0][0],
-        int(statistics.median(amounts[-3:])),
+        median(amounts[-3:]),
         _usual_day(group, direction),
         len(_months(group)),
         group[-1].on,
@@ -137,7 +137,7 @@ def detect(txs: list[Tx], today: date, member_words: set[str]) -> list[Item]:
         # its price or had a catch-up payment, so the whole group is judged as one bill.
         regular = sorted(
             (c for c in _clusters(group) if _recurs(c, today)),
-            key=lambda c: statistics.median(abs(t.amount) for t in c),
+            key=lambda c: median(abs(t.amount) for t in c),
         )
         if len(regular) > 1:
             items += [

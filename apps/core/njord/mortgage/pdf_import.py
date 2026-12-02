@@ -14,7 +14,7 @@ from sqlalchemy.orm import Session
 from njord.imports.mortgage_pdf import MortgageDoc
 from njord.ledger.snapshots import ESTIMATE_SOURCE, MARKET_SOURCE, add_snapshot
 from njord.models import BalanceSnapshot, Mortgage, MortgageTerm
-from njord.mortgage.service import _mortgage_account, add_term, configure
+from njord.mortgage.service import add_term, configure, mortgage_account
 
 SOURCE = "mortgage_pdf"
 DEFAULT_PAYMENT_DAY = 1
@@ -63,7 +63,7 @@ def _basis(doc: MortgageDoc) -> str:
 
 
 def plan_import(s: Session, account_id: int, doc: MortgageDoc) -> Plan:
-    _mortgage_account(s, account_id)
+    mortgage_account(s, account_id)
     existing_config = s.get(Mortgage, account_id)
     plan = Plan(
         doc,

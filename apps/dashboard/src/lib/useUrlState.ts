@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useState } from 'react'
-import { useSearchParams } from 'react-router-dom'
+import { useSearchParams } from 'react-router'
 import { breakpoint } from '../design-tokens'
 
 // Tabs, filters, periods, the person switch and drill-down levels live in the address, so Back,

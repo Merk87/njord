@@ -29,7 +29,7 @@ export function FirstRun({ members }: { members: Member[] }) {
                 {s.title}
                 {s.done && <span className="sr-only"> (done)</span>}
               </span>
-              <span className="block text-[13px] text-muted">{s.detail}</span>
+              <span className="block text-small text-muted">{s.detail}</span>
             </span>
           </li>
         ))}

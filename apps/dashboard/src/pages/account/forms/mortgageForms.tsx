@@ -1,5 +1,5 @@
 import { useState, type ChangeEvent, type FormEvent } from 'react'
-import { api, ApiError } from '../../../api/client'
+import { api, errorText } from '../../../api/client'
 import { Button, ErrorText, Input, Label, Select } from '../../../components/ui'
 import { isValidAmount } from '../../../lib/amount'
 import { now } from '../../../lib/clock'
@@ -7,7 +7,7 @@ import { isoDate, longDate } from '../../../lib/dates'
 import { formatMinor } from '../../../lib/money'
 import type { Mortgage, MortgagePdfPlan } from '../../../types'
 
-// Moved from the old Mortgages page: set-up, rate, overpayment and PDF import forms.
+// Set-up, rate, overpayment and PDF import forms.
 
 export const RATE = /^\d{1,3}(\.\d{1,4})?%?$/
 export const BASIS_TEXT: Record<string, string> = {
@@ -15,7 +15,6 @@ export const BASIS_TEXT: Record<string, string> = {
   monthly: 'monthly (rate ÷ 12)',
   month_end: 'daily, added on the last day of the month',
 }
-const fail = (e: unknown) => (e instanceof ApiError ? e.message : 'Could not reach the server')
 
 export function SetupForm({ m, onSave }: { m: Mortgage; onSave: (day: number, basis: string) => void }) {
   const [day, setDay] = useState(String(m.payment_day ?? 1))
@@ -108,7 +107,7 @@ export function PdfImport({ id, currency, onDone }: { id: number; currency: stri
     try {
       setPlan(await api.upload<MortgagePdfPlan>(`/mortgages/${id}/import/preview`, f))
     } catch (e) {
-      setError(fail(e))
+      setError(errorText(e))
     } finally {
       setBusy(false)
     }
@@ -125,7 +124,7 @@ export function PdfImport({ id, currency, onDone }: { id: number; currency: stri
       setInputKey((k) => k + 1)
       onDone()
     } catch (e) {
-      setError(fail(e))
+      setError(errorText(e))
     } finally {
       setBusy(false)
     }
@@ -150,7 +149,7 @@ export function PdfImport({ id, currency, onDone }: { id: number; currency: stri
               ))}
             </ul>
           )}
-          <p className="text-xs text-muted">The rate shown is the one on the page; it is applied to every period listed.</p>
+          <p className="text-label text-muted">The rate shown is the one on the page; it is applied to every period listed.</p>
           {plan.conflicts.map((c) => <p key={c} role="alert" className="text-danger">{c}. Delete the stored value first if the PDF is right.</p>)}
           <Button onClick={() => void commit()} disabled={!plan.can_commit || busy}>Import</Button>
         </div>

@@ -1,5 +1,5 @@
 import { useState } from 'react'
-import { api, ApiError } from '../../api/client'
+import { api, errorText } from '../../api/client'
 import AddShares from '../../components/markets/AddShares'
 import HoldingCard from '../../components/markets/HoldingCard'
 import { Button, Card, EmptyState, ErrorState, ErrorText, Modal, Skeleton } from '../../components/ui'
@@ -9,7 +9,6 @@ import { useApi } from '../../lib/useApi'
 import type { Account, AccountRow, MarketsData } from '../../types'
 import { BalanceLine } from './BalanceLine'
 
-const fail = (e: unknown) => (e instanceof ApiError ? e.message : 'Could not reach the server')
 
 // Holdings (the old Markets page for one account): what it holds, adding shares, refreshing
 // prices, and its value over a year.
@@ -22,7 +21,8 @@ export function HoldingsTab({ account, row, onChanged }: { account: Account; row
   const [error, setError] = useState<string | null>(null)
   const d = data.data && Array.isArray(data.data.holdings) ? data.data : null
   const holdings = d?.holdings.filter((h) => h.account_id === account.id) ?? []
-  const owned = holdings.reduce((n, h) => n + (h.value_gbp_minor ?? 0), 0)
+  // What this account holds, added up by the server (the browser never adds money).
+  const held = d?.summary.owned_by_account?.find((a) => a.account_id === account.id) ?? null
 
   async function refresh() {
     setBusy(true)
@@ -36,7 +36,7 @@ export function HoldingsTab({ account, row, onChanged }: { account: Account; row
       data.reload()
       onChanged()
     } catch (e) {
-      setError(fail(e))
+      setError(errorText(e))
     } finally {
       setBusy(false)
     }
@@ -48,7 +48,7 @@ export function HoldingsTab({ account, row, onChanged }: { account: Account; row
       data.reload()
       void refresh()
     } catch (e) {
-      setError(fail(e))
+      setError(errorText(e))
     }
   }
 
@@ -60,7 +60,7 @@ export function HoldingsTab({ account, row, onChanged }: { account: Account; row
           <Button variant="ghost" disabled={busy} onClick={() => void refresh()}>
             Refresh prices
           </Button>
-          {d?.as_of && <span className="text-[13px] text-muted">Prices from {dayMonthLong(d.as_of)}{d.as_of.length > 10 ? `, ${d.as_of.slice(11, 16)}` : ''}</span>}
+          {d?.as_of && <span className="text-small text-muted">Prices from {dayMonthLong(d.as_of)}{d.as_of.length > 10 ? `, ${d.as_of.slice(11, 16)}` : ''}</span>}
         </div>
         {note && (
           <p role="status" className="text-sm text-ink">
@@ -88,12 +88,13 @@ export function HoldingsTab({ account, row, onChanged }: { account: Account; row
       <div className="col-span-12 space-y-4 large:col-span-4">
         {holdings.length > 0 && (
           <Card title="Held here">
-            <p className="figure text-title text-ink">{formatWhole(owned, 'GBP')}</p>
-            <p className="text-[13px] text-muted">Vested shares at today’s price; shares still to vest are not counted.</p>
+            <p className="figure text-title text-ink">{formatWhole(held?.owned_gbp_minor ?? 0, 'GBP')}</p>
+            {held && !held.complete && <p className="text-small text-warn">Some shares have no exchange rate yet and are not counted.</p>}
+            <p className="text-small text-muted">Vested shares at today’s price; shares still to vest are not counted.</p>
           </Card>
         )}
         {row && <BalanceLine row={row} buffer={null} title="Value" />}
-        {account.type.endsWith('isa') && <p className="px-1 text-[13px] text-muted">ISA allowance: Njord does not track contributions yet, so it cannot say how much of this tax year’s allowance is used.</p>}
+        {account.type.endsWith('isa') && <p className="px-1 text-small text-muted">ISA allowance: Njord does not track contributions yet, so it cannot say how much of this tax year’s allowance is used.</p>}
       </div>
       {adding && (
         <Modal title="Add shares" wide onClose={() => setAdding(false)}>

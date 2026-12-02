@@ -1,20 +1,15 @@
 import { useState, type FormEvent } from 'react'
-import { api, ApiError } from '../../../api/client'
+import { api, errorText } from '../../../api/client'
 import OwnerShares, { isCompleteOwnership, type ShareValues } from '../../../components/OwnerShares'
 import { Button, ErrorText, Input, Label, Modal, Select } from '../../../components/ui'
 import { CURRENCIES } from '../../../lib/money'
 import { parsePercent } from '../../../lib/shares'
 import { useApi } from '../../../lib/useApi'
 import type { Account, Institution, Member } from '../../../types'
+import { ACCOUNT_TYPES } from '../../../lib/labels'
 
-// Moved from the old Accounts page: the add-account form and the delete dialog.
+// The add-account form and the delete dialog.
 
-export const TYPES: [string, string][] = [
-  ['current', 'Current account'], ['savings', 'Savings account'], ['cash_isa', 'Cash ISA'],
-  ['stocks_isa', 'Stocks & Shares ISA'], ['investment', 'Investment account'], ['pension', 'Pension'],
-  ['property', 'Property'], ['other_asset', 'Other asset'], ['credit_card', 'Credit card'],
-  ['mortgage', 'Mortgage'], ['loan', 'Loan'], ['other_liability', 'Other liability'],
-]
 const NEW = '__new__'
 
 export function ownersPayload(values: ShareValues) {
@@ -43,7 +38,7 @@ export function DeleteDialog({ account, onClose, onDeleted }: { account: Account
       await api.delete(`/accounts/${account.id}`)
       onDeleted()
     } catch (e) {
-      setError(e instanceof ApiError ? e.message : 'Could not reach the server')
+      setError(errorText(e))
     } finally {
       setBusy(false)
     }
@@ -109,7 +104,7 @@ export function AddAccountForm({ members, onAdded }: { members: Member[]; onAdde
       institutions.reload()
       onAdded()
     } catch (e) {
-      setError(e instanceof ApiError ? e.message : 'Could not reach the server')
+      setError(errorText(e))
     } finally {
       setBusy(false)
     }
@@ -136,7 +131,7 @@ export function AddAccountForm({ members, onAdded }: { members: Member[]; onAdde
             </Label>
             <Label text="Type">
               <Select value={type} onChange={(e) => setType(e.target.value)}>
-                {TYPES.map(([key, label]) => (
+                {ACCOUNT_TYPES.map(([key, label]) => (
                   <option key={key} value={key}>{label}</option>
                 ))}
               </Select>

@@ -27,7 +27,7 @@ function LotsTable({ h, onDelete }: { h: Holding; onDelete: (id: number) => void
     <div className="overflow-x-auto">
       <table aria-label={`Lots of ${h.ticker}`} className="w-full min-w-[34rem] text-left text-sm tabular-nums">
         <thead>
-          <tr className="text-[13px] text-muted">
+          <tr className="text-small text-muted">
             <th scope="col" className="py-1.5 pr-4 font-medium">Date</th>
             <th scope="col" className="py-1.5 pr-4 font-medium">Status</th>
             <th scope="col" className="py-1.5 pr-4 text-right font-medium">Shares</th>
@@ -77,14 +77,14 @@ export default function HoldingCard({ h, onDelete }: { h: Holding; onDelete: (id
   const chartCurrency = owned ? (inPounds || h.currency === 'GBP' ? 'GBP' : h.currency) : h.currency
 
   return (
-    <section aria-label={h.ticker} className="min-w-0 rounded-[20px] bg-surface p-[18px] shadow-tile medium:rounded-tile medium:px-6 medium:py-5">
+    <section aria-label={h.ticker} className="min-w-0 rounded-tile-compact bg-surface p-tile-compact shadow-tile medium:rounded-tile medium:px-6 medium:py-5">
       <header className="flex flex-wrap items-start justify-between gap-x-4 gap-y-1">
         <div>
           <h3 className="flex items-center gap-2 text-base font-semibold text-ink">
             {h.ticker}
             <Badge tone={rsu ? 'warn' : 'neutral'}>{rsu ? 'RSU' : 'Open market'}</Badge>
           </h3>
-          <p className="text-xs text-muted">{h.account_name}</p>
+          <p className="text-label text-muted">{h.account_name}</p>
         </div>
         <p className="text-right text-sm text-muted">
           <span className="text-lg font-semibold text-ink">{quote(h.price, h.currency)}</span>
@@ -110,11 +110,11 @@ export default function HoldingCard({ h, onDelete }: { h: Holding; onDelete: (id
           <Stat label="Package vs grant price" value={signed(h.grant_gain_minor, h.currency)} tone={tone(h.grant_gain_minor)} hint="Every lot with a grant price" />
         )}
       </StatGrid>
-      {h.cost_estimated && owned && <p className="mt-2 text-xs text-muted">Where no price was entered, the cost uses the closing price of that day.</p>}
+      {h.cost_estimated && owned && <p className="mt-2 text-label text-muted">Where no price was entered, the cost uses the closing price of that day.</p>}
 
       {points.length > 1 && (
         <div className="mt-4">
-          <h4 className="mb-1 text-[13px] font-medium text-muted">{owned ? 'What you own, in pounds' : 'Share price'}</h4>
+          <h4 className="mb-1 text-small font-medium text-muted">{owned ? 'What you own, in pounds' : 'Share price'}</h4>
           <TrackerChart points={points} currency={chartCurrency} label={owned ? `Value of ${h.ticker}` : `Price of ${h.ticker}`} />
         </div>
       )}

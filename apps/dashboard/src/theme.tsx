@@ -61,7 +61,7 @@ export function ThemeProvider({ children }: { children: ReactNode }) {
   }, [])
   const toggle = useCallback(() => setPreference(mode === 'dark' ? 'light' : 'dark'), [mode, setPreference])
   const value = useMemo(() => ({ mode, preference, setPreference, toggle }), [mode, preference, setPreference, toggle])
-  return <ThemeContext.Provider value={value}>{children}</ThemeContext.Provider>
+  return <ThemeContext value={value}>{children}</ThemeContext>
 }
 
 export function useTheme(): ThemeValue {

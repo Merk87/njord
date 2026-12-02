@@ -5,7 +5,8 @@ Scans tracked files and untracked files that are not git-ignored. Findings never
 matched secret, only the file, line and reason.
 
     python3 scripts/scan_secrets.py            # whole repo
-    python3 scripts/scan_secrets.py --files a b  # specific files (used by tests)
+    python3 scripts/scan_secrets.py --files a b  # specific files (used by tests and build_demo.sh)
+    python3 scripts/scan_secrets.py --root DIR   # another checkout (private terms from DIR)
 """
 
 from __future__ import annotations
@@ -27,7 +28,10 @@ PATTERNS: list[tuple[str, re.Pattern[str]]] = [
     ("GitHub token", re.compile(r"\bgh[pousr]_[A-Za-z0-9]{36,}\b")),
     ("API secret key (sk-...)", re.compile(r"\bsk-[A-Za-z0-9_-]{20,}\b")),
     ("Slack token", re.compile(r"\bxox[baprs]-[A-Za-z0-9-]{10,}\b")),
-    ("JSON web token", re.compile(r"\beyJ[A-Za-z0-9_-]{10,}\.[A-Za-z0-9_-]{10,}\.[A-Za-z0-9_-]{5,}")),
+    (
+        "JSON web token",
+        re.compile(r"\beyJ[A-Za-z0-9_-]{10,}\.[A-Za-z0-9_-]{10,}\.[A-Za-z0-9_-]{5,}"),
+    ),
     (
         "hard-coded credential assignment",
         re.compile(
@@ -35,7 +39,10 @@ PATTERNS: list[tuple[str, re.Pattern[str]]] = [
         ),
     ),
     ("IBAN", re.compile(r"\b[A-Z]{2}\d{2} ?[A-Z]{4}(?: ?\d{4}){3} ?\d{1,4}\b")),
-    ("home directory path", re.compile(r"/(?:Users|home)/(?!you\b|user\b|name\b)[A-Za-z0-9._-]{2,}/")),
+    (
+        "home directory path",
+        re.compile(r"/(?:Users|home)/(?!you\b|user\b|name\b)[A-Za-z0-9._-]{2,}/"),
+    ),
 ]
 EMAIL = re.compile(r"[A-Za-z0-9._%+-]+@([A-Za-z0-9-]+(?:\.[A-Za-z0-9-]+)*\.[A-Za-z]{2,})")
 SAFE_EMAIL_DOMAINS = {
@@ -80,7 +87,10 @@ def forbidden_name(path: Path, root: Path) -> str | None:
     if ".db-" in name_lower or name_lower.endswith(".db.bak") or ".bak-" in name_lower:
         return "database copies and backups hold financial data"
     if rel.suffix.lower() in STATEMENT_SUFFIXES and not _is_synthetic_fixture(rel):
-        return "statement and export files must not be committed (synthetic fixtures live in tests/fixtures/synthetic/)"
+        return (
+            "statement and export files must not be committed "
+            "(synthetic fixtures live in tests/fixtures/synthetic/)"
+        )
     return None
 
 
@@ -172,7 +182,9 @@ def format_finding(finding: Finding, root: Path | None = None) -> str:
 def git_files(root: Path) -> list[Path]:
     out = subprocess.run(
         ["git", "ls-files", "--cached", "--others", "--exclude-standard", "-z"],
-        cwd=root, capture_output=True, check=True,
+        cwd=root,
+        capture_output=True,
+        check=True,
     ).stdout
     return [root / name for name in out.decode().split("\0") if name]
 

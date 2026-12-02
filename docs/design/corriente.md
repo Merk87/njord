@@ -43,7 +43,7 @@ Colour carries meaning, never decoration. Red and green are never the only signa
 
 ### Household members
 
-Njord is for any household, so member colours are a list of eight, not names. `memberColour(mode, index)` cycles through them; the CSS variables are `--color-member-1` to `--color-member-8`.
+Njord is for any household, so member colours are a list of eight, not names. `memberBg(index)` (with `personIndex(people, id)` for a person's position) cycles through them; the CSS variables are `--color-member-1` to `--color-member-8`, and SVG and charts read `members[mode]` from `palette.ts`.
 
 | # | Light | Dark |
 | --- | --- | --- |
@@ -76,33 +76,19 @@ Corriente uses **one family for the whole app**, never two on the same screen. B
 | `text-question` | 20 | The ask bar |
 | `text-heading` | 15, semibold | Tile and section titles |
 | body | 15 | Running text |
-| `text-sm` | 13 | Secondary text |
+| `text-small` | 13 | Notes and secondary lines under a figure |
 | `text-label` | 12 | Chart labels and axis ticks. Nothing smaller. |
 
 Figures: add `.figure` (semibold, tabular). Sentence case everywhere. No all-caps labels, no eyebrow text above headings.
 
 ### Fonts are self-hosted
 
-Njord runs locally and makes no third-party requests (`index.html` sets `no-referrer`; there is no CDN). Fonts ship with the app:
-
-```sh
-cd apps/dashboard
-pnpm add @fontsource-variable/instrument-sans @fontsource-variable/source-serif-4
-```
-
-Then in `src/main.tsx`, before `index.css`:
-
-```ts
-import '@fontsource-variable/instrument-sans/wdth.css' // includes the width axis
-import '@fontsource-variable/source-serif-4'
-```
-
-Both fonts are SIL OFL-1.1 and the packages are MIT, compatible with AGPL-3.0-or-later. Until they are installed, the stacks fall back to the system UI and serif faces. Installing both keeps the switch a one-line change.
+Njord runs locally and makes no third-party requests (`index.html` sets `no-referrer`; there is no CDN). Instrument Sans ships with the app as `@fontsource-variable/instrument-sans`, imported in `src/main.tsx` before `index.css`. To switch the app to Source Serif 4, add `@fontsource-variable/source-serif-4`, import it the same way and point `--font-brand` at `--font-serif`. Both fonts are SIL OFL-1.1 and the packages are MIT, compatible with AGPL-3.0-only. Until a family is installed its stack falls back to the system face.
 
 ## Space, shape, depth
 
 - **Spacing:** 4px base, scale `0 4 8 12 16 24 32 48 64`.
-- **Layout:** 12-column bento grid, 16px gutters, 32px page padding, 1440px maximum width. Tiles span 3, 4, 6, 8 or 12 columns; the flow chart takes 8 or 12.
+- **Layout:** 12-column bento grid, 16px gutters, 32px page padding, 1440px maximum width (`max-w-page`). Tiles span 3, 4, 6, 8 or 12 columns; the flow chart takes 8 or 12.
 - **Radius:** `rounded-control` 12px for buttons, inputs and selects; `rounded-full` for pills (main nav, segmented controls, chips); `rounded-tile` 24px for grid tiles; `rounded-mark` 3px for chart nodes and bars. The difference between them is part of the hierarchy, so do not flatten them into one value.
 - **Depth:** tiles use `shadow-tile` (barely there) and no border; floating things (menus, tooltips, ask-bar results) use `shadow-float`. Nothing else casts a shadow.
 
@@ -113,11 +99,11 @@ Corriente is one system across four window size classes (`breakpoint` and `sizeC
 | Class | Width | Devices | Grid | Navigation |
 | --- | --- | --- | --- | --- |
 | compact | under 600 | phones, folded foldables | 4 columns, 12 gap, 16 margin | bottom tab bar: Overview, Inbox, Accounts, Transactions, More |
-| medium | 600 to 839 | tablet portrait, open foldables | 8 columns, 16 gap, 24 margin | top pill: 4 pages and More |
-| expanded | 840 to 1199 | tablet landscape | 12 columns, 16 gap, 24 margin | top pill: 6 pages and More |
-| large | 1200 and up | desktop | 12 columns, 16 gap, 32 margin | top pill: 6 pages and More |
+| medium | 600 to 839 | tablet portrait, open foldables | 8 columns, 16 gap, 24 margin | bottom tab bar, as on compact |
+| expanded | 840 to 1199 | tablet landscape | 12 columns, 16 gap, 24 margin | top pill: Overview, Inbox, Accounts, Markets, Transactions, Cash plan, Plan; Settings as a gear |
+| large | 1200 and up | desktop | 12 columns, 16 gap, 32 margin | as expanded |
 
-- On compact screens tiles stack in one column with a 20px radius and 18px padding, the headline number drops to 48px, the ask bar becomes a full-width pill and the household switch collapses to the members' colour dots.
+- On compact screens tiles stack in one column with a 20px radius and 18px padding (`rounded-tile-compact`, `p-tile-compact`), the headline number drops to 48px, the ask bar becomes a full-width pill and the household switch collapses to the members' colour dots.
 - The flow chart has a compact form: sources to the three groups only, with the groups listed underneath as rows that open the detail. The From/To table stays available.
 - **Foldables.** Folded, they are compact. Open with a vertical hinge (`spanning:` variant, `@media (horizontal-viewport-segments: 2)`), the page splits into two panes: summary on the first, the flow chart and people on the second. Nothing is placed on the hinge; use `env(viewport-segment-width 0 0)` for the first pane. The tab bar sits on the second pane.
 - Touch targets are at least 44px (`minTarget`) everywhere; the tab bar items are 48px.
@@ -137,17 +123,17 @@ Hand-written in `components/ui` (ADR 0007), styled from the tokens:
 - `Button`: `rounded-control`, semibold. The primary variant is the accent; at most one per view.
 - `Card`: the bento tile. `rounded-tile`, `bg-surface`, `shadow-tile`, no border.
 - `Badge`: a pill.
-- `Field`, `Select`: `rounded-control`, `border-line`, focus ring in `accent`.
+- `Input`, `Select` (with `Label` around them): `rounded-control`, `border-line`, focus ring in `accent`.
 - Segmented controls (period pickers, view switches): a row of pills; the selected one is `bg-ink text-page`, the rest `bg-surface-2 text-muted`. Use `aria-pressed`.
 
 ## The money flow chart
 
-`components/charts/FlowChart.tsx`, tokens in `design-tokens.ts` (`flowChart`). The backend computes the flow (`/reports/flow`); the chart only draws it.
+`components/flow/FlowSankey.tsx`, tokens in `design-tokens.ts` (`flowChart`). The backend computes the flow (`/reports/flow`, and `/reports/flow/focus` and `/reports/flow/detail` for the levels below); the chart only draws it. The Overview shows it in `pages/overview/FlowTile.tsx`; Money flow (`pages/flow/MoneyFlow.tsx`) follows it down to single payments.
 
 **Anatomy**
 
-1. Header: a sentence title (`Where November went`, or `Where the last 12 months went`), then one line of context (`£6,840 came in. Own transfers are left out.`).
-2. Period segmented control: Latest month, Previous month, Last 12 months.
+1. Header: a sentence title (`Where November went`, or `Where the last 12 months went`), then one line of context (`£6,840 came in. Transfers between your own accounts are left out.`).
+2. Period segmented control: the latest month and the one before, by name (November, October), and Last 12 months.
 3. A three-column Sankey:
    - column 0, where money came from (salary, rent received, interest), in `flowSource`;
    - column 1, the three groups: **housing** (`flowHousing`), **everyday** (`flowEveryday`), **saved** (`flowSaved`);
@@ -163,10 +149,10 @@ Hand-written in `components/ui` (ADR 0007), styled from the tokens:
 **States.**
 
 - Loading a new period: the existing chart dims to 60% until the new one arrives; no spinner.
-- Empty: `Nothing to follow yet: import statements to see where the money goes.`
-- Error: `Could not load the flow: <reason>` in `danger`, with `role="alert"`.
+- Empty: a short line and an "Add a statement" action to the Inbox (`EmptyState`).
+- Error: `Could not load this.` with "Try again" (`ErrorState`, `role="alert"`); the reason is read out to screen readers. In the public demo it says `Not part of the demo`.
 
-**Accessibility.** The chart sits in `ChartCard`, which offers the same data as a From / To / Amount table. Colour is never the only carrier: every node is labelled with its name and amount.
+**Accessibility.** Every chart has a table view (`TableToggle` and `DataTable` in `components/charts/TableView.tsx`); the flow's is a From / To / Amount table. Colour is never the only carrier: every node is labelled with its name and amount.
 
 ## Writing
 

@@ -1,4 +1,4 @@
-import type { FlowFocus, FlowNode, FlowReport } from '../../types'
+import type { FlowNode, FlowReport } from '../../types'
 
 // The drill-down levels of Money flow and their addresses.
 //   0  all money          no node
@@ -43,10 +43,4 @@ export function tableRows(graph: Pick<FlowReport, 'nodes' | 'links'>) {
   const byId = new Map(graph.nodes.map((n) => [n.id, n]))
   return graph.links.map((l) => ({ from: byId.get(l.source), to: byId.get(l.target), value: l.value_minor }))
     .filter((r): r is { from: FlowNode; to: FlowNode; value: number } => !!r.from && !!r.to)
-}
-
-// What the chart draws at each level. At a payee level it is the category's chart.
-export function graphOf(level: Level, report: FlowReport | null, focus: FlowFocus | null) {
-  if (level === 'all') return report
-  return focus
 }

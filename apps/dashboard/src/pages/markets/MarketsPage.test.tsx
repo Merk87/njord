@@ -33,7 +33,7 @@ const unvestedRsu = {
 }
 const data = {
   as_of: '2026-11-30',
-  summary: { owned_gbp_minor: 300000, unvested_gbp_minor: 3000000, foreign_gbp_minor: 915480, complete: true },
+  summary: { owned_gbp_minor: 300000, unvested_gbp_minor: 3000000, foreign_gbp_minor: 915480, complete: true, owned_by_account: [] },
   holdings: [openMarket, unvestedRsu],
   foreign: [{
     account_id: 18, name: 'Revolut USD', currency: 'USD', native_minor: 1200000, gbp_minor: 915480, rate: '0.7629', since: '2026-11-16', fx_effect_minor: 3480,
@@ -119,7 +119,7 @@ describe('Markets', () => {
   })
 
   it('invites you to add the first holding when there is none', async () => {
-    markets = { as_of: '2026-11-30', summary: { owned_gbp_minor: 0, unvested_gbp_minor: 0, foreign_gbp_minor: 0, complete: true }, holdings: [], foreign: [], positions: [] }
+    markets = { as_of: '2026-11-30', summary: { owned_gbp_minor: 0, unvested_gbp_minor: 0, foreign_gbp_minor: 0, complete: true, owned_by_account: [] }, holdings: [], foreign: [], positions: [] }
     show()
     expect(await screen.findByText(/Add the shares you hold/)).toBeInTheDocument()
     expect(screen.queryByRole('region', { name: 'Summary' })).not.toBeInTheDocument()

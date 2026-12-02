@@ -28,6 +28,9 @@ function messageFrom(body: unknown, status: number): string {
   return `Request failed (${status})`
 }
 
+// What to show for a failed request: the server's own message, or the fallback.
+export const errorText = (e: unknown, fallback = 'Could not reach the server') => (e instanceof ApiError ? e.message : fallback)
+
 // The demo build answers from recorded files and saves nothing.
 async function demoRequest<T>(method: string, path: string): Promise<T> {
   if (method !== 'GET') throw new ApiError(403, NOTHING_SAVED)

@@ -84,7 +84,7 @@ export function StepAdd({ s, status, compact, onImported }: { s: Statements; sta
                     f.targets.map((t) => (
                       <div key={t.key} className="mb-1">
                         <p className="text-sm font-semibold text-ink">{t.account_name ?? 'Which account is this?'}</p>
-                        <p className="text-[13px] text-muted">{sourceLine(t, f.name)}</p>
+                        <p className="text-small text-muted">{sourceLine(t, f.name)}</p>
                         {t.account_id === null && (
                           <div className="mt-2">
                             <AccountChoice t={t} file={f.name} onAssign={s.assignTo} />
@@ -156,10 +156,10 @@ export function StepCheck({ s, status, onImported }: { s: Statements; status: Cl
                       <FileIcon />
                       <div className="min-w-0">
                         <p className="text-sm font-semibold text-ink">{t.account_name ?? 'Which account is this?'}</p>
-                        <p className="text-[13px] text-muted">{sourceLine(t, f.name)}</p>
-                        {ends && <p className={clsx('text-[13px]', ends.ok === true ? 'text-ok' : ends.ok === false ? 'text-warn' : 'text-muted')}>{ends.text}</p>}
+                        <p className="text-small text-muted">{sourceLine(t, f.name)}</p>
+                        {ends && <p className={clsx('text-small', ends.ok === true ? 'text-ok' : ends.ok === false ? 'text-warn' : 'text-muted')}>{ends.text}</p>}
                         {(t.summary.warnings ?? []).map((w) => (
-                          <p key={w} role="status" className="text-[13px] text-warn">
+                          <p key={w} role="status" className="text-small text-warn">
                             {w}
                           </p>
                         ))}
@@ -181,7 +181,7 @@ export function StepCheck({ s, status, onImported }: { s: Statements; status: Cl
                         {!done && t.account_id !== null && i === 0 && (
                           <>
                             {ready && s.picked.includes(f.name) && <Badge tone="ok">Ready</Badge>}
-                            <label className="inline-flex items-center gap-1.5 text-[13px] text-muted">
+                            <label className="inline-flex items-center gap-1.5 text-small text-muted">
                               <input type="checkbox" aria-label={`Import ${f.name}`} checked={s.picked.includes(f.name)} onChange={(e) => s.pick(f.name, e.target.checked)} />
                               Import
                             </label>
@@ -196,7 +196,7 @@ export function StepCheck({ s, status, onImported }: { s: Statements; status: Cl
             )}
           </ul>
         )}
-        {!done && s.preview && <p className="mt-2 text-[13px] text-muted">Files that add nothing new, look like a copy of what is already there, or need an account are not ticked.</p>}
+        {!done && s.preview && <p className="mt-2 text-small text-muted">Files that add nothing new, look like a copy of what is already there, or need an account are not ticked.</p>}
       </Card>
       {missing.length > 0 && (
         <p className="flex flex-wrap items-center gap-2 rounded-control bg-warn/10 px-4 py-2.5 text-sm text-ink">

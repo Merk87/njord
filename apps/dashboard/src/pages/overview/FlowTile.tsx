@@ -1,4 +1,4 @@
-import { useNavigate } from 'react-router-dom'
+import { useNavigate } from 'react-router'
 import { FlowSankey } from '../../components/flow/FlowSankey'
 import { describeTarget, periodWords, shareOf } from '../../components/flow/text'
 import { RouterLink } from '../../components/shell/RouterLink'
@@ -78,7 +78,7 @@ export function FlowTile({ period, onPeriod, view, compact }: { period: FlowPeri
             {sources.length > 0 && (
               <ul className="mb-3 flex flex-wrap gap-2" aria-label="Where it came from">
                 {sources.map((s) => (
-                  <li key={s.id} className="rounded-full bg-surface-2 px-2.5 py-0.5 text-[13px] text-ink">
+                  <li key={s.id} className="rounded-full bg-surface-2 px-2.5 py-0.5 text-small text-ink">
                     {s.label} <span className="figure">{formatWhole(s.value_minor, c)}</span>
                   </li>
                 ))}

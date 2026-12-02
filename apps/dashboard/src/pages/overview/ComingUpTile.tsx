@@ -54,7 +54,7 @@ export function ComingUpTile({ compact }: { compact?: boolean }) {
                   <MoneyRow
                     href={href}
                     link={RouterLink}
-                    marker={<span className="w-14 text-[13px] text-muted">{dayMonth(e.on)}</span>}
+                    marker={<span className="w-14 text-small text-muted">{dayMonth(e.on)}</span>}
                     title={e.label}
                     secondary={
                       dips && !compact ? (

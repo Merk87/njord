@@ -1,7 +1,7 @@
 from alembic import context
 
 from njord.config import get_settings
-from njord.db import make_engine
+from njord.db import engine_at
 from njord.models import Base
 
 config = context.config
@@ -22,10 +22,12 @@ def run_migrations_offline() -> None:
 
 def run_migrations_online() -> None:
     url = _url()
-    engine = make_engine(url.removeprefix("sqlite:///"))
-    with engine.connect() as connection:
+    with engine_at(url.removeprefix("sqlite:///")) as engine, engine.connect() as connection:
         context.configure(
-            connection=connection, target_metadata=target_metadata, render_as_batch=True
+            connection=connection,
+            target_metadata=target_metadata,
+            render_as_batch=True,
+            compare_server_default=True,  # a default only in a migration is drift too
         )
         with context.begin_transaction():
             context.run_migrations()

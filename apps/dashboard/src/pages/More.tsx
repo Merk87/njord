@@ -1,4 +1,4 @@
-import { Navigate } from 'react-router-dom'
+import { Navigate } from 'react-router'
 import { useAuth } from '../auth'
 import { PageHeader } from '../components/shell/PageHeader'
 import { RouterLink } from '../components/shell/RouterLink'
@@ -37,7 +37,7 @@ export default function More() {
           )}
         </ul>
       </Card>
-      <p className="mt-4 text-center text-[13px] text-muted">
+      <p className="mt-4 text-center text-small text-muted">
         Njord{meta?.version ? ` ${meta.version}` : ''}. Local only, nothing leaves this computer.
       </p>
     </>

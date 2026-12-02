@@ -9,7 +9,6 @@ from njord.models import HouseholdMember, SessionToken, User
 from njord.security.sessions import resolve_session
 
 COOKIE = "njord_session"
-UNSAFE = {"POST", "PUT", "PATCH", "DELETE"}
 
 
 def get_db(request: Request) -> Iterator[Session]:

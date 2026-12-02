@@ -1,12 +1,11 @@
 import { useEffect, useState, type FormEvent } from 'react'
-import { api, ApiError } from '../../api/client'
+import { api, errorText } from '../../api/client'
 import { now } from '../../lib/clock'
 import { isoDate, longDate } from '../../lib/dates'
 import { Button, ErrorText, Input, Label, Select } from '../ui'
 
 type Mode = 'buy' | 'sell' | 'unvested' | 'schedule'
 interface Block { on: string; shares: string; vested: boolean }
-const fail = (e: unknown) => (e instanceof ApiError ? e.message : 'Could not reach the server')
 
 function Choice({ name, value, label, checked, onChange }: { name: string; value: string; label: string; checked: boolean; onChange: () => void }) {
   return (
@@ -49,7 +48,7 @@ export default function AddShares({ places, onAdded, onClose }: { places: { id: 
     let current = true
     api.post<{ lots: Block[] }>('/markets/packages/preview', previewBody)
       .then((r) => { if (current) { setLots(r.lots); setError(null) } })
-      .catch((e) => { if (current) { setLots(null); setError(fail(e)) } })
+      .catch((e) => { if (current) { setLots(null); setError(errorText(e)) } })
     return () => { current = false }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [key, wantsPreview])
@@ -86,7 +85,7 @@ export default function AddShares({ places, onAdded, onClose }: { places: { id: 
       }
       onAdded()
     } catch (err) {
-      setError(fail(err))
+      setError(errorText(err))
     } finally {
       setBusy(false)
     }
@@ -110,7 +109,7 @@ export default function AddShares({ places, onAdded, onClose }: { places: { id: 
       </div>
 
       <fieldset className="space-y-2">
-        <legend className="mb-1 text-[13px] font-medium text-muted">Kind of shares</legend>
+        <legend className="mb-1 text-small font-medium text-muted">Kind of shares</legend>
         <div className="flex flex-wrap gap-2">
           <Choice name="kind" value="open_market" label="Open market" checked={!rsu} onChange={() => pick('open_market')} />
           <Choice name="kind" value="rsu" label="RSU" checked={rsu} onChange={() => pick('rsu')} />
@@ -118,7 +117,7 @@ export default function AddShares({ places, onAdded, onClose }: { places: { id: 
       </fieldset>
 
       <fieldset className="space-y-2">
-        <legend className="mb-1 text-[13px] font-medium text-muted">What happened</legend>
+        <legend className="mb-1 text-small font-medium text-muted">What happened</legend>
         <div className="flex flex-wrap gap-2">
           {modes.map(([value, label]) => <Choice key={value} name="mode" value={value} label={label} checked={f.mode === value} onChange={() => { set({ mode: value }); setLots(null); setError(null) }} />)}
         </div>
@@ -175,8 +174,8 @@ export default function AddShares({ places, onAdded, onClose }: { places: { id: 
           </tbody>
         </table>
       )}
-      {schedule && <p className="text-xs text-muted">Every block but the last is rounded down and the last takes the remainder, so the blocks add up to the package exactly.</p>}
-      {unvested && <p className="text-xs text-muted">Shares that have not vested are not yours yet: they show under the next vests and only count once the vest date arrives.</p>}
+      {schedule && <p className="text-label text-muted">Every block but the last is rounded down and the last takes the remainder, so the blocks add up to the package exactly.</p>}
+      {unvested && <p className="text-label text-muted">Shares that have not vested are not yours yet: they show under the next vests and only count once the vest date arrives.</p>}
 
       {error && <ErrorText>{error}</ErrorText>}
       <div className="flex justify-end gap-2 border-t border-line pt-4">

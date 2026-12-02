@@ -1,3 +1,4 @@
+import { monthName } from '../../lib/dates'
 import { formatWhole } from '../../lib/money'
 import type { FlowLink, FlowNode } from '../../types'
 import type { FlowTarget, FlowTip } from './FlowSankey'
@@ -5,12 +6,10 @@ import type { FlowTarget, FlowTip } from './FlowSankey'
 // Words for the money flow: period names, shares and how a figure compares with a usual month.
 // Shares and differences are formatting of figures the server sent, never new totals.
 
-const monthName = new Intl.DateTimeFormat('en-GB', { month: 'long', timeZone: 'UTC' })
-const monthOf = (iso: string) => monthName.format(new Date(`${iso.slice(0, 10)}T00:00:00Z`))
 
 export function periodWords(when: { months: number; end: string }) {
   if (when.months === 1) {
-    const m = monthOf(when.end)
+    const m = monthName(when.end)
     return { name: m, usual: `a usual ${m}`, possessive: `${m}’s` }
   }
   return { name: `the last ${when.months} months`, usual: 'a usual month', possessive: `the last ${when.months} months’` }
@@ -20,9 +19,9 @@ export const shareOf = (part: number, whole: number) => (whole > 0 ? Math.round(
 
 // More spending than usual is the warning colour; more money in is the good one. Always signed and
 // in words, so colour is never the only signal.
-export function vsUsual(node: Pick<FlowNode, 'value_minor' | 'usual_minor' | 'column'>, currency: string, usual: string) {
-  if (node.usual_minor === null || node.usual_minor === undefined) return null
-  const diff = node.value_minor - node.usual_minor
+export function vsUsual(node: Pick<FlowNode, 'vs_usual_minor' | 'column'>, currency: string, usual: string) {
+  if (node.vs_usual_minor === null || node.vs_usual_minor === undefined) return null
+  const diff = node.vs_usual_minor
   const isIncome = node.column === 0
   const amount = formatWhole(Math.abs(diff), currency)
   if (amount === formatWhole(0, currency)) return { sentence: `About the same as ${usual}.`, short: 'as usual', tone: 'muted' as const }

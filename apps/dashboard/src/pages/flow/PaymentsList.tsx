@@ -1,6 +1,6 @@
 import clsx from 'clsx'
 import { useEffect, useRef, useState } from 'react'
-import { api, ApiError } from '../../api/client'
+import { api, errorText } from '../../api/client'
 import { RouterLink } from '../../components/shell/RouterLink'
 import { Button, ErrorText, Modal, Select } from '../../components/ui'
 import { dayMonth } from '../../lib/dates'
@@ -56,7 +56,7 @@ export function PaymentsList({
     try {
       await api.put(`/transactions/${tx.id}`, { category })
     } catch (e) {
-      setError(e instanceof ApiError ? e.message : 'Could not save the category')
+      setError(errorText(e, 'Could not save the category'))
       return
     }
     if (category !== here) {
@@ -75,7 +75,7 @@ export function PaymentsList({
     try {
       await api.put(`/transactions/${m.tx.id}`, { category: m.from ?? '' })
     } catch (e) {
-      setError(e instanceof ApiError ? e.message : 'Could not undo')
+      setError(errorText(e, 'Could not undo'))
       return
     }
     setMoved((list) => list.filter((x) => x.tx.id !== m.tx.id))
@@ -87,7 +87,6 @@ export function PaymentsList({
     ...detail.transactions.filter((t) => !moved.some((m) => m.tx.id === t.id)).map((tx) => ({ tx })),
     ...moved.map((m) => ({ tx: m.tx, moved: m })),
   ].sort((a, b) => (a.tx.posted_on === b.tx.posted_on ? b.tx.id - a.tx.id : a.tx.posted_on < b.tx.posted_on ? 1 : -1))
-  const total = detail.transactions.reduce((s, t) => s + t.amount_minor, 0)
 
   const select = (tx: Payment, label: string) => (
     <Select aria-label={label} value={tx.category ?? ''} onChange={(e) => void change(tx, e.target.value)} className="w-full medium:w-48">
@@ -101,9 +100,9 @@ export function PaymentsList({
   )
 
   return (
-    <section aria-label={title} className="rounded-[20px] bg-surface p-[18px] shadow-tile medium:rounded-tile medium:px-6 medium:py-5.5">
+    <section aria-label={title} className="rounded-tile-compact bg-surface p-tile-compact shadow-tile medium:rounded-tile medium:px-6 medium:py-5.5">
       <h2 className="text-heading font-semibold text-ink">
-        {title} <span className="ml-1 text-[13px] font-normal text-muted">highlighted in the chart</span>
+        {title} <span className="ml-1 text-small font-normal text-muted">highlighted in the chart</span>
       </h2>
       <p aria-live="polite" className="sr-only">
         {said}
@@ -112,18 +111,18 @@ export function PaymentsList({
       <ul className="mt-2 divide-y divide-line">
         {rows.map(({ tx, moved: m }) => (
           <li key={tx.id} className={clsx('flex flex-wrap items-center gap-x-4 gap-y-1 py-2.5 text-sm', m && 'text-muted')}>
-            <span className="w-14 shrink-0 text-[13px] text-muted">{dayMonth(tx.posted_on)}</span>
+            <span className="w-14 shrink-0 text-small text-muted">{dayMonth(tx.posted_on)}</span>
             <span className={clsx('min-w-0 flex-1 truncate', m ? 'line-through' : 'text-ink')}>{tx.payee ?? tx.description}</span>
-            {!compact && <span className="w-32 truncate text-[13px] text-muted">{tx.account_name}</span>}
+            {!compact && <span className="w-32 truncate text-small text-muted">{tx.account_name}</span>}
             {m ? (
-              <span className="flex items-center gap-2 text-[13px]">
+              <span className="flex items-center gap-2 text-small">
                 Moved to {m.to}.
                 <Button variant="ghost" className="px-2 py-1" onClick={() => void undo(m)}>
                   Undo
                 </Button>
               </span>
             ) : compact ? (
-              <button type="button" onClick={() => setEditing(tx)} className="rounded-full bg-surface-2 px-2.5 py-1 text-[13px] text-ink focus-visible:outline-2 focus-visible:outline-accent">
+              <button type="button" onClick={() => setEditing(tx)} className="rounded-full bg-surface-2 px-2.5 py-1 text-small text-ink focus-visible:outline-2 focus-visible:outline-accent">
                 {tx.category ?? 'Needs a category'}
                 <span className="sr-only">, change the category of {tx.description} on {dayMonth(tx.posted_on)}</span>
               </button>
@@ -134,7 +133,7 @@ export function PaymentsList({
           </li>
         ))}
       </ul>
-      <p className="mt-3 text-[13px] text-muted">
+      <p className="mt-3 text-small text-muted">
         {detail.truncated ? (
           <>
             Showing the newest {detail.transactions.length} of {detail.count}.{' '}
@@ -144,7 +143,7 @@ export function PaymentsList({
           </>
         ) : (
           <>
-            {detail.count} {detail.count === 1 ? 'payment' : 'payments'}, {formatMinor(Math.abs(total), currency)}. Change a category here and the flow redraws.
+            {detail.count} {detail.count === 1 ? 'payment' : 'payments'}, {formatMinor(detail.total_minor, currency)}. Change a category here and the flow redraws.
           </>
         )}
       </p>

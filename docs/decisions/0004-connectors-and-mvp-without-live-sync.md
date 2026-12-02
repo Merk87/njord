@@ -1,6 +1,6 @@
 # ADR 0004: MVP without live bank sync; connector order
 
-Status: accepted (2026-11-29)
+Status: accepted (2026-11-29). Its connector plan is superseded by ADR 0008 (statements are uploaded by hand; no aggregator); the MVP scope still stands.
 
 ## Context
 Enable Banking's restricted production mode is free for personal use with linked accounts only, but UK coverage could not be verified. Its markets page does not list the UK. Changelogs show Barclays (March 2026) and the NatWest/HSBC group (February 2026). Lloyds, Halifax, Monzo, Investec, Moneybox, Aviva and Yonder were not seen. Its account-type enum has no ISA, investment, pension or mortgage type. Terms forbid business or professional use. **Verified on 2026-11-29 with a sandbox application: `GET /aspsps?country=GB` returns an empty list** (DE returns 670 banks, FI 7, ES 4), so no UK bank is reachable with that sandbox application (the full list, 827 banks, covers 29 EEA countries and no GB, with or without filters). **However, Enable Banking's own website lists Barclays Bank UK PLC (AISP; Production and Sandbox environments; Business and Personal usage; seen on its website, 2026-11-29).** The two observations are unreconciled. A Production (restricted-mode) application may expose UK banks; this is untested. UK reconfirmation is about every 90 days.

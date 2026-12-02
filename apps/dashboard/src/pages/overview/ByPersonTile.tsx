@@ -1,28 +1,34 @@
 import clsx from 'clsx'
+import { useCallback, useEffect, useState } from 'react'
 import { RouterLink } from '../../components/shell/RouterLink'
 import { Card, MoneyRow, PersonMark, SkeletonRows, memberBg, personIndex } from '../../components/ui'
 import { formatWhole } from '../../lib/money'
 import { useApi } from '../../lib/useApi'
 import type { Member, Overview } from '../../types'
 
-function useMemberOverview(id: number | undefined, start: string, end: string) {
-  return useApi<Overview>(id === undefined ? null : `/reports/overview?view=member:${id}&start=${start}&end=${end}`)
+// Loads one person's figures and hands them up; one per person, so any number of people works.
+function PersonFigures({ id, start, end, onData }: { id: number; start: string; end: string; onData: (id: number, data: Overview) => void }) {
+  const res = useApi<Overview>(`/reports/overview?view=member:${id}&start=${start}&end=${end}`)
+  useEffect(() => {
+    if (res.data?.kpis) onData(id, res.data)
+  }, [id, res.data, onData])
+  return null
 }
 
 // Each person's own accounts plus their share of joint ones; the bar shows how the household's
 // net worth splits between them. Selecting a person switches the page to them.
 export function ByPersonTile({ members, start, end }: { members: Member[]; start: string; end: string }) {
-  // Hooks need a fixed count: households with more than four people show the first four here.
-  const a = useMemberOverview(members[0]?.id, start, end)
-  const b = useMemberOverview(members[1]?.id, start, end)
-  const c3 = useMemberOverview(members[2]?.id, start, end)
-  const d = useMemberOverview(members[3]?.id, start, end)
-  const results = [a, b, c3, d].slice(0, Math.min(4, members.length))
-  const rows = members.slice(0, 4).map((m, i) => ({ m, data: results[i]?.data && results[i].data!.kpis ? results[i].data : null }))
+  const [figures, setFigures] = useState<Record<number, Overview>>({})
+  const keep = useCallback((id: number, data: Overview) => setFigures((f) => (f[id] === data ? f : { ...f, [id]: data })), [])
+  const rows = members.map((m) => ({ m, data: figures[m.id] ?? null }))
   const loading = rows.some((r) => !r.data)
+  // Display only: each person's share of the bar (the figures themselves come from the server).
   const total = rows.reduce((sum, r) => sum + Math.max(0, r.data?.kpis.net_worth ?? 0), 0)
   return (
     <Card title="By person" className="h-full">
+      {members.map((m) => (
+        <PersonFigures key={m.id} id={m.id} start={start} end={end} onData={keep} />
+      ))}
       {loading ? (
         <SkeletonRows rows={members.length} />
       ) : (

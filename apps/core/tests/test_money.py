@@ -180,3 +180,14 @@ def test_percent_rejects_malformed_input(bad):
 
     with pytest.raises(RateError):
         parse_percent_ppm(bad)
+
+
+def test_median_stays_in_integers_and_rounds_the_middle_half_to_even():
+    from njord.money import MoneyError, median
+
+    assert median([300, 100, 200]) == 200
+    assert median([1001, 1002]) == 1002  # 1001.5 rounds half to even, never truncates to 1001
+    assert median([1000, 1003]) == 1002  # 1001.5 again from a different pair
+    assert median(x for x in [7]) == 7
+    with pytest.raises(MoneyError):
+        median([])

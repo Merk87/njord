@@ -1,6 +1,6 @@
 import clsx from 'clsx'
 import { useState } from 'react'
-import { api, ApiError } from '../../api/client'
+import { api, errorText } from '../../api/client'
 import CategorisePanel, { NamedPayees } from '../../components/spending/CategorisePanel'
 import { RouterLink } from '../../components/shell/RouterLink'
 import { Button, Card, EmptyState, ErrorState, ErrorText, Input, Modal, Select, SkeletonRows } from '../../components/ui'
@@ -14,7 +14,6 @@ import type { Account, CategoryRules, CategorySuggestions, Transaction } from '.
 
 const PAGE = 50
 const MONTH = /^\d{4}-(0[1-9]|1[0-2])$/
-const fail = (e: unknown) => (e instanceof ApiError ? e.message : 'Could not reach the server')
 
 // Every payment, filtered in the address (?q=&account=&month=&category=&needs=category), with the
 // payees that still need a category beside it.
@@ -72,7 +71,7 @@ export function TransactionsView() {
       setSaid(body.category !== undefined ? `${body.category || 'Category'} saved for ${t.payee ?? t.description}.` : body.excluded ? 'Left out of the reports.' : 'Counted in the reports again.')
       reloadAll()
     } catch (e) {
-      setError(fail(e))
+      setError(errorText(e))
     }
   }
   const changed = (note: string) => {
@@ -89,7 +88,7 @@ export function TransactionsView() {
       ) : (
         <SkeletonRows rows={3} />
       )}
-      <p className="mt-3 text-[13px] text-muted">A category you give a payee applies to all its payments, past and future. Change one payment by hand and it keeps yours.</p>
+      <p className="mt-3 text-small text-muted">A category you give a payee applies to all its payments, past and future. Change one payment by hand and it keeps yours.</p>
       {named.length > 0 && (
         <button type="button" onClick={() => setSheet('named')} className="mt-2 text-sm font-semibold text-accent hover:underline">
           Payees you have named ({named.length})
@@ -152,7 +151,7 @@ export function TransactionsView() {
               </button>
             </div>
             {list.data && items && (
-              <p className="mb-2 text-[13px] text-muted">
+              <p className="mb-2 text-small text-muted">
                 {theirs
                   ? `${items.length} of the newest ${Math.min(shown, list.data.total)} are in accounts ${members.find((m) => m.id === member)?.name ?? 'this person'} has a share of`
                   : `${list.data.total} ${list.data.total === 1 ? 'transaction' : 'transactions'}`}
@@ -176,10 +175,10 @@ export function TransactionsView() {
                 <ul className="divide-y divide-line">
                   {items.map((t) => (
                     <li key={t.id} className={clsx('flex flex-wrap items-center gap-x-3 gap-y-1 py-2 text-sm', t.excluded && 'opacity-60')}>
-                      <span className="w-14 shrink-0 text-[13px] text-muted">{dayMonth(t.posted_on)}</span>
+                      <span className="w-14 shrink-0 text-small text-muted">{dayMonth(t.posted_on)}</span>
                       <span className="min-w-0 flex-1">
                         <span className="block truncate text-ink">{t.payee ?? t.description}</span>
-                        <span className="block truncate text-[12px] text-muted">{t.account_name ?? nameOf(t.account_id)}</span>
+                        <span className="block truncate text-label text-muted">{t.account_name ?? nameOf(t.account_id)}</span>
                       </span>
                       <input
                         aria-label={`Category for ${t.description}`}
@@ -194,7 +193,7 @@ export function TransactionsView() {
                         className={clsx('w-36 rounded-control border bg-transparent px-2 py-1 text-sm hover:border-line focus-visible:border-accent', t.category ? 'border-transparent' : 'border-warn')}
                       />
                       <span className={clsx('figure w-24 shrink-0 text-right', t.amount_minor > 0 ? 'text-ok' : 'text-ink')}>{formatMinor(t.amount_minor, t.currency, { sign: t.amount_minor > 0 })}</span>
-                      <label className="flex items-center gap-1 text-[12px] text-muted">
+                      <label className="flex items-center gap-1 text-label text-muted">
                         <input type="checkbox" aria-label={`Count ${t.description} in reports`} checked={!t.excluded} onChange={(e) => void patch(t, { excluded: !e.target.checked })} />
                         Counts
                       </label>

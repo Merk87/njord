@@ -12,7 +12,7 @@ from sqlalchemy import select
 
 from njord.accounts.service import create_member
 from njord.config import Settings
-from njord.db import make_engine, session_scope
+from njord.db import engine_at, session_scope
 from njord.exportbackup import BackupError, backup_encrypted, restore_encrypted
 from njord.loader import LoadError, load_manifest
 from njord.models import HouseholdMember, User
@@ -77,9 +77,8 @@ def main(argv: Sequence[str] | None = None, prompt: Callable[[str], str] = getpa
         return 0
 
     if args.cmd == "seed-demo":
-        engine = make_engine(db_path)
         try:
-            with session_scope(engine) as s:
+            with engine_at(db_path) as engine, session_scope(engine) as s:
                 seed_demo(s)
         except SeedRefused as exc:
             return _fail(str(exc))
@@ -87,9 +86,8 @@ def main(argv: Sequence[str] | None = None, prompt: Callable[[str], str] = getpa
         return 0
 
     if args.cmd == "load-files":
-        engine = make_engine(db_path)
         try:
-            with session_scope(engine) as s:
+            with engine_at(db_path) as engine, session_scope(engine) as s:
                 report = load_manifest(s, Path(args.manifest), dry_run=args.dry_run)
         except LoadError as exc:
             return _fail(str(exc))
@@ -102,7 +100,8 @@ def main(argv: Sequence[str] | None = None, prompt: Callable[[str], str] = getpa
     if args.cmd == "fetch-fx":
         from njord.fx.schedule import run_once
 
-        result = run_once(make_engine(db_path), settings.reporting_currency)
+        with engine_at(db_path) as engine:
+            result = run_once(engine, settings.reporting_currency)
         print(f"{result.added} rates added")
         for problem in result.errors:
             print(f"problem: {problem}", file=sys.stderr)
@@ -112,8 +111,7 @@ def main(argv: Sequence[str] | None = None, prompt: Callable[[str], str] = getpa
         password = _new_secret(prompt, "Password", MIN_PASSWORD)
         if password is None:
             return 1
-        engine = make_engine(db_path)
-        with session_scope(engine) as s:
+        with engine_at(db_path) as engine, session_scope(engine) as s:
             if s.scalar(select(User).where(User.username == args.username)):
                 return _fail("that username already exists")
             member = s.scalar(

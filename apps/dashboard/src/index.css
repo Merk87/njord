@@ -21,7 +21,6 @@
   --color-assets: #5b3df5;
   --color-liabilities: #c2361f;
   --color-neutral: #6b6b80;
-  --color-exposure: #007f86;
   /* Money flow */
   --color-flow-source: #5b3df5;
   --color-flow-housing: #2f6fe0;
@@ -55,11 +54,15 @@
   --text-heading--line-height: 1.33;
   --text-label: 0.75rem;
   --text-label--line-height: 1.33;
+  --text-small: 0.8125rem; /* 13px: notes and secondary lines under a figure */
 
   /* Shape */
   --radius-control: 12px;
   --radius-tile: 24px;
   --radius-mark: 3px;
+  --radius-tile-compact: 20px; /* tiles on compact screens */
+  --spacing-tile-compact: 18px; /* their padding */
+  --container-page: 1440px; /* the widest the page grows */
   --shadow-tile: 0 1px 2px rgb(23 23 31 / 0.05);
   --shadow-float: 0 12px 32px -12px rgb(23 23 31 / 0.28);
 

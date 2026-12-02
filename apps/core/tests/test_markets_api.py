@@ -339,3 +339,7 @@ def test_the_page_summary_adds_what_is_owned_what_is_not_yet_and_the_foreign_cas
     assert summary["unvested_gbp_minor"] == 96_034
     assert summary["foreign_gbp_minor"] == 76_000
     assert summary["complete"] is True
+    # What each account holds, added up here so the account page only shows it.
+    assert summary["owned_by_account"] == [
+        {"account_id": acct["id"], "owned_gbp_minor": 32_011, "complete": True}
+    ]

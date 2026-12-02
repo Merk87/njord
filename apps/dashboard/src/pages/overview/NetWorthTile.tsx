@@ -1,6 +1,6 @@
 import clsx from 'clsx'
 import { Area, AreaChart, Line, LineChart, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts'
-import { dataQualityNote, qualityOf } from '../../components/charts/common'
+import { dataQualityNote, qualityOf, tooltipStyle, trimLeadingEmpty } from '../../components/charts/common'
 import { DataTable, TableToggle, useTableView } from '../../components/charts/TableView'
 import { RouterLink } from '../../components/shell/RouterLink'
 import { Card, SegmentedControl } from '../../components/ui'
@@ -36,8 +36,7 @@ export function NetWorthTile({
   const [table, setTable] = useTableView('net-worth')
   const c = data.reporting_currency
   const k = data.kpis
-  const first = data.series.findIndex((s) => s.assets !== 0 || s.liabilities !== 0)
-  const series = first <= 0 ? data.series : data.series.slice(first)
+  const series = trimLeadingEmpty(data.series)
   const estimated = data.accounts.filter((a) => (a.estimated_months ?? 0) > 0).map((a) => a.name)
   const quality = dataQualityNote(series, longDate, estimated)
   const previous = monthName(`${addMonths(monthOf(data.as_of), -1)}-01`)
@@ -94,14 +93,14 @@ export function NetWorthTile({
                 <AreaChart data={series} margin={{ top: 6, right: 4, left: 4, bottom: 0 }}>
                   <XAxis dataKey="date" hide />
                   <YAxis hide domain={['dataMin', 'dataMax']} />
-                  <Tooltip formatter={(v) => formatMinor(Number(v), c)} labelFormatter={(l) => longDate(String(l))} contentStyle={{ background: p.surface, border: 'none', borderRadius: 12, color: p.ink }} />
+                  <Tooltip formatter={(v) => formatMinor(Number(v), c)} labelFormatter={(l) => longDate(String(l))} {...tooltipStyle(p)} />
                   <Area type="monotone" dataKey="net_worth" name="Net worth" stroke={p.assets} strokeWidth={2.5} fill={p.assets} fillOpacity={0.1} isAnimationActive={!reduced} />
                 </AreaChart>
               ) : (
                 <LineChart data={series} margin={{ top: 6, right: 4, left: 4, bottom: 0 }}>
                   <XAxis dataKey="date" hide />
                   <YAxis hide />
-                  <Tooltip formatter={(v) => formatMinor(Number(v), c)} labelFormatter={(l) => longDate(String(l))} contentStyle={{ background: p.surface, border: 'none', borderRadius: 12, color: p.ink }} />
+                  <Tooltip formatter={(v) => formatMinor(Number(v), c)} labelFormatter={(l) => longDate(String(l))} {...tooltipStyle(p)} />
                   <Line type="monotone" dataKey="assets" name="Assets" stroke={p.assets} strokeWidth={2.5} dot={false} isAnimationActive={!reduced} />
                   <Line type="monotone" dataKey="liabilities" name="Owed" stroke={p.liabilities} strokeWidth={2.5} strokeDasharray="5 4" dot={false} isAnimationActive={!reduced} />
                 </LineChart>
@@ -127,7 +126,7 @@ export function NetWorthTile({
           rows={series.map((s) => [longDate(s.date), formatMinor(s.net_worth, c), formatMinor(s.assets, c), formatMinor(s.liabilities, c), qualityOf(s)])}
         />
       )}
-      {quality && <p className="mt-2 text-[13px] text-muted">{quality}</p>}
+      {quality && <p className="mt-2 text-small text-muted">{quality}</p>}
       {!compact && <TableToggle on={table} onChange={setTable} className="mt-2" />}
 
       {!compact && (
@@ -140,7 +139,7 @@ export function NetWorthTile({
             ] as const
           ).map(([name, v]) => (
             <div key={name}>
-              <dt className="text-[13px] text-muted">{name}</dt>
+              <dt className="text-small text-muted">{name}</dt>
               <dd className="figure text-ink">{formatWhole(v, c)}</dd>
             </div>
           ))}

@@ -11,8 +11,9 @@ from sqlalchemy.orm import Session
 
 from njord.accounts.service import AccountError
 from njord.categories.service import uncategorised_payees
+from njord.dates import month_end
 from njord.models import Account, BalanceSnapshot, BankTransaction, Institution, MonthClose
-from njord.reporting.spending import add_months, month_end, month_key
+from njord.reporting.spending import add_months, month_key
 
 _MONTH = re.compile(r"^(\d{4})-(\d{2})$")
 

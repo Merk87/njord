@@ -1,5 +1,5 @@
 import { useState, type FormEvent } from 'react'
-import { api, ApiError } from '../../api/client'
+import { api, errorText } from '../../api/client'
 import { Badge, Button, Card, ConfirmDelete, EmptyState, ErrorState, ErrorText, Input, Label, Meter, Modal, Select, SkeletonRows } from '../../components/ui'
 import { isValidAmount } from '../../lib/amount'
 import { now } from '../../lib/clock'
@@ -32,7 +32,7 @@ export default function Goals({ adding, onAdding }: { adding: boolean; onAdding:
       onAdding(false)
       goals.reload()
     } catch (e) {
-      setError(e instanceof ApiError ? e.message : 'Could not reach the server')
+      setError(errorText(e))
     }
   }
 
@@ -41,7 +41,7 @@ export default function Goals({ adding, onAdding }: { adding: boolean; onAdding:
       await api.delete(`/goals/${id}`)
       goals.reload()
     } catch (e) {
-      setError(e instanceof ApiError ? e.message : 'Could not reach the server')
+      setError(errorText(e))
     }
   }
 
@@ -59,12 +59,12 @@ export default function Goals({ adding, onAdding }: { adding: boolean; onAdding:
         <ul className="grid gap-4 medium:grid-cols-2 large:grid-cols-3">
           {list.map((g) => (
             <li key={g.id}>
-              <section aria-label={g.name} className="h-full rounded-[20px] bg-surface p-[18px] shadow-tile medium:rounded-tile medium:px-6 medium:py-5">
+              <section aria-label={g.name} className="h-full rounded-tile-compact bg-surface p-tile-compact shadow-tile medium:rounded-tile medium:px-6 medium:py-5">
                 <div className="flex items-start justify-between gap-2">
                   <h2 className="text-heading font-semibold text-ink">{g.name}</h2>
                   <Badge tone={g.on_track ? 'ok' : 'warn'}>{g.on_track ? 'On track' : 'Behind'}</Badge>
                 </div>
-                <p className="text-[13px] text-muted">
+                <p className="text-small text-muted">
                   {formatWhole(g.target_minor, 'GBP')} by {monthShortYear(g.target_date)}
                   {g.account_name ? `, in ${g.account_name}` : ''}
                 </p>
@@ -75,7 +75,7 @@ export default function Goals({ adding, onAdding }: { adding: boolean; onAdding:
                     ? `On track: it reaches ${formatWhole(g.projected_minor, 'GBP')} by then.`
                     : `${formatWhole(g.extra_monthly_minor, 'GBP')} a month more needed.`}
                 </p>
-                <p className="text-[12px] text-muted">From scratch it would take {formatWhole(g.required_monthly_minor, 'GBP')} a month for {g.months} months.</p>
+                <p className="text-label text-muted">From scratch it would take {formatWhole(g.required_monthly_minor, 'GBP')} a month for {g.months} months.</p>
                 <div className="mt-3">
                   <ConfirmDelete label={`Delete ${g.name}`} onConfirm={() => void remove(g.id)} />
                 </div>

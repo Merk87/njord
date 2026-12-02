@@ -107,7 +107,7 @@ describe('hostile text is rendered as text', () => {
       skipped_other_currency: 0, income_categories: HOSTILE.map((h) => ({ category: h, income_minor: 100 })),
       payees: HOSTILE.map((h) => ({ payee: h, spending_minor: 1250, count: 1 })), sources: [],
       partial_months: [], typical: { months: 1, income_minor: 250000, spending_minor: 1250, net_minor: 248750, total_net_minor: 248750, saving_rate_bp: 9950 },
-      against_usual: { month: '2026-11', partial: false, categories: HOSTILE.map((h) => ({ category: h, spending_minor: 100, usual_minor: 90 })) },
+      against_usual: { month: '2026-11', partial: false, categories: HOSTILE.map((h) => ({ category: h, spending_minor: 100, usual_minor: 90, vs_usual_minor: 10 })) },
     }
     serve({
       '/accounts': () => accounts,

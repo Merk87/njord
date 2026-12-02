@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react'
-import { useLocation } from 'react-router-dom'
+import { useLocation } from 'react-router'
 import { DataTable, TableToggle, useTableView } from '../../components/charts/TableView'
 import { FlowSankey } from '../../components/flow/FlowSankey'
 import { describeTarget, periodWords, shareOf, vsUsual } from '../../components/flow/text'
@@ -251,7 +251,7 @@ export default function MoneyFlow() {
         />
       )}
       <div className="mt-3 flex flex-wrap items-center justify-between gap-2">
-        <p className="text-[13px] text-muted">{HINT}</p>
+        <p className="text-small text-muted">{HINT}</p>
         <TableToggle on={table} onChange={setTable} />
       </div>
     </Card>

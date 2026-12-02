@@ -8,7 +8,7 @@
 import { act, cleanup, render } from '@testing-library/react'
 import { mkdirSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
-import { MemoryRouter } from 'react-router-dom'
+import { MemoryRouter } from 'react-router'
 import { expect, it, vi } from 'vitest'
 import App from '../src/App'
 import { AuthProvider } from '../src/auth'

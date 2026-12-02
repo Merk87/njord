@@ -1,7 +1,7 @@
 import clsx from 'clsx'
 import { useState, type FormEvent, type ReactNode } from 'react'
-import { useParams } from 'react-router-dom'
-import { api, ApiError } from '../../api/client'
+import { useParams } from 'react-router'
+import { api, errorText } from '../../api/client'
 import { useAuth } from '../../auth'
 import { PageHeader } from '../../components/shell/PageHeader'
 import { RouterLink } from '../../components/shell/RouterLink'
@@ -94,11 +94,11 @@ function Household() {
           <li key={m.id} className="flex items-center gap-3 py-2.5 text-sm">
             <PersonMark people={members} id={m.id} name={m.name} size="md" />
             <span className="text-ink">{m.name}</span>
-            {state.status === 'authed' && state.user.member_id === m.id && <span className="text-[13px] text-muted">signed in as {state.user.username}</span>}
+            {state.status === 'authed' && state.user.member_id === m.id && <span className="text-small text-muted">signed in as {state.user.username}</span>}
           </li>
         ))}
       </ul>
-      <p className="mt-3 text-[13px] text-muted">Each person has a colour and an initial everywhere their money appears. Sign-ins for a person are added with the command line (`python -m njord.cli create-user`).</p>
+      <p className="mt-3 text-small text-muted">Each person has a colour and an initial everywhere their money appears. Sign-ins for a person are added with the command line (`python -m njord.cli create-user`).</p>
     </Card>
   )
 }
@@ -124,14 +124,14 @@ function Appearance() {
         </div>
         <div>
           <p className="text-sm text-ink">Reporting currency</p>
-          <p className="text-[13px] text-muted">{currency}. Every total is shown in it; other currencies are converted at the rate of their own date. It is set when Njord is installed.</p>
+          <p className="text-small text-muted">{currency}. Every total is shown in it; other currencies are converted at the rate of their own date. It is set when Njord is installed.</p>
         </div>
       </div>
     </Card>
   )
 }
 
-// Exchange rates (moved from the old Settings page).
+// Exchange rates.
 function Rates() {
   const rates = useApi<FxRate[]>('/fx-rates')
   const [date, setDate] = useState(() => isoDate(now()))
@@ -147,7 +147,7 @@ function Rates() {
       setRate('')
       rates.reload()
     } catch (e) {
-      setError(e instanceof ApiError ? e.message : 'Could not reach the server')
+      setError(errorText(e))
     }
   }
   async function removeRate(id: number) {
@@ -156,7 +156,7 @@ function Rates() {
       await api.delete(`/fx-rates/${id}`)
       rates.reload()
     } catch (e) {
-      setError(e instanceof ApiError ? e.message : 'Could not reach the server')
+      setError(errorText(e))
     }
   }
 
@@ -179,7 +179,7 @@ function Rates() {
         <Button type="submit">Save rate</Button>
       </form>
       {error && <ErrorText>{error}</ErrorText>}
-      <p className="mt-2 text-[13px] text-muted">Past figures use the rate in force on their own date. Adding a newer rate never changes history. A day with no rate for a currency is flagged.</p>
+      <p className="mt-2 text-small text-muted">Past figures use the rate in force on their own date. Adding a newer rate never changes history. A day with no rate for a currency is flagged.</p>
       <ul className="mt-3 divide-y divide-line">
         {(rates.data ?? []).slice(0, 20).map((r) => (
           <li key={r.id} className="flex items-center gap-3 py-2 text-sm">
@@ -200,7 +200,7 @@ function CopyLine({ text }: { text: string }) {
   const [copied, setCopied] = useState(false)
   return (
     <div className="flex items-center gap-2">
-      <pre className="min-w-0 flex-1 overflow-x-auto rounded-control bg-surface-2 p-2 text-[13px] text-ink">{text}</pre>
+      <pre className="min-w-0 flex-1 overflow-x-auto rounded-control bg-surface-2 p-2 text-small text-ink">{text}</pre>
       <Button
         variant="ghost"
         aria-label={`Copy: ${text}`}
@@ -214,7 +214,7 @@ function CopyLine({ text }: { text: string }) {
   )
 }
 
-// Your data (moved from the old Settings page): downloads and the backup commands.
+// Your data: downloads and the backup commands.
 function YourData() {
   const { meta } = useHousehold()
   return (
@@ -230,7 +230,7 @@ function YourData() {
               Export CSV
             </Button>
           </div>
-          <p className="mt-2 text-[13px] text-muted">{NOTHING_SAVED}</p>
+          <p className="mt-2 text-small text-muted">{NOTHING_SAVED}</p>
         </>
       ) : (
         <div className="mt-3 flex flex-wrap gap-3 text-sm">
@@ -270,7 +270,7 @@ function Security() {
           Signed in as {state.user.username} ({state.user.member_name}).
         </p>
       )}
-      <p className="mt-2 text-[13px] text-muted">A session ends when you sign out or after a fixed number of hours. Njord cannot change a password yet; new sign-ins are made with the command line (`create-user`).</p>
+      <p className="mt-2 text-small text-muted">A session ends when you sign out or after a fixed number of hours. Njord cannot change a password yet; new sign-ins are made with the command line (`create-user`).</p>
       {!isDemo() && (
         <Button variant="ghost" className="mt-3" onClick={() => void signOut()}>
           Sign out

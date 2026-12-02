@@ -64,7 +64,7 @@ const planner: CashPlanData = {
 }
 const spending = {
   currency: 'GBP', months: [{ month: '2026-11', income_minor: 0, spending_minor: 0, net_minor: 0 }],
-  against_usual: { month: '2026-11', partial: false, categories: [{ category: 'Food', spending_minor: 61200, usual_minor: 56000 }, { category: 'Kids', spending_minor: 18800, usual_minor: 19000 }, { category: 'Gifts', spending_minor: 4000, usual_minor: null }] },
+  against_usual: { month: '2026-11', partial: false, categories: [{ category: 'Food', spending_minor: 61200, usual_minor: 56000, vs_usual_minor: 5200 }, { category: 'Kids', spending_minor: 18800, usual_minor: 19000, vs_usual_minor: -200 }, { category: 'Gifts', spending_minor: 4000, usual_minor: null, vs_usual_minor: null }] },
 } as unknown as SpendingReport
 const accounts = [
   { id: 1, institution_id: 1, institution: 'Bank', name: 'Joint Savings', type: 'savings', kind: 'asset', currency: 'GBP', status: 'active', liquid: true, closed_on: null, owners: [{ member_id: 1, member_name: 'Alex', share_bp: 5000 }, { member_id: 2, member_name: 'Sam', share_bp: 5000 }] },

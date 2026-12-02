@@ -100,9 +100,12 @@ describe('Cash plan', () => {
   })
 
   it('still draws the buffer line when the balance stays under it the whole time', async () => {
-    // jsdom has no layout: give the chart a size so Recharts draws it
+    // jsdom has no layout: give the chart a size so Recharts draws it (Recharts 3.11.3+ reads
+    // clientWidth/clientHeight, earlier versions getBoundingClientRect)
     const rect = vi.spyOn(HTMLElement.prototype, 'getBoundingClientRect').mockReturnValue(DOMRect.fromRect({ width: 640, height: 260 }))
-    onTestFinished(() => rect.mockRestore())
+    const width = vi.spyOn(HTMLElement.prototype, 'clientWidth', 'get').mockReturnValue(640)
+    const height = vi.spyOn(HTMLElement.prototype, 'clientHeight', 'get').mockReturnValue(260)
+    onTestFinished(() => [rect, width, height].forEach((m) => m.mockRestore()))
     const under = { ...plan.accounts[1], opening_minor: 30000, lowest_minor: 20000, lowest_before_minor: 20000, daily: days([30000, 25000, 20000]), daily_before: days([30000, 25000, 20000]) }
     handlers['/planner'] = () => ({ ...plan, transfers: [], accounts: [plan.accounts[0], under] })
     renderAt(<CashPlan />, '/cash-plan?account=2')

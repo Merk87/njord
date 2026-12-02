@@ -25,7 +25,7 @@ export function PersonSwitch({
     ...people.map((m) => ({ value: `member:${m.id}` as View, label: m.name, index: indexOf(people, m.id) })),
   ]
   const square = (index: number | null) =>
-    index === null ? <span aria-hidden="true" className="size-2.5 rounded-[3px] bg-ink" /> : <span aria-hidden="true" className={clsx('size-2.5 rounded-[3px]', memberBg(index))} />
+    index === null ? <span aria-hidden="true" className="size-2.5 rounded-mark bg-ink" /> : <span aria-hidden="true" className={clsx('size-2.5 rounded-mark', memberBg(index))} />
 
   if (variant === 'chip') return <Chip options={options} value={value} onChange={onChange} square={square} className={className} />
 

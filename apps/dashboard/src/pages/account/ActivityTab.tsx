@@ -1,10 +1,10 @@
 import clsx from 'clsx'
 import { useState } from 'react'
-import { api, ApiError } from '../../api/client'
+import { api, errorText } from '../../api/client'
 import { RouterLink } from '../../components/shell/RouterLink'
 import { Badge, Card, EmptyState, ErrorState, ErrorText, Input, MoneyRow, Select, SkeletonRows } from '../../components/ui'
 import { now } from '../../lib/clock'
-import { addMonths, dayMonth, dayMonthLong, monthName, monthOf } from '../../lib/dates'
+import { addMonths, dayMonth, dayMonthLong, isoDate, monthName, monthOf } from '../../lib/dates'
 import { formatMinor, formatWhole } from '../../lib/money'
 import { useApi } from '../../lib/useApi'
 import { useQueryState } from '../../lib/useUrlState'
@@ -17,7 +17,7 @@ const MONTH = /^\d{4}-(0[1-9]|1[0-2])$/
 // screens the balance over a year and what is coming up.
 export function ActivityTab({ account, row, wide }: { account: Account; row: AccountRow | null; wide: boolean }) {
   const { get, set } = useQueryState()
-  const current = monthOf(now().toISOString())
+  const current = monthOf(isoDate(now()))
   // Without a month in the address, open on the month of the newest payment (early in a month the
   // current one is usually empty).
   const newest = useApi<{ total: number; items: Transaction[] }>(`/transactions?account_id=${account.id}&limit=1`)
@@ -42,7 +42,7 @@ export function ActivityTab({ account, row, wide }: { account: Account; row: Acc
       await api.put(`/transactions/${t.id}`, { category })
       tx.reload()
     } catch (e) {
-      setError(e instanceof ApiError ? e.message : 'Could not save the category')
+      setError(errorText(e, 'Could not save the category'))
     }
   }
 
@@ -67,7 +67,7 @@ export function ActivityTab({ account, row, wide }: { account: Account; row: Acc
           ))}
         </Select>
         {items && (
-          <p className="ml-auto text-[13px] text-muted">
+          <p className="ml-auto text-small text-muted">
             {tx.data!.total} {tx.data!.total === 1 ? 'transaction' : 'transactions'}
             {needs > 0 && `, ${needs} ${needs === 1 ? 'needs' : 'need'} a category`}
           </p>
@@ -102,7 +102,7 @@ export function ActivityTab({ account, row, wide }: { account: Account; row: Acc
               )
               return wide ? (
                 <li key={t.id} className="flex items-center gap-3 py-2 text-sm">
-                  <span className="w-14 shrink-0 text-[13px] text-muted">{dayMonth(t.posted_on)}</span>
+                  <span className="w-14 shrink-0 text-small text-muted">{dayMonth(t.posted_on)}</span>
                   <span className="min-w-0 flex-1 truncate text-ink">{payee}</span>
                   <span className="shrink-0">{category}</span>
                   <span className={clsx('figure w-24 shrink-0 text-right', t.amount_minor > 0 ? 'text-ok' : 'text-ink')}>{formatMinor(t.amount_minor, t.currency, { sign: t.amount_minor > 0 })}</span>
@@ -161,7 +161,7 @@ function AccountSide({ account, row }: { account: Account; row: AccountRow | nul
             <ul className="divide-y divide-line">
               {p.events.slice(0, 6).map((e, i) => (
                 <li key={`${e.on}-${i}`} className="flex items-center gap-3 py-2 text-sm">
-                  <span className="w-14 text-[13px] text-muted">{dayMonth(e.on)}</span>
+                  <span className="w-14 text-small text-muted">{dayMonth(e.on)}</span>
                   <span className="min-w-0 flex-1 truncate text-ink">{e.label}</span>
                   <span className={clsx('figure', e.amount_minor > 0 ? 'text-ok' : 'text-ink')}>{formatMinor(e.amount_minor, 'GBP', { sign: e.amount_minor > 0 })}</span>
                 </li>

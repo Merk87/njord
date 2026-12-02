@@ -7,7 +7,8 @@ accounts, a Yonder-style CSV for the card, and a balances CSV), so they can be l
 fresh database to try Njord without real data. Deterministic: run it again and the files are the
 same. Integer pence only.
 
-    python3 scripts/make_example_dataset.py   # writes apps/core/tests/fixtures/synthetic/demo-household/
+    python3 scripts/make_example_dataset.py
+    # writes apps/core/tests/fixtures/synthetic/demo-household/
 """
 
 from __future__ import annotations
@@ -85,9 +86,7 @@ class Ledger:
         buf = io.StringIO()
         w = csv.writer(buf, lineterminator="\r\n")
         w.writerow(["Number", "Date", "Account", "Amount", "Subcategory", "Memo"])
-        for n, (on, pence, memo, category) in enumerate(
-            sorted(self.rows, key=lambda r: r[0]), 1
-        ):
+        for n, (on, pence, memo, category) in enumerate(sorted(self.rows, key=lambda r: r[0]), 1):
             w.writerow([n, uk(on), ACCOUNTS[self.name], money(pence), category, memo])
         return buf.getvalue()
 
@@ -136,9 +135,7 @@ def build() -> dict[str, str]:
         joint.add(d(2), -1_615_00, "DIRECT DEBIT HOME LENDER MORTGAGE", "Housing")
         joint.add(d(3), -168_00, "DIRECT DEBIT NORTHVALE COUNCIL", "Tax")
         joint.add(d(4), -640_00, "DIRECT DEBIT LITTLE OAKS NURSERY", "Kids")
-        joint.add(
-            d(5), spend(rng, 82_00, 118_00), "DIRECT DEBIT BRIGHTWIRE ENERGY", "Bills"
-        )
+        joint.add(d(5), spend(rng, 82_00, 118_00), "DIRECT DEBIT BRIGHTWIRE ENERGY", "Bills")
         joint.add(d(8), -32_00, "DIRECT DEBIT FIBREWAVE BROADBAND", "Bills")
         joint.add(d(9), -38_12, "DIRECT DEBIT HARBOUR WATER", "Bills")
         joint.add(d(15), -41_77, "DIRECT DEBIT NORTHGATE INSURANCE", "Insurance")
@@ -179,9 +176,7 @@ def build() -> dict[str, str]:
         for _ in range(rng.randint(6, 10)):
             kind = rng.choice(["Eating out", "Eating out", "Leisure", "Shopping"])
             payee = rng.choice(
-                {"Eating out": EATING_OUT, "Leisure": LEISURE, "Shopping": SHOPPING}[
-                    kind
-                ]
+                {"Eating out": EATING_OUT, "Leisure": LEISURE, "Shopping": SHOPPING}[kind]
             )
             pence = rng.randint(5_00, 64_00)
             total += pence
@@ -234,12 +229,8 @@ def build() -> dict[str, str]:
     for i, (y, m) in enumerate(MONTHS):
         end = month_end(y, m)
         for ledger in (alex, sam, joint):
-            rows.append(
-                [ledger.name, end.isoformat(), money(ledger.balance_at(end)), "GBP"]
-            )
-        rows.append(
-            ["Alex Card", end.isoformat(), money(card_month_total[(y, m)]), "GBP"]
-        )
+            rows.append([ledger.name, end.isoformat(), money(ledger.balance_at(end)), "GBP"])
+        rows.append(["Alex Card", end.isoformat(), money(card_month_total[(y, m)]), "GBP"])
         rows.append(
             [
                 "Joint Savings",
@@ -264,12 +255,8 @@ def build() -> dict[str, str]:
                 "GBP",
             ]
         )
-        rows.append(
-            ["Family Home", end.isoformat(), money(395_000_00 + 1_250_00 * i), "GBP"]
-        )
-        rows.append(
-            ["Mortgage", end.isoformat(), money(198_400_00 - 905_00 * (i + 1)), "GBP"]
-        )
+        rows.append(["Family Home", end.isoformat(), money(395_000_00 + 1_250_00 * i), "GBP"])
+        rows.append(["Mortgage", end.isoformat(), money(198_400_00 - 905_00 * (i + 1)), "GBP"])
     buf = io.StringIO()
     csv.writer(buf, lineterminator="\r\n").writerows(rows)
 

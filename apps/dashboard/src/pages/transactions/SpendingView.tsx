@@ -17,15 +17,15 @@ const list = (names: string[]) => (names.length < 2 ? names.join('') : `${names.
 
 function Figure({ label, value, hint, tone }: { label: string; value: string; hint?: string; tone?: 'ok' | 'danger' }) {
   return (
-    <div className="rounded-[20px] bg-surface p-[18px] shadow-tile medium:rounded-tile medium:px-6 medium:py-5">
+    <div className="rounded-tile-compact bg-surface p-tile-compact shadow-tile medium:rounded-tile medium:px-6 medium:py-5">
       <p className="text-sm text-muted">{label}</p>
       <p className={clsx('figure mt-1 text-title', tone === 'ok' ? 'text-ok' : tone === 'danger' ? 'text-danger' : 'text-ink')}>{value}</p>
-      {hint && <p className="mt-0.5 text-[13px] text-muted">{hint}</p>}
+      {hint && <p className="mt-0.5 text-small text-muted">{hint}</p>}
     </div>
   )
 }
 
-// Spending (moved from the Spending panel): a typical month, money in and out month by month with
+// Spending: a typical month, money in and out month by month with
 // the open month faint, each category against a usual month, and who the money goes to.
 export function SpendingView() {
   const p = usePalette()
@@ -101,7 +101,7 @@ export function SpendingView() {
           <MonthlyChart report={r} />
         )}
         {partial.length > 0 && (
-          <p className="mt-2 text-[13px] text-muted">{`${list(partial)} ${partial.length === 1 ? 'is' : 'are'} faint: some account has no entries up to the end of the month, so ${partial.length === 1 ? 'it is' : 'they are'} left out of the typical month.`}</p>
+          <p className="mt-2 text-small text-muted">{`${list(partial)} ${partial.length === 1 ? 'is' : 'are'} faint: some account has no entries up to the end of the month, so ${partial.length === 1 ? 'it is' : 'they are'} left out of the typical month.`}</p>
         )}
         <TableToggle on={table} onChange={setTable} className="mt-2" />
       </Card>

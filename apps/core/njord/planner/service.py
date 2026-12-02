@@ -1,6 +1,5 @@
 """The cash plan: recurring items from history, the owner's corrections, and the transfers."""
 
-import statistics
 from dataclasses import dataclass, replace
 from datetime import date, timedelta
 
@@ -18,7 +17,7 @@ from njord.models import (
     PlannerBuffer,
     PlannerItem,
 )
-from njord.money import convert, format_rate
+from njord.money import convert, format_rate, median
 from njord.planner.detect import Item, Tx, detect
 from njord.planner.plan import AccountState, CashPlan, build_plan
 from njord.reporting.internal import OWN_TRANSFER, name_words
@@ -129,8 +128,8 @@ def _card_items(s: Session, current_ids: set[int], txs: list[Tx]) -> list[Item]:
                 f"CARD {card.id}",
                 "out",
                 f"{card.name} bill",
-                int(statistics.median(recent)),
-                round(statistics.median(t.on.day for t in paid)),
+                median(recent),
+                median(t.on.day for t in paid),
                 len(paid),
                 max(t.on for t in paid),
                 True,

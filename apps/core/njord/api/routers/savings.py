@@ -5,7 +5,7 @@ from pydantic import BaseModel, Field
 from sqlalchemy.orm import Session
 
 from njord.api.deps import AuthContext, auth, csrf_protected, get_db
-from njord.money import parse_percent_ppm
+from njord.money import format_ppm, parse_percent_ppm
 from njord.savings import service
 from njord.savings.service import MATURITY_WARNING_DAYS, SavingsView
 from njord.security.audit import record_audit
@@ -27,7 +27,7 @@ def _view(v: SavingsView) -> dict:
         maturing = left is not None and 0 <= left <= MATURITY_WARNING_DAYS
         current = {
             "effective_from": v.current.effective_from,
-            "rate": service.rate_text(v.current.aer_ppm),
+            "rate": format_ppm(v.current.aer_ppm),
             "fixed_until": v.current.fixed_until,
             "days_left": left,
         }
@@ -43,7 +43,7 @@ def _view(v: SavingsView) -> dict:
             {
                 "id": t.id,
                 "effective_from": t.effective_from,
-                "rate": service.rate_text(t.aer_ppm),
+                "rate": format_ppm(t.aer_ppm),
                 "fixed_until": t.fixed_until,
             }
             for t in v.terms

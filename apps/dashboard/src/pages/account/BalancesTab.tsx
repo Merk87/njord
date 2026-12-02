@@ -1,5 +1,5 @@
 import { useState, type FormEvent } from 'react'
-import { api, ApiError } from '../../api/client'
+import { api, errorText } from '../../api/client'
 import ForeignCard from '../../components/markets/ForeignCard'
 import { Badge, Button, Card, ConfirmDelete, EmptyState, ErrorState, ErrorText, Input, Label, SkeletonRows } from '../../components/ui'
 import { isValidAmount } from '../../lib/amount'
@@ -13,7 +13,7 @@ import type { Account, MarketsData, Snapshot } from '../../types'
 const SOURCE: Record<string, string> = { manual: 'typed', import: 'import', statement: 'statement', estimate: 'estimate', market: 'market value', csv: 'import', seed: 'demo data' }
 export const sourceWord = (s: string) => SOURCE[s] ?? s
 
-// Balances (moved from the old Balances page, for one account): every record with where it came
+// Balances: every record with where it came
 // from, adding one, and deleting one with a second click.
 export function BalancesTab({ account, onChanged }: { account: Account; onChanged: () => void }) {
   const history = useApi<Snapshot[]>(`/snapshots?account_id=${account.id}`)
@@ -42,7 +42,7 @@ export function BalancesTab({ account, onChanged }: { account: Account; onChange
       onChanged()
       if (get('record')) set({ record: null }, 'replace')
     } catch (e) {
-      setError(e instanceof ApiError ? e.message : 'Could not reach the server')
+      setError(errorText(e))
     }
   }
 
@@ -54,7 +54,7 @@ export function BalancesTab({ account, onChanged }: { account: Account; onChange
       history.reload()
       onChanged()
     } catch (e) {
-      setError(e instanceof ApiError ? e.message : 'Could not reach the server')
+      setError(errorText(e))
     }
   }
 

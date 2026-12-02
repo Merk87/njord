@@ -1,14 +1,13 @@
 import { useState, type ChangeEvent } from 'react'
-import { api, ApiError } from '../../api/client'
+import { api, errorText } from '../../api/client'
 import { Badge, Button, Card, ErrorText, Label, Select } from '../../components/ui'
 import { longDate } from '../../lib/dates'
 import { formatMinor } from '../../lib/money'
 import type { Account, TxPreview } from '../../types'
 
-// Moved from the old Transactions page: one file of transactions for one chosen account, for
+// One file of transactions for one chosen account, for
 // files the Inbox cannot place on its own.
 const TONE = { new: 'ok', duplicate: 'neutral', error: 'danger' } as const
-const fail = (e: unknown) => (e instanceof ApiError ? e.message : 'Could not reach the server')
 
 export function TransactionCsv({ accounts, onDone }: { accounts: Account[]; onDone: () => void }) {
   const [accountId, setAccountId] = useState('')
@@ -28,7 +27,7 @@ export function TransactionCsv({ accounts, onDone }: { accounts: Account[]; onDo
     try {
       setPreview(await api.upload<TxPreview>(`/imports/transactions/preview?account_id=${account}${fileParam(fa)}`, f))
     } catch (e) {
-      setError(fail(e))
+      setError(errorText(e))
     } finally {
       setBusy(false)
     }
@@ -53,7 +52,7 @@ export function TransactionCsv({ accounts, onDone }: { accounts: Account[]; onDo
       setFile(null)
       onDone()
     } catch (e) {
-      setError(fail(e))
+      setError(errorText(e))
     } finally {
       setBusy(false)
     }
@@ -71,7 +70,7 @@ export function TransactionCsv({ accounts, onDone }: { accounts: Account[]; onDo
           <input type="file" accept=".csv,text/csv,.pdf,application/pdf" onChange={pick} className="block text-sm text-ink" />
         </Label>
       </div>
-      <p className="mt-2 text-xs text-muted">The file type is detected from its header. Pick the account the file belongs to; a file with several accounts can be uploaded once per account. Nothing is saved until you press Import, and importing the same rows again adds nothing.</p>
+      <p className="mt-2 text-label text-muted">The file type is detected from its header. Pick the account the file belongs to; a file with several accounts can be uploaded once per account. Nothing is saved until you press Import, and importing the same rows again adds nothing.</p>
       {error && <ErrorText>{error}</ErrorText>}
       {result && <p role="status" className="mt-2 text-sm text-ok">{result}</p>}
       {preview?.needs_account_choice && (
@@ -85,7 +84,7 @@ export function TransactionCsv({ accounts, onDone }: { accounts: Account[]; onDo
               {preview.file_accounts.map((a) => <option key={a.value} value={a.value}>{`${a.value || '(blank)'} · ${a.count} rows`}</option>)}
             </Select>
           </Label>
-          <p className="text-xs text-muted">Upload the same file again for each of your other accounts and pick that account's number each time.</p>
+          <p className="text-label text-muted">Upload the same file again for each of your other accounts and pick that account's number each time.</p>
         </div>
       )}
       {preview && !preview.needs_account_choice && (

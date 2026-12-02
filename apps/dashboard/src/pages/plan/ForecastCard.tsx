@@ -1,6 +1,6 @@
 import { useMemo, useState } from 'react'
 import { Area, ComposedChart, Line, ReferenceLine, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts'
-import { api, ApiError } from '../../api/client'
+import { api, errorText } from '../../api/client'
 import { DataTable, TableToggle, useTableView } from '../../components/charts/TableView'
 import { Button, Card, ErrorState, ErrorText, Input, SegmentedControl, Skeleton } from '../../components/ui'
 import { now } from '../../lib/clock'
@@ -12,6 +12,7 @@ import { useApi } from '../../lib/useApi'
 import { useUrlState } from '../../lib/useUrlState'
 import { usePalette } from '../../theme'
 import type { Forecast, GrowthRow, Overview } from '../../types'
+import { tooltipStyle } from '../../components/charts/common'
 
 export type Years = '1' | '5' | '10'
 export const YEARS: readonly Years[] = ['1', '5', '10']
@@ -78,7 +79,7 @@ export default function ForecastCard() {
                     <ComposedChart data={rows} margin={{ top: 12, right: 12, left: 4, bottom: 0 }}>
                       <XAxis dataKey="date" tickFormatter={(d) => String(d).slice(0, 4)} stroke={p.muted} tick={{ fill: p.muted, fontSize: 12 }} minTickGap={56} tickLine={false} />
                       <YAxis hide domain={['auto', 'auto']} />
-                      <Tooltip formatter={(v) => (Array.isArray(v) ? `${formatMinor(Number(v[0]), c)} to ${formatMinor(Number(v[1]), c)}` : formatMinor(Number(v), c))} labelFormatter={(l) => longDate(String(l))} contentStyle={{ background: p.surface, border: 'none', borderRadius: 12, color: p.ink }} />
+                      <Tooltip formatter={(v) => (Array.isArray(v) ? `${formatMinor(Number(v[0]), c)} to ${formatMinor(Number(v[1]), c)}` : formatMinor(Number(v), c))} labelFormatter={(l) => longDate(String(l))} {...tooltipStyle(p)} />
                       <Area type="monotone" dataKey="range" name="Growth a point lower or higher" stroke="none" fill={p.assets} fillOpacity={0.12} isAnimationActive={!reduced} />
                       <Line type="monotone" dataKey="actual" name="What happened" stroke={p.ink} strokeWidth={2.5} dot={false} connectNulls isAnimationActive={!reduced} />
                       <Line type="monotone" dataKey="projected" name="Projection" stroke={p.assets} strokeWidth={2.5} strokeDasharray="6 5" dot={false} isAnimationActive={!reduced} />
@@ -87,7 +88,7 @@ export default function ForecastCard() {
                   </ResponsiveContainer>
                 </div>
               )}
-              <p className="mt-2 text-[13px] text-muted">Solid: what happened. Dashed: projection. Shaded: if growth is 1 point higher or lower.</p>
+              <p className="mt-2 text-small text-muted">Solid: what happened. Dashed: projection. Shaded: if growth is 1 point higher or lower.</p>
               <TableToggle on={table} onChange={setTable} className="mt-1" />
               {f.mortgages.map((m) => (
                 <p key={m.account_id} className="mt-2 text-sm text-muted">{`${m.name}: ${m.repaid_on ? `projected to be repaid on ${longDate(m.repaid_on)}` : 'not repaid within the projected period'}.`}</p>
@@ -98,7 +99,7 @@ export default function ForecastCard() {
                   {w}
                 </p>
               ))}
-              <ul className="mt-3 list-disc space-y-1 pl-5 text-[13px] text-muted">
+              <ul className="mt-3 list-disc space-y-1 pl-5 text-small text-muted">
                 {f.notes.map((n) => (
                   <li key={n}>{n}</li>
                 ))}
@@ -109,7 +110,7 @@ export default function ForecastCard() {
       </div>
       <div className="col-span-12 large:col-span-4">
         <Card title="Assumptions" subtitle="a year, nominal">
-          <p className="mb-3 text-[13px] text-muted">Every figure here is yours to change. Njord promises no returns. The default is 0%; negative values are allowed.</p>
+          <p className="mb-3 text-small text-muted">Every figure here is yours to change. Njord promises no returns. The default is 0%; negative values are allowed.</p>
           <ul className="divide-y divide-line">
             {growth.data?.map((g) => (
               <GrowthRowEditor
@@ -136,7 +137,7 @@ function GrowthRowEditor({ row, onSaved }: { row: GrowthRow; onSaved: () => void
     return (
       <li className="py-2 text-sm">
         <span className="block text-ink">{row.name}</span>
-        <span className="text-[13px] text-muted">{`${row.growth}% AER from its fixed-rate terms (change them on the account’s Details)`}</span>
+        <span className="text-small text-muted">{`${row.growth}% AER from its fixed-rate terms (change them on the account’s Details)`}</span>
       </li>
     )
   }
@@ -146,14 +147,14 @@ function GrowthRowEditor({ row, onSaved }: { row: GrowthRow; onSaved: () => void
       await api.put(`/forecast/assumptions/${row.account_id}`, { growth: value })
       onSaved()
     } catch (e) {
-      setError(e instanceof ApiError ? e.message : 'Could not reach the server')
+      setError(errorText(e))
     }
   }
   return (
     <li className="flex flex-wrap items-center gap-2 py-2 text-sm">
       <span className="min-w-0 flex-1">
         <span className="block truncate text-ink">{row.name}</span>
-        <span className="text-[12px] text-muted">{typeLabel(row.type)}</span>
+        <span className="text-label text-muted">{typeLabel(row.type)}</span>
       </span>
       <Input aria-label={`Yearly growth for ${row.name}`} className="w-20 text-right" kind="rate" negative value={value} onChange={(e) => setValue(e.target.value)} />
       <span className="text-muted">%</span>

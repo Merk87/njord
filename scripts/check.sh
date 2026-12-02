@@ -7,6 +7,8 @@ step() { printf '\n== %s\n' "$1"; }
 cd "$ROOT/apps/core"
 step "backend: ruff";            .venv/bin/ruff check .
 step "backend: format";          .venv/bin/ruff format --check .
+step "scripts: ruff";            .venv/bin/ruff check --config pyproject.toml ../../scripts
+step "scripts: format";          .venv/bin/ruff format --config pyproject.toml --check ../../scripts
 step "backend: pytest";          .venv/bin/pytest
 step "backend: dependency audit"; .venv/bin/pip-audit --skip-editable
 

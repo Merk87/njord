@@ -24,6 +24,7 @@ from datetime import date
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
+from njord.dates import month_end
 from njord.ledger.snapshots import NotFound
 from njord.models import Account, BankTransaction
 from njord.reporting.internal import name_words
@@ -34,9 +35,9 @@ from njord.reporting.spending import (
     _month_start,
     add_months,
     latest_complete_month,
-    month_end,
     usual_months,
     usual_of,
+    vs_usual,
     weighted,
 )
 from njord.reporting.views import HOUSEHOLD, ViewShares
@@ -159,7 +160,7 @@ class Folding:
     groups: tuple[tuple[str, frozenset[str]], ...]
 
     @classmethod
-    def of(cls, shape: Shape) -> "Folding":
+    def of(cls, shape: Shape) -> Folding:
         return cls(
             frozenset(shape.sources) - {OTHER_SOURCES, DRAWN},
             tuple(
@@ -311,6 +312,7 @@ def _with_usual(nodes: list[dict], period: _Period, chart) -> None:
     usual = usual_of(samples, [n["id"] for n in nodes])
     for n in nodes:
         n["usual_minor"] = usual[n["id"]]
+        n["vs_usual_minor"] = vs_usual(n["value_minor"], usual[n["id"]])
 
 
 def flow_report(
@@ -557,6 +559,7 @@ def flow_focus(
 
     _with_usual(focus.nodes, period, chart)
     node["usual_minor"] = next(n["usual_minor"] for n in focus.nodes if n["id"] == node_id)
+    node["vs_usual_minor"] = vs_usual(node["value_minor"], node["usual_minor"])
     first = min(n["column"] for n in focus.nodes)
     return {
         "node": node,

@@ -10,7 +10,7 @@ Njord is file-first (ADR 0008): every institution enters through a statement or 
 | Yonder credit card | CSV export | Transactions | No running balance, so the monthly bill is entered by hand. |
 | Revolut (GBP, USD) | Statement PDF with one section per currency | Transactions; each section is checked against its opening and closing balance | Choose the currency at import. |
 | Mortgages (Barclays and Lloyds layouts) | Mortgage summary PDF, or typed by hand | Balance history, rate, payment | Interest convention differs per lender (daily, or daily and capitalised at month end); both are modelled. |
-| Savings, ISAs, pensions, property | Typed by hand (monthly check-in) or balance CSV | Dated balance snapshots | |
+| Savings, ISAs, pensions, property | Typed by hand (Inbox, step 3: the month-end balances) or balance CSV | Dated balance snapshots | |
 | Shares | Typed by hand (lots, RSU vesting schedules) plus public closing prices | Positions and prices | See the README for the price service and its limits. |
 
 Anything without a usable export stays a dated balance snapshot. Parsers are written from real exported files that the user has seen, but real data never enters the repository: tests build synthetic CSVs and PDFs (`apps/core/tests/pdf_helpers.py`).

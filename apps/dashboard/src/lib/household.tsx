@@ -29,7 +29,7 @@ export function HouseholdProvider({ children }: { children: ReactNode }) {
       reloadClose: close.reload,
     }
   }, [members.data, meta.data, close.data, close.reload])
-  return <HouseholdContext.Provider value={value}>{children}</HouseholdContext.Provider>
+  return <HouseholdContext value={value}>{children}</HouseholdContext>
 }
 
 export const useHousehold = () => useContext(HouseholdContext)

@@ -1,15 +1,12 @@
 import hashlib
 import secrets
-from datetime import UTC, datetime, timedelta
+from datetime import datetime, timedelta
 
 from sqlalchemy import delete, select
 from sqlalchemy.orm import Session
 
+from njord.dates import utc_now
 from njord.models import SessionToken
-
-
-def _now() -> datetime:
-    return datetime.now(UTC).replace(tzinfo=None)
 
 
 def _hash(token: str) -> str:
@@ -20,7 +17,7 @@ def create_session(
     s: Session, user_id: int, ttl_hours: int, now: datetime | None = None
 ) -> tuple[str, str]:
     """Create a session. Returns (token, csrf_token). Only a hash of the token is stored."""
-    now = now or _now()
+    now = now or utc_now()
     token = secrets.token_urlsafe(32)
     csrf = secrets.token_urlsafe(32)
     s.add(
@@ -37,7 +34,7 @@ def create_session(
 
 
 def resolve_session(s: Session, token: str, now: datetime | None = None) -> SessionToken | None:
-    now = now or _now()
+    now = now or utc_now()
     row = s.scalar(select(SessionToken).where(SessionToken.token_hash == _hash(token)))
     if row is None:
         return None
@@ -53,7 +50,7 @@ MAX_SESSIONS_PER_USER = 10
 
 def tidy_sessions(s: Session, user_id: int, now: datetime | None = None) -> None:
     """Drop every expired session, and keep only this user's newest few."""
-    now = now or _now()
+    now = now or utc_now()
     s.execute(delete(SessionToken).where(SessionToken.expires_at <= now))
     rows = s.scalars(
         select(SessionToken)

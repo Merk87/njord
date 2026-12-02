@@ -5,7 +5,7 @@ import { describeTarget, periodWords, shareOf, vsUsual } from './text'
 const nodes: FlowNode[] = [
   { id: 'src:Alex salary', label: 'Alex salary', column: 0, group: null, value_minor: 390000 },
   { id: 'grp:everyday', label: 'Everyday spending', column: 1, group: 'everyday', value_minor: 169200 },
-  { id: 'dst:everyday:Food', label: 'Food', column: 2, group: 'everyday', value_minor: 61200, usual_minor: 56000 },
+  { id: 'dst:everyday:Food', label: 'Food', column: 2, group: 'everyday', value_minor: 61200, usual_minor: 56000, vs_usual_minor: 5200 },
 ]
 const links: FlowLink[] = [
   { source: 'src:Alex salary', target: 'grp:everyday', value_minor: 169200 },
@@ -26,12 +26,12 @@ describe('flow wording', () => {
 
   it('says how a value compares with a usual month, in words and with a sign', () => {
     expect(vsUsual({ ...nodes[2] }, 'GBP', 'a usual November')).toEqual({ sentence: '£52 more than a usual November.', short: '+£52 vs usual', tone: 'danger' })
-    expect(vsUsual({ ...nodes[2], usual_minor: 66800 }, 'GBP', 'a usual November')).toEqual({ sentence: '£56 less than a usual November.', short: '−£56 vs usual', tone: 'ok' })
-    expect(vsUsual({ ...nodes[2], usual_minor: null }, 'GBP', 'a usual November')).toBeNull()
+    expect(vsUsual({ ...nodes[2], vs_usual_minor: -5600 }, 'GBP', 'a usual November')).toEqual({ sentence: '£56 less than a usual November.', short: '−£56 vs usual', tone: 'ok' })
+    expect(vsUsual({ ...nodes[2], vs_usual_minor: null }, 'GBP', 'a usual November')).toBeNull()
   })
 
   it('treats money in the other way round: more is good', () => {
-    expect(vsUsual({ ...nodes[0], usual_minor: 380000 }, 'GBP', 'a usual November')?.tone).toBe('ok')
+    expect(vsUsual({ ...nodes[0], vs_usual_minor: 10000 }, 'GBP', 'a usual November')?.tone).toBe('ok')
   })
 
   it('describes a band with its share of the parent, of all money in, and against usual', () => {

@@ -10,7 +10,6 @@ from njord.accounts.service import AccountError
 from njord.accounts.types import ACCOUNT_TYPES
 from njord.ledger.snapshots import NotFound, SnapshotPoint, balance_as_of
 from njord.models import Account, SavingsTerm
-from njord.money import format_ppm
 from njord.savings.engine import RateTerm, accrue, term_at
 
 DEFAULT_TYPES = ("savings", "cash_isa")
@@ -108,7 +107,3 @@ def build_view(s: Session, account: Account, today: date) -> SavingsView:
         else 0
     )
     return SavingsView(account, terms, current, balance, accrued, today)
-
-
-def rate_text(ppm: int) -> str:
-    return format_ppm(ppm)

@@ -1,6 +1,6 @@
 # Third-party notices
 
-Njord is licensed under AGPL-3.0-only (see `LICENSE`). It depends on the open source packages below, each used under its own licence. All are compatible with AGPL-3.0; none is GPL-2.0-only. This list covers runtime dependencies as resolved on 2026-12-01 (`apps/core/pyproject.toml` and `apps/dashboard/pnpm-lock.yaml` are authoritative). Development tools (pytest, ruff, vitest, vite, typescript and others) are not distributed with Njord and are not listed. To regenerate, inspect the installed package metadata in the backend environment and run `pnpm licenses list --prod` in `apps/dashboard`.
+Njord is licensed under AGPL-3.0-only (see `LICENSE`). It depends on the open source packages below, each used under its own licence. All are compatible with AGPL-3.0; none is GPL-2.0-only. This list covers runtime dependencies as resolved on 2026-12-02 (`apps/core/pyproject.toml` and `apps/dashboard/pnpm-lock.yaml` are authoritative). Development tools (pytest, ruff, vitest, vite, typescript and others) are not distributed with Njord and are not listed. To regenerate, inspect the installed package metadata in the backend environment and run `pnpm licenses list --prod` in `apps/dashboard`.
 
 ## Backend (Python)
 
@@ -25,7 +25,7 @@ Njord is licensed under AGPL-3.0-only (see `LICENSE`). It depends on the open so
 | Package | Licence |
 |---|---|
 | react, react-dom, react-is, scheduler | MIT |
-| react-router, react-router-dom, cookie, set-cookie-parser | MIT |
+| react-router, @remix-run/route-pattern, cookie-es | MIT |
 | recharts, victory-vendor | MIT (victory-vendor bundles MIT, ISC and BSD-3-Clause code) |
 | d3-array, d3-color, d3-format, d3-interpolate, d3-path, d3-scale, d3-shape, d3-time, d3-time-format, d3-timer, internmap | ISC |
 | d3-ease | BSD-3-Clause |

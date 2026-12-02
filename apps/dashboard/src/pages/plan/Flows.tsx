@@ -1,5 +1,5 @@
 import { useState, type FormEvent } from 'react'
-import { api, ApiError } from '../../api/client'
+import { api, errorText } from '../../api/client'
 import { Badge, Button, Card, ConfirmDelete, ErrorState, ErrorText, Input, Label, Modal, Select, SkeletonRows } from '../../components/ui'
 import { isValidAmount } from '../../lib/amount'
 import { now } from '../../lib/clock'
@@ -10,7 +10,6 @@ import { useApi } from '../../lib/useApi'
 import type { Account, Flow, Member } from '../../types'
 
 const EVERYONE = 'everyone'
-const fail = (e: unknown) => (e instanceof ApiError ? e.message : 'Could not reach the server')
 const EVERY = { monthly: 'Monthly', quarterly: 'Every quarter', annual: 'Every year' } as const
 
 export default function Flows({ adding, onAdding }: { adding: boolean; onAdding: (on: boolean) => void }) {
@@ -26,7 +25,7 @@ export default function Flows({ adding, onAdding }: { adding: boolean; onAdding:
       flows.reload()
       return true
     } catch (e) {
-      setError(fail(e))
+      setError(errorText(e))
       return false
     }
   }
@@ -36,7 +35,7 @@ export default function Flows({ adding, onAdding }: { adding: boolean; onAdding:
   const into = list?.filter((f) => f.direction === 'in').length ?? 0
   return (
     <Card title="Scheduled money" subtitle={list ? `${out} out, ${into} in` : undefined}>
-      <p className="mb-3 text-[13px] text-muted">
+      <p className="mb-3 text-small text-muted">
         Recurring amounts the forecast and the cash plan should include: a monthly top-up, or income that never shows in a bank account, such as rent paid in cash. Mark a month as received to record what actually arrived.
       </p>
       {error && <ErrorText>{error}</ErrorText>}
@@ -49,7 +48,7 @@ export default function Flows({ adding, onAdding }: { adding: boolean; onAdding:
               <div className="min-w-0">
                 <span className="font-semibold text-ink">{f.name}</span>{' '}
                 <Badge tone={f.direction === 'in' ? 'ok' : 'neutral'}>{f.direction === 'in' ? 'money in' : 'money out'}</Badge>
-                <div className="text-[13px] text-muted">
+                <div className="text-small text-muted">
                   {`${EVERY[f.frequency]} on day ${f.day}, from ${longDate(f.start_date)}${f.end_date ? ` to ${longDate(f.end_date)}` : ''}`}
                   {' · '}
                   {f.account_name ? `Into ${f.account_name}` : `Not in any account · ${f.owners.map((o) => `${o.member_name} ${o.share_bp / 100}%`).join(', ')}`}
@@ -62,7 +61,7 @@ export default function Flows({ adding, onAdding }: { adding: boolean; onAdding:
             </div>
             <ul className="mt-2 flex flex-wrap gap-2">
               {f.recent.map((r) => (
-                <li key={r.period} className="rounded-control border border-line px-2 py-1 text-[12px]">
+                <li key={r.period} className="rounded-control border border-line px-2 py-1 text-label">
                   <span className="mr-2 text-muted">{r.period}</span>
                   {r.actual_minor !== null ? (
                     <>

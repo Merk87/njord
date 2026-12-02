@@ -1,6 +1,6 @@
 import clsx from 'clsx'
 import { useState } from 'react'
-import { api, ApiError } from '../../api/client'
+import { api, errorText } from '../../api/client'
 import { RouterLink } from '../../components/shell/RouterLink'
 import { Badge, Button, Card, ErrorState, ErrorText, PersonMark, Skeleton } from '../../components/ui'
 import { addMonths, dayMonthLong, monthEnd as endOf, monthName } from '../../lib/dates'
@@ -37,7 +37,10 @@ export function StepMonth({ month, status, members, onClosed }: { month: string;
   const o = res.data && res.data.kpis ? res.data : null
   const c = o?.reporting_currency ?? 'GBP'
   const change = o?.kpis.change_vs_previous_month ?? null
-  const moves = (o?.changes_by_type ?? []).filter((m) => m.change_minor !== 0).sort((a, b) => Math.abs(b.change_minor) - Math.abs(a.change_minor))
+  // A type whose change is not known (no balance at one of the two dates) is left out.
+  const moves = (o?.changes_by_type ?? [])
+    .filter((m): m is typeof m & { change_minor: number } => m.change_minor !== null && m.change_minor !== 0)
+    .sort((a, b) => Math.abs(b.change_minor) - Math.abs(a.change_minor))
   const biggest = moves[0]
 
   async function close() {
@@ -48,7 +51,7 @@ export function StepMonth({ month, status, members, onClosed }: { month: string;
       setSaid(`${name} closed.`)
       onClosed()
     } catch (e) {
-      setError(e instanceof ApiError ? e.message : 'Could not reach the server')
+      setError(errorText(e))
     } finally {
       setBusy(false)
     }

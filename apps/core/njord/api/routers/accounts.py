@@ -6,9 +6,9 @@ from njord.accounts import service
 from njord.accounts.types import ACCOUNT_TYPES, effective_liquid
 from njord.api.deps import AuthContext, auth, csrf_protected, get_db
 from njord.api.schemas import (
+    AccountCloseIn,
     AccountIn,
     AccountOut,
-    CloseIn,
     InstitutionIn,
     InstitutionOut,
     OwnerShareOut,
@@ -54,7 +54,7 @@ def _out(db: Session, account: Account) -> AccountOut:
 def list_institutions(_: AuthContext = Depends(auth), db: Session = Depends(get_db)):
     return [
         InstitutionOut(id=i.id, name=i.name)
-        for i in db.query(Institution).order_by(Institution.name)
+        for i in db.scalars(select(Institution).order_by(Institution.name))
     ]
 
 
@@ -121,7 +121,7 @@ def set_owners(
 @router.post("/accounts/{account_id}/close", response_model=AccountOut)
 def close(
     account_id: int,
-    body: CloseIn,
+    body: AccountCloseIn,
     ctx: AuthContext = Depends(csrf_protected),
     db: Session = Depends(get_db),
 ):

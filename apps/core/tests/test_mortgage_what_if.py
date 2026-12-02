@@ -81,4 +81,3 @@ def test_overpaid_this_year_adds_up_only_this_calendar_year(client):
         )
         assert r.status_code == 201, r.text
     assert view(client, acct)["overpaid_this_year_minor"] == 100_000
-    assert client.get("/api/mortgages").json()[0]["overpaid_this_year_minor"] == 100_000

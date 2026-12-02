@@ -74,7 +74,7 @@ export function Stepper({
                 <span className="min-w-0">
                   <span className={clsx('block text-sm', on ? 'font-semibold text-ink' : 'text-ink')}>{s.title}</span>
                   {s.state === 'done' && <span className="sr-only">Done. </span>}
-                  {s.detail && <span className="block text-[13px] text-muted">{s.detail}</span>}
+                  {s.detail && <span className="block text-small text-muted">{s.detail}</span>}
                 </span>
               </Link>
             </li>

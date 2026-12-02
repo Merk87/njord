@@ -56,6 +56,7 @@ def demo_app(path: Path, today: date) -> FastAPI:
     if date.today() != today:
         raise DemoRefused(f"the demo is recorded for {today} but today is {date.today()}")
     settings = Settings(
+        _env_file=None,  # the owner's .env never shapes the demo
         db_path=path,
         allowed_hosts=["127.0.0.1", "localhost", "testserver"],
         fx_auto_fetch=False,
@@ -63,7 +64,6 @@ def demo_app(path: Path, today: date) -> FastAPI:
     )
     return create_app(
         settings=settings,
-        engine=make_engine(path),
         fx_get=lambda _url: '{"rates": {}}',
         market_get=_no_network,
     )

@@ -10,7 +10,18 @@ A modular monolith. One backend process, one SQLite database, one frontend bundl
 React/TS dashboard  ──HTTP/JSON──▶  FastAPI app
                                       ├─ accounts      households, institutions, accounts, ownership
                                       ├─ ledger        money, balances, (later) postings
-                                      ├─ imports       CSV import, preview, commit, provenance
+                                      ├─ imports       CSV and PDF statements, the Inbox, preview, commit, provenance
+                                      ├─ documents     PDF text extraction with limits
+                                      ├─ categories    category rules and suggestions
+                                      ├─ fx            exchange rates (typed, or fetched from Frankfurter)
+                                      ├─ markets       share prices, holdings, RSU packages
+                                      ├─ mortgage      terms, overpayments, schedule
+                                      ├─ savings       fixed-rate terms
+                                      ├─ flows         scheduled money in and out
+                                      ├─ forecast      net worth projection and goals
+                                      ├─ planner       the cash plan: recurring payments, buffers, moves
+                                      ├─ history       balances between snapshots
+                                      ├─ close         the month close
                                       ├─ reporting     all dashboard numbers
                                       └─ security      auth, sessions, audit, encryption helpers
                                           │
@@ -19,12 +30,12 @@ React/TS dashboard  ──HTTP/JSON──▶  FastAPI app
                                        SQLite (WAL, FKs on)
 ```
 
-Later modules: `connectors`, `reconciliation`, `categorisation`. Create each directory when the phase needs it.
+Later modules: `connectors` (parked, ADR 0008) and `reconciliation`. Create each directory when the phase needs it.
 
 ## Stack
 
 - Backend: Python, FastAPI, SQLAlchemy 2, Alembic, SQLite.
-- Frontend: React, TypeScript, Vite, Tailwind, shadcn/ui, Recharts.
+- Frontend: React, TypeScript, Vite, Tailwind, Recharts; hand-written components (ADR 0007) on the Corriente design system (ADR 0009).
 - Tests: pytest (with property-based tests for money and ownership), Vitest.
 - Deployment (Phase 6): Docker Compose on a private VPS.
 
@@ -59,7 +70,7 @@ Because personal views are derived from account-level balances, joint assets can
 | `import_batch` | file hash, parser version, status (preview, committed), created at |
 | `audit_event` | append-only: actor, action, target, timestamp |
 
-Assets and liabilities are account types in the MVP, valued through snapshots. Phase 2 adds `transaction`, `posting`, `transfer`, `merchant`, `category`, `rule`, `statement`.
+Assets and liabilities are account types, valued through snapshots. Later tables: `bank_transaction` and `category_rule` (imported payments and how a payee is categorised), `mortgage`, `mortgage_term`, `mortgage_overpayment`, `savings_term`, `security_price`, `position`, `scheduled_flow`, `flow_owner`, `flow_entry`, `forecast_assumption`, `savings_goal`, `planner_buffer`, `planner_item`, `month_close`, plus `user_account`, `session_token` and `app_meta`. Postings and transfers as ledger entries are still to come.
 
 Snapshot uniqueness: one value per (account, as_of date, source). Re-importing the same file changes nothing.
 
@@ -70,9 +81,10 @@ All dashboard numbers come from `reporting`. The frontend formats values and nev
 Dashboard screens, each fed by `reporting` and the domain endpoints:
 
 - Overview (`/`): net worth hero (Net worth / Assets and owed, 6M / 1Y / All), where last month went (compact Sankey), by person, coming up (planner), close the month, spending against a usual month, biggest accounts. `/reports/overview`, `/reports/flow`, `/reports/spending`, `/planner`, `/close/status`.
-- Money flow (`/flow`): every drill-down level has an address (`period`, `end`, `node`, `payee`, `view`). `/reports/flow`, `/flow/focus`, `/flow/detail`.
+- Money flow (`/flow`): every drill-down level has an address (`period`, `end`, `node`, `payee`, `view`). `/reports/flow`, `/reports/flow/focus`, `/reports/flow/detail`.
 - Inbox, close the month (`/inbox`): statements, what is new, balances to type, the month in one line. `/inbox/preview|commit`, `/checkin`, `/close`.
 - Accounts (`/accounts`) and one page per account (`/accounts/:id`, tabs Activity, Repayment, Holdings, Balances, Details).
+- Markets (`/markets`): shares, RSU packages and cash in other currencies. `/markets`.
 - Transactions and Spending (`/transactions`, `/transactions/spending`), Cash plan (`/cash-plan`), Plan (`/plan`: Forecast, Goals, Scheduled money), Settings (`/settings/:section`), More (phones).
 - The person switch (`?view=household|member:<id>`) applies to Overview, Money flow, Accounts, Transactions and Spending.
 - Every chart has a table fallback; demo, estimated, stale and partial-month states are shown where they apply.

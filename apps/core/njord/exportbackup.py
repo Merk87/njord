@@ -92,19 +92,19 @@ def _key(passphrase: str, salt: bytes, n: int = SCRYPT_N) -> bytes:
 def backup_encrypted(db_path: str | Path, out: str | Path, passphrase: str) -> None:
     if len(passphrase) < MIN_PASSPHRASE:
         raise BackupError(f"passphrase must be at least {MIN_PASSPHRASE} characters")
-    fd, tmp = tempfile.mkstemp(suffix=".db")  # created 0600 by mkstemp
-    os.close(fd)
+    path = Path(db_path)
+    if not path.is_file():
+        raise BackupError(f"no database at {path}")
+    # Read-only, so a wrong path can never create an empty database; the consistent online copy
+    # (safe while the app is writing) goes to memory, so no unencrypted copy ever reaches the disk.
+    source = sqlite3.connect(f"{path.resolve().as_uri()}?mode=ro", uri=True)
+    copy = sqlite3.connect(":memory:")
     try:
-        source = sqlite3.connect(str(db_path))
-        dest = sqlite3.connect(tmp)
-        try:
-            source.backup(dest)  # consistent online copy, safe while the app is writing
-        finally:
-            dest.close()
-            source.close()
-        plaintext = Path(tmp).read_bytes()
+        source.backup(copy)
+        plaintext = copy.serialize()
     finally:
-        os.unlink(tmp)
+        copy.close()
+        source.close()
     salt, nonce = os.urandom(SALT_LEN), os.urandom(NONCE_LEN)
     header = MAGIC + bytes([SCRYPT_LOG_N])
     ciphertext = AESGCM(_key(passphrase, salt)).encrypt(nonce, plaintext, header + salt)

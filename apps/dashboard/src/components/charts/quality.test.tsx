@@ -2,33 +2,18 @@ import { act, render, screen } from '@testing-library/react'
 import { describe, expect, it } from 'vitest'
 import { ThemeProvider } from '../../theme'
 import type { SeriesPoint } from '../../types'
-import { MemoryRouter } from 'react-router-dom'
+import { MemoryRouter } from 'react-router'
 import { NetWorthTile } from '../../pages/overview/NetWorthTile'
 import { overviewFixture } from '../../test-fixtures'
-import { dataQualityNote, qualityBands } from './common'
+import { dataQualityNote } from './common'
 
 const pt = (date: string, over: Partial<SeriesPoint> = {}): SeriesPoint => ({
   date, assets: 1000, liabilities: 0, net_worth: 1000, estimated: false, partial: false, ...over,
 })
 
 describe('data quality of a series', () => {
-  it('groups consecutive points of the same kind into bands that reach the next real point', () => {
-    const series = [
-      pt('2026-01-01', { partial: true }),
-      pt('2026-01-31', { partial: true }),
-      pt('2026-02-28', { estimated: true }),
-      pt('2026-03-31', { estimated: true }),
-      pt('2026-04-30'),
-    ]
-    expect(qualityBands(series)).toEqual([
-      { from: '2026-01-01', to: '2026-02-28', kind: 'incomplete' },
-      { from: '2026-02-28', to: '2026-04-30', kind: 'estimated' },
-    ])
-  })
-
-  it('has no bands and no note when everything is real and complete', () => {
+  it('has no note when everything is real and complete', () => {
     const series = [pt('2026-01-31'), pt('2026-02-28')]
-    expect(qualityBands(series)).toEqual([])
     expect(dataQualityNote(series)).toBeNull()
   })
 

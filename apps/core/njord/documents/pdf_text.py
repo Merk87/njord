@@ -114,7 +114,7 @@ class Columns:
         self._right = right
 
     @classmethod
-    def from_header(cls, line: Line, labels: dict[str, tuple[str, ...]]) -> "Columns | None":
+    def from_header(cls, line: Line, labels: dict[str, tuple[str, ...]]) -> Columns | None:
         """Find each label (one or more consecutive words) in the line; None if any is missing."""
         texts = [w.text for w in line]
         left: dict[str, float] = {}

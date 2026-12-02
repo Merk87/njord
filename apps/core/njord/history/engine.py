@@ -7,11 +7,8 @@ never let them override a real balance.
 from calendar import monthrange
 from datetime import date, timedelta
 
+from njord.dates import last_day
 from njord.money import div_half_even
-
-
-def _last_day(year: int, month: int) -> date:
-    return date(year, month, monthrange(year, month)[1])
 
 
 def month_ends_between(start: date, end: date) -> list[date]:
@@ -19,7 +16,7 @@ def month_ends_between(start: date, end: date) -> list[date]:
     out: list[date] = []
     year, month = start.year, start.month
     while True:
-        last = _last_day(year, month)
+        last = last_day(year, month)
         if last >= end:
             break
         if last > start:

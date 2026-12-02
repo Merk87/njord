@@ -1,4 +1,5 @@
 from fastapi import APIRouter, Depends, Request
+from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from njord.api.deps import AuthContext, auth, get_db
@@ -28,5 +29,5 @@ def meta(request: Request, _: AuthContext = Depends(auth), db: Session = Depends
 def members(_: AuthContext = Depends(auth), db: Session = Depends(get_db)):
     return [
         MemberOut(id=m.id, name=m.name)
-        for m in db.query(HouseholdMember).order_by(HouseholdMember.id)
+        for m in db.scalars(select(HouseholdMember).order_by(HouseholdMember.id))
     ]

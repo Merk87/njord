@@ -1,6 +1,6 @@
 import { useState } from 'react'
-import { useNavigate } from 'react-router-dom'
-import { api, ApiError } from '../../api/client'
+import { useNavigate } from 'react-router'
+import { api, errorText } from '../../api/client'
 import { AskBar } from '../ui'
 import { RouterLink } from '../shell/RouterLink'
 
@@ -60,7 +60,7 @@ export function SearchBox({
       setResult(await api.get<SearchResult>(`/search?q=${encodeURIComponent(q.slice(0, 100))}`))
     } catch (e) {
       setResult(null)
-      setError(e instanceof ApiError ? e.message : 'Could not reach the server')
+      setError(errorText(e))
     }
   }
 
@@ -88,7 +88,7 @@ export function SearchBox({
                       <li key={`${k}-${h.id}`}>
                         <RouterLink href={hrefOf[k](h)} className="block rounded-control px-2 py-1.5 text-sm text-ink hover:bg-surface-2 focus-visible:outline-2 focus-visible:outline-accent">
                           {h.label}
-                          {h.detail && <span className="ml-1 text-[13px] text-muted">{h.detail}</span>}
+                          {h.detail && <span className="ml-1 text-small text-muted">{h.detail}</span>}
                         </RouterLink>
                       </li>
                     ))}

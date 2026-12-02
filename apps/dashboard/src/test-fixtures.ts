@@ -1,4 +1,4 @@
-import type { Account, Member, Meta, Overview } from './types'
+import type { Member, Meta, Overview } from './types'
 
 // Same hand-computed household as apps/core/tests/test_reporting.py (figures are GBP minor units).
 export const overviewFixture: Overview = {
@@ -63,4 +63,3 @@ export const membersFixture: Member[] = [
   { id: 2, name: 'Sam' },
 ]
 export const metaFixture: Meta = { is_demo: false, reporting_currency: 'GBP', version: '0.1.0' }
-export const accountsFixture: Account[] = []

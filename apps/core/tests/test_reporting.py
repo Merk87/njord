@@ -11,7 +11,8 @@ from njord.accounts.service import (
 from njord.ledger.snapshots import add_snapshot, set_fx_rate
 from njord.models import AppMeta
 from njord.money import parse_rate
-from njord.reporting.overview import UnknownView, build_overview
+from njord.reporting.overview import build_overview
+from njord.reporting.views import UnknownView
 
 JAN31, FEB28 = date(2026, 1, 31), date(2026, 2, 28)
 

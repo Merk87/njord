@@ -1,9 +1,8 @@
 import { useEffect, useState } from 'react'
-import { api, ApiError } from '../../api/client'
+import { api, errorText } from '../../api/client'
 import type { InboxFile, InboxResult, InboxTarget } from '../../types'
 import { loadStatements, saveStatements, type StatementsState } from './store'
 
-const fail = (e: unknown) => (e instanceof ApiError ? e.message : 'Could not reach the server')
 
 // A file is ticked for import when everything in it is recognised, clean, new and not suspicious.
 export function readyByDefault(file: InboxFile): boolean {
@@ -68,7 +67,7 @@ export function useStatements(month: string, onImported: () => void) {
       const picked = out.files.filter((f) => (keepPicks?.includes(f.name) ?? false) || readyByDefault(f)).map((f) => f.name)
       update({ files, assign, preview: out, picked, committed: null })
     } catch (e) {
-      setError(fail(e))
+      setError(errorText(e))
     } finally {
       setBusy(false)
     }
@@ -97,7 +96,7 @@ export function useStatements(month: string, onImported: () => void) {
       onImported()
       return result
     } catch (e) {
-      setError(fail(e))
+      setError(errorText(e))
       return null
     } finally {
       setBusy(false)

@@ -33,6 +33,9 @@ const mortgage = {
 let handlers: Record<string, (path: string) => unknown>
 const calls = () => vi.mocked(api.get).mock.calls.map((c) => String(c[0]))
 beforeEach(() => {
+  // The month list counts back from today: freeze it so the months the tests pick stay in range.
+  vi.useFakeTimers({ toFake: ['Date'] })
+  vi.setSystemTime(new Date('2026-12-01T12:00:00'))
   vi.clearAllMocks()
   sessionStorage.clear()
   handlers = {
@@ -59,7 +62,11 @@ beforeEach(() => {
   vi.mocked(api.post).mockResolvedValue({})
   vi.mocked(api.delete).mockResolvedValue(undefined)
 })
-afterEach(() => vi.unstubAllGlobals())
+afterEach(() => {
+  vi.unstubAllGlobals()
+  vi.unstubAllEnvs()
+  vi.useRealTimers()
+})
 
 describe('Account detail', () => {
   it('has the sections each kind of account needs, the first by default', () => {
@@ -98,6 +105,15 @@ describe('Account detail', () => {
     await waitFor(() => expect(calls().some((c) => c.includes('q=grocer'))).toBe(true))
     await userEvent.selectOptions(screen.getByRole('combobox', { name: 'Month' }), '2026-10')
     expect(page.params().get('month')).toBe('2026-10')
+  })
+
+  it('counts months in local time: just after midnight on the 1st the new month is already there', async () => {
+    vi.stubEnv('TZ', 'Pacific/Auckland') // 13 hours ahead of UTC in October
+    vi.setSystemTime(new Date(2026, 9, 1, 0, 30)) // 1 October, 00:30 in Auckland; still 30 September in UTC
+    handlers['/transactions'] = () => ({ total: 0, items: [] })
+    renderAt(<AccountDetail />, '/accounts/1', '/accounts/:id')
+    const month = await screen.findByRole('combobox', { name: 'Month' })
+    expect((month as HTMLSelectElement).value).toBe('2026-10')
   })
 
   it('shows the balance over a year with the buffer and what is coming up', async () => {

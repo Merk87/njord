@@ -16,7 +16,7 @@ export function OwnerDots({ owners, members, bar = true, className }: { owners: 
     <span role="img" aria-label={words} className={clsx('inline-flex items-center gap-1.5', className)}>
       <span className="flex -space-x-1">
         {sorted.map((o) => (
-          <span key={o.member_id} className={clsx('grid size-5 place-items-center rounded-full text-[10px] font-bold text-page ring-2 ring-surface', memberBg(indexOf(members, o.member_id)))}>
+          <span key={o.member_id} className={clsx('grid size-5 place-items-center rounded-full text-label font-bold text-page ring-2 ring-surface', memberBg(indexOf(members, o.member_id)))}>
             {initial(o.member_name)}
           </span>
         ))}

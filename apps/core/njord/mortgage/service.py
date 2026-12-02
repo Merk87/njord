@@ -9,7 +9,6 @@ from sqlalchemy.orm import Session
 from njord.accounts.service import AccountError
 from njord.ledger.snapshots import NotFound
 from njord.models import Account, BalanceSnapshot, Mortgage, MortgageOverpayment, MortgageTerm
-from njord.money import format_ppm
 from njord.mortgage.engine import (
     BASES,
     Drift,
@@ -39,7 +38,7 @@ class MortgageView:
 MAX_RATE_PPM = 1_000_000  # 100% a year
 
 
-def _mortgage_account(s: Session, account_id: int) -> Account:
+def mortgage_account(s: Session, account_id: int) -> Account:
     account = s.get(Account, account_id)
     if account is None:
         raise NotFound("no such account")
@@ -49,7 +48,7 @@ def _mortgage_account(s: Session, account_id: int) -> Account:
 
 
 def configure(s: Session, account_id: int, payment_day: int, basis: str) -> Mortgage:
-    _mortgage_account(s, account_id)
+    mortgage_account(s, account_id)
     if not 1 <= payment_day <= 28:
         raise AccountError("payment day must be between 1 and 28")
     if basis not in BASES:
@@ -67,7 +66,7 @@ def configure(s: Session, account_id: int, payment_day: int, basis: str) -> Mort
 def _configured(s: Session, account_id: int) -> Mortgage:
     row = s.get(Mortgage, account_id)
     if row is None:
-        _mortgage_account(s, account_id)
+        mortgage_account(s, account_id)
         raise AccountError("set the payment day and interest basis first")
     return row
 
@@ -128,18 +127,8 @@ def delete_overpayment(s: Session, account_id: int, overpayment_id: int) -> None
     s.flush()
 
 
-def mortgage_accounts(s: Session) -> list[Account]:
-    return list(
-        s.scalars(
-            select(Account)
-            .where(Account.type == "mortgage", Account.status == "active")
-            .order_by(Account.name)
-        )
-    )
-
-
 def build_view(s: Session, account_id: int, today: date) -> MortgageView:
-    account = _mortgage_account(s, account_id)
+    account = mortgage_account(s, account_id)
     config = s.get(Mortgage, account_id)
     snaps = list(
         s.scalars(
@@ -214,7 +203,3 @@ def what_if(v: MortgageView, extra_minor: int) -> Projection | None:
 
 def overpaid_in_year(v: MortgageView, year: int) -> int:
     return sum(o.amount_minor for o in v.overpayments if o.on_date.year == year)
-
-
-def rate_text(ppm: int) -> str:
-    return format_ppm(ppm)

@@ -2,7 +2,6 @@ import { fireEvent, render, screen } from '@testing-library/react'
 import { AskBar } from './AskBar'
 import { Logo } from './Logo'
 import { MainNav, TabBar } from './nav'
-import { NetWorth } from './NetWorth'
 import { SegmentedControl } from './SegmentedControl'
 
 test('segmented control marks the chosen option and reports changes', () => {
@@ -50,24 +49,6 @@ test('ask bar ignores an empty question', () => {
   render(<AskBar onAsk={onAsk} />)
   fireEvent.submit(screen.getByRole('searchbox'))
   expect(onAsk).not.toHaveBeenCalled()
-})
-
-test('net worth formats the figures it is given', () => {
-  render(
-    <NetWorth
-      value={494079}
-      date="30 November"
-      change={1168}
-      changeYear={-2400}
-      series={[{ label: 'Dec', value: 480000 }, { label: 'Nov', value: 494079 }]}
-      split={{ assets: 689765, owed: 195686, liquid: 103912 }}
-    />,
-  )
-  expect(screen.getByText('£494,079')).toBeInTheDocument()
-  expect(screen.getByText('+£1,168 since last month')).toBeInTheDocument()
-  expect(screen.getByText('-£2,400 in 12 months')).toBeInTheDocument()
-  expect(screen.getByRole('img', { name: 'Net worth over 2 months' })).toBeInTheDocument()
-  expect(screen.getByText('£195,686')).toBeInTheDocument()
 })
 
 test('logo is one labelled image in each variant', () => {

@@ -13,8 +13,16 @@ def test_engine_enables_wal_and_foreign_keys(tmp_path: Path):
         assert conn.execute(text("PRAGMA foreign_keys")).scalar() == 1
 
 
-def test_settings_bind_host_defaults_to_localhost():
-    assert Settings().bind_host == "127.0.0.1"
+def test_settings_read_the_env_file_at_the_repository_root_wherever_the_command_runs(
+    monkeypatch, tmp_path: Path
+):
+    from njord import config
+
+    assert config.ENV_FILE == config.REPO_ROOT / ".env"
+    monkeypatch.setitem(Settings.model_config, "env_file", config.ENV_FILE)  # undo the isolation
+    monkeypatch.chdir(tmp_path)
+    (tmp_path / ".env").write_text("NJORD_REPORTING_CURRENCY=EUR\n")
+    assert Settings().reporting_currency != "EUR"  # a .env in the working directory is not read
 
 
 def test_settings_reads_db_path_from_environment(monkeypatch, tmp_path: Path):

@@ -1,6 +1,6 @@
 import clsx from 'clsx'
 import { useState } from 'react'
-import { api, ApiError } from '../../api/client'
+import { api, errorText } from '../../api/client'
 import { PageHeader } from '../../components/shell/PageHeader'
 import { RouterLink } from '../../components/shell/RouterLink'
 import { Badge, Button, Card, EmptyState, ErrorState, ErrorText, Input, Skeleton, Toggle } from '../../components/ui'
@@ -11,7 +11,6 @@ import { useSizeClass, useUrlState } from '../../lib/useUrlState'
 import type { CashPlanData, PlannerAccount, PlannerItem, PlannerTransfer } from '../../types'
 import { DAYS, DayByDay, type Days } from './DayByDay'
 
-const fail = (e: unknown) => (e instanceof ApiError ? e.message : 'Could not reach the server')
 const SOURCE: Record<PlannerItem['source'], string> = { history: 'from your history', flow: 'scheduled money', card: 'card bill' }
 
 // "I have moved it" hides a suggestion until the plan changes: the next balance or import gives
@@ -54,7 +53,7 @@ export default function CashPlan() {
       plan.reload()
       return true
     } catch (e) {
-      setError(fail(e))
+      setError(errorText(e))
       return false
     }
   }
@@ -111,7 +110,7 @@ export default function CashPlan() {
           >
             <span aria-hidden="true" className={clsx('size-2 rounded-full', dips(a) ? 'bg-danger' : 'bg-ok')} />
             {a.name}
-            <span className={clsx('text-[13px]', on ? 'text-page/80' : dips(a) ? 'text-danger' : 'text-muted')}>{dips(a) ? 'dips' : 'fine'}</span>
+            <span className={clsx('text-small', on ? 'text-page/80' : dips(a) ? 'text-danger' : 'text-muted')}>{dips(a) ? 'dips' : 'fine'}</span>
           </button>
         )
       })}
@@ -152,7 +151,7 @@ export default function CashPlan() {
               Not now
             </Button>
           </div>
-          <p className="mt-2 text-[12px] text-muted">“I have moved it” records nothing; the suggestion comes back if the next balance or import still shows the dip.</p>
+          <p className="mt-2 text-label text-muted">“I have moved it” records nothing; the suggestion comes back if the next balance or import still shows the dip.</p>
         </>
       ) : transfer && hidden ? (
         <p className="text-sm text-ink">You said you have moved it. The plan updates with the next balance or import.</p>
@@ -162,21 +161,21 @@ export default function CashPlan() {
         <p className="text-sm text-ink">Nothing to move: {account.name} stays above its {formatWhole(account.buffer_minor, 'GBP')} buffer until {dayMonthLong(p.end)}.</p>
       )}
       {account.native_opening_minor !== null && account.fx_rate && account.fx_as_of && (
-        <p className="mt-2 text-[13px] text-muted">{`Held in ${account.currency} ${formatMinor(account.native_opening_minor, account.currency)}, converted at ${account.fx_rate.replace(/0+$/, '').replace(/\.$/, '')} (${longDate(account.fx_as_of)}). Everything here is in pounds.`}</p>
+        <p className="mt-2 text-small text-muted">{`Held in ${account.currency} ${formatMinor(account.native_opening_minor, account.currency)}, converted at ${account.fx_rate.replace(/0+$/, '').replace(/\.$/, '')} (${longDate(account.fx_as_of)}). Everything here is in pounds.`}</p>
       )}
       {p.notes.map((n) => (
-        <p key={n} className="mt-2 text-[13px] text-warn">
+        <p key={n} className="mt-2 text-small text-warn">
           {n}
         </p>
       ))}
-      <p className="mt-3 text-[13px] text-muted">{`Expected in over ${days} days: ${formatMinor(p.income_minor, 'GBP')}. Expected out: ${formatMinor(p.outgoings_minor, 'GBP')}.`}</p>
+      <p className="mt-3 text-small text-muted">{`Expected in over ${days} days: ${formatMinor(p.income_minor, 'GBP')}. Expected out: ${formatMinor(p.outgoings_minor, 'GBP')}.`}</p>
     </Card>
   )
 
   const items = p.items.filter((i) => i.account_id === account?.account_id)
   const payments = account && (
     <Card title="Payments the plan expects" subtitle={account.name} action={<RouterLink href="/plan?tab=scheduled" className="text-sm font-semibold text-accent hover:underline">Add a payment</RouterLink>}>
-      <p className="mb-2 text-[13px] text-muted">Switch off anything that will not repeat. A payment that varies uses the median of its last three; set the amount you expect.</p>
+      <p className="mb-2 text-small text-muted">Switch off anything that will not repeat. A payment that varies uses the median of its last three; set the amount you expect.</p>
       {items.length === 0 ? (
         <p className="text-sm text-muted">No repeating payments found for this account.</p>
       ) : (
@@ -191,7 +190,7 @@ export default function CashPlan() {
 
   const buffers = (
     <Card title="Buffers">
-      <p className="mb-2 text-[13px] text-muted">The least each account should keep. The plan suggests a move when an account would go below it. Saved when you leave the field.</p>
+      <p className="mb-2 text-small text-muted">The least each account should keep. The plan suggests a move when an account would go below it. Saved when you leave the field.</p>
       <ul className="divide-y divide-line">
         {p.accounts.map((a) => (
           <BufferRow key={a.account_id} a={a} onSave={(buffer) => save(() => api.put(`/planner/buffers/${a.account_id}`, { buffer }))} />
@@ -250,7 +249,7 @@ function BufferRow({ a, onSave }: { a: PlannerAccount; onSave: (buffer: string) 
   )
 }
 
-// One expected payment (moved from the old Cash plan): whether it counts, its own name with the
+// One expected payment: whether it counts, its own name with the
 // bank's wording underneath, and the amount to expect.
 function ItemRow({ item, onSave }: { item: PlannerItem; onSave: (body: Record<string, unknown>) => Promise<boolean> }) {
   const [amount, setAmount] = useState(plainAmount(item.amount_minor, 'GBP'))
@@ -263,7 +262,7 @@ function ItemRow({ item, onSave }: { item: PlannerItem; onSave: (body: Record<st
   return (
     <li className={clsx('flex flex-wrap items-center gap-x-3 gap-y-1 py-2.5', item.ignored && 'opacity-60')}>
       <Toggle label={`Counts: ${item.label}`} hideLabel checked={!item.ignored} onChange={(on) => void onSave({ account_id: item.account_id, key: item.key, ignored: !on })} />
-      <span className="w-12 text-[13px] text-muted">{item.day ? `on ${item.day}` : ''}</span>
+      <span className="w-12 text-small text-muted">{item.day ? `on ${item.day}` : ''}</span>
       <div className="min-w-0 flex-1">
         {naming ? (
           <span className="flex flex-wrap items-center gap-1">
@@ -279,14 +278,14 @@ function ItemRow({ item, onSave }: { item: PlannerItem; onSave: (body: Record<st
           <>
             <span className="text-sm text-ink">{item.label}</span>{' '}
             {item.direction === 'in' && <Badge tone="ok">income</Badge>}{' '}
-            <button type="button" className="text-[12px] text-muted underline" aria-label={`Rename ${item.label}`} onClick={() => { setName(item.label); setNaming(true) }}>
+            <button type="button" className="text-label text-muted underline" aria-label={`Rename ${item.label}`} onClick={() => { setName(item.label); setNaming(true) }}>
               rename
             </button>
-            <span className="block text-[12px] text-muted">
+            <span className="block text-label text-muted">
               {[item.variable ? 'varies, median of last 3' : null, item.ignored ? (oneOff ? 'one-off, not counted' : 'not counted') : null, SOURCE[item.source]].filter(Boolean).join(' · ')}
               {item.variable && <span className="sr-only">varies</span>}
             </span>
-            {item.label !== item.detected_label && <span className="block text-[12px] text-muted">{`Bank shows: ${item.detected_label}`}</span>}
+            {item.label !== item.detected_label && <span className="block text-label text-muted">{`Bank shows: ${item.detected_label}`}</span>}
           </>
         )}
       </div>

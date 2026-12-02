@@ -12,7 +12,7 @@ from njord.security.audit import record_audit
 router = APIRouter(prefix="/close", tags=["close"])
 
 
-class CloseIn(BaseModel):
+class MonthCloseIn(BaseModel):
     month: str = Field(min_length=7, max_length=7)
 
 
@@ -35,7 +35,7 @@ def close_status(
 @router.post("")
 def close_month(
     request: Request,
-    body: CloseIn,
+    body: MonthCloseIn,
     ctx: AuthContext = Depends(csrf_protected),
     db: Session = Depends(get_db),
 ):

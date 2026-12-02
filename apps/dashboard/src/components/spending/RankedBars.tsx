@@ -21,7 +21,7 @@ export default function RankedBars({ label, rows, currency, colour }: { label: s
           <div className="mt-1 h-1.5 rounded-full bg-surface-2">
             <div className="h-1.5 rounded-full" style={{ width: `${Math.max(2, Math.round((r.minor * 100) / top))}%`, background: colour }} />
           </div>
-          {r.hint && <p className="mt-0.5 text-xs text-muted">{r.hint}</p>}
+          {r.hint && <p className="mt-0.5 text-label text-muted">{r.hint}</p>}
         </li>
       ))}
     </ul>

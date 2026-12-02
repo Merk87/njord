@@ -14,9 +14,17 @@ MONETARY_PATHS = [
     "forecast",
     "savings",
     "imports",
+    "planner",
+    "markets",
+    "close",
+    "history",
+    "categories",
+    "api",
     "seed.py",
     "exportbackup.py",
 ]
+# statistics returns floats (median of an even count, mean): money uses money.median instead.
+FLOAT_HELPERS = {"median", "mean", "fmean", "median_low", "median_high", "geometric_mean"}
 FORBIDDEN_MODEL_NAMES = {"Float", "Numeric", "REAL", "DECIMAL", "DOUBLE", "FLOAT"}
 
 
@@ -43,6 +51,13 @@ def _violations(path: Path) -> list[str]:
             found.append(f"{path.name}:{node.lineno} true division (use // or Decimal)")
         elif isinstance(node, ast.AugAssign) and isinstance(node.op, ast.Div):
             found.append(f"{path.name}:{node.lineno} true division (use // or Decimal)")
+        elif (
+            isinstance(node, ast.Attribute)
+            and isinstance(node.value, ast.Name)
+            and node.value.id == "statistics"
+            and node.attr in FLOAT_HELPERS
+        ):
+            found.append(f"{path.name}:{node.lineno} statistics.{node.attr} returns a float")
     return found
 
 
@@ -69,5 +84,5 @@ def test_models_use_no_float_or_numeric_columns():
 
 def test_the_scanner_detects_a_float(tmp_path):
     bad = tmp_path / "bad.py"
-    bad.write_text("x = 1.5\ny = float(3)\nz = 4 / 2\n")
-    assert len(_violations(bad)) == 3
+    bad.write_text("x = 1.5\ny = float(3)\nz = 4 / 2\nm = statistics.median([1, 2])\n")
+    assert len(_violations(bad)) == 4

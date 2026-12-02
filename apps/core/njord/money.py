@@ -4,7 +4,7 @@ No float and no true division anywhere in this module (enforced by tests/test_no
 """
 
 import re
-from collections.abc import Sequence
+from collections.abc import Iterable, Sequence
 
 RATE_SCALE = 10**8
 BASIS_POINTS = 10_000
@@ -125,6 +125,17 @@ def div_half_even(numerator: int, denominator: int) -> int:
     if twice > denominator or (twice == denominator and quotient % 2 == 1):
         quotient += 1
     return -quotient if numerator < 0 else quotient
+
+
+def median(values: Iterable[int]) -> int:
+    """The middle value; for an even count the half-even mean of the middle two. Integers only."""
+    ordered = sorted(values)
+    n = len(ordered)
+    if n == 0:
+        raise MoneyError("median of no values")
+    if n % 2:
+        return ordered[n // 2]
+    return div_half_even(ordered[n // 2 - 1] + ordered[n // 2], 2)
 
 
 def convert(minor: int, source: str, destination: str, rate_scaled: int) -> int:

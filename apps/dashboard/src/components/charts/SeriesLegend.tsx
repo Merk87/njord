@@ -9,7 +9,7 @@ export interface LegendItem {
 // A plain HTML legend: the same words and colours as the chart, readable by screen readers.
 export default function SeriesLegend({ items }: { items: LegendItem[] }) {
   return (
-    <ul aria-label="Legend" className="mt-2 flex flex-wrap gap-x-4 gap-y-1 text-xs text-muted">
+    <ul aria-label="Legend" className="mt-2 flex flex-wrap gap-x-4 gap-y-1 text-label text-muted">
       {items.map((i) => (
         <li key={i.label} className="flex items-center gap-1.5">
           {i.area ? (

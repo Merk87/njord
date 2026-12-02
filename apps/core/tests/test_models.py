@@ -7,7 +7,7 @@ from alembic.config import Config
 from sqlalchemy import inspect
 from sqlalchemy.exc import IntegrityError
 
-from njord.db import make_engine
+from njord.db import engine_at
 from njord.models import (
     Account,
     AccountOwner,
@@ -103,7 +103,8 @@ def test_migrations_create_every_table_and_match_the_models(tmp_path):
     db = tmp_path / "mig.db"
     cfg = _alembic_config(db)
     command.upgrade(cfg, "head")
-    tables = set(inspect(make_engine(db)).get_table_names())
+    with engine_at(db) as engine:
+        tables = set(inspect(engine).get_table_names())
     expected = set(Base.metadata.tables) | {"alembic_version"}
     assert tables == expected
     command.check(cfg)  # raises if models.py and migrations drift

@@ -1,5 +1,6 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useState, type ReactNode } from 'react'
 import { api, setCsrfToken, setUnauthorizedHandler } from './api/client'
+import { forgetCloseDrafts } from './pages/inbox/store'
 import type { SessionInfo, User } from './types'
 
 type State = { status: 'loading' } | { status: 'anon' } | { status: 'authed'; user: User }
@@ -27,10 +28,11 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   const signOut = useCallback(async () => {
     await api.post('/auth/logout').catch(() => undefined)
     setCsrfToken(null)
+    forgetCloseDrafts()
     setState({ status: 'anon' })
   }, [])
   const value = useMemo(() => ({ state, signedIn, signOut }), [state, signedIn, signOut])
-  return <AuthContext.Provider value={value}>{children}</AuthContext.Provider>
+  return <AuthContext value={value}>{children}</AuthContext>
 }
 
 export function useAuth(): AuthValue {

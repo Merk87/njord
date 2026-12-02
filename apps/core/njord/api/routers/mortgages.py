@@ -6,9 +6,9 @@ from pydantic import BaseModel, Field
 from sqlalchemy.orm import Session
 
 from njord.api.deps import AuthContext, auth, csrf_protected, get_db
+from njord.api.uploads import read_upload
 from njord.documents.pdf_text import read_pages
 from njord.imports.mortgage_pdf import parse_mortgage
-from njord.imports.snapshot_csv import ImportFormatError
 from njord.money import format_ppm, parse_amount, parse_percent_ppm
 from njord.mortgage import pdf_import, service
 from njord.mortgage.engine import Projection, months_between
@@ -17,13 +17,6 @@ from njord.security.audit import record_audit
 
 router = APIRouter(prefix="/mortgages", tags=["mortgages"])
 MAX_PDF_BYTES = 2_000_000
-
-
-def _read_pdf(file: UploadFile) -> bytes:
-    data = file.file.read(MAX_PDF_BYTES + 1)
-    if len(data) > MAX_PDF_BYTES:
-        raise ImportFormatError("file is too large")
-    return data
 
 
 class ConfigIn(BaseModel):
@@ -114,17 +107,6 @@ def _view(v: MortgageView, today: date | None = None) -> dict:
     }
 
 
-@router.get("")
-def list_mortgages(_: AuthContext = Depends(auth), db: Session = Depends(get_db)):
-    today = date.today()
-    out = []
-    for account in service.mortgage_accounts(db):
-        view = _view(service.build_view(db, account.id, today))
-        view.pop("schedule")  # the list stays small; the detail endpoint carries the schedule
-        out.append(view)
-    return out
-
-
 @router.get("/{account_id}")
 def get_mortgage(
     account_id: int,
@@ -178,7 +160,7 @@ def add_term(
     ctx: AuthContext = Depends(csrf_protected),
     db: Session = Depends(get_db),
 ):
-    account = service.build_view(db, account_id, date.today()).account
+    account = service.mortgage_account(db, account_id)  # the currency, without a projection
     term = service.add_term(
         db,
         account_id,
@@ -210,7 +192,7 @@ def add_overpayment(
     ctx: AuthContext = Depends(csrf_protected),
     db: Session = Depends(get_db),
 ):
-    account = service.build_view(db, account_id, date.today()).account
+    account = service.mortgage_account(db, account_id)  # the currency, without a projection
     row = service.add_overpayment(
         db, account_id, body.on, parse_amount(body.amount, account.currency), body.note
     )
@@ -269,7 +251,7 @@ def preview_pdf(
     _: AuthContext = Depends(csrf_protected),
     db: Session = Depends(get_db),
 ):
-    doc = parse_mortgage(read_pages(_read_pdf(file)))
+    doc = parse_mortgage(read_pages(read_upload(file, MAX_PDF_BYTES)))
     return _plan_json(pdf_import.plan_import(db, account_id, doc))
 
 
@@ -280,7 +262,7 @@ def commit_pdf(
     ctx: AuthContext = Depends(csrf_protected),
     db: Session = Depends(get_db),
 ):
-    doc = parse_mortgage(read_pages(_read_pdf(file)))
+    doc = parse_mortgage(read_pages(read_upload(file, MAX_PDF_BYTES)))
     plan = pdf_import.plan_import(db, account_id, doc)
     pdf_import.apply_import(db, account_id, plan)
     record_audit(db, ctx.user.id, "mortgage.import", f"account:{account_id}")

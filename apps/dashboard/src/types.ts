@@ -35,7 +35,7 @@ export interface Overview {
   is_demo: boolean; view: string; as_of: string; reporting_currency: string; kpis: Kpis
   series: SeriesPoint[]; allocation: AllocationItem[]; liquidity: { liquid: number; illiquid: number }
   currency_exposure: ExposureItem[]; accounts: AccountRow[]; warnings: OverviewWarning[]
-  changes_by_type?: { type: string; kind: 'asset' | 'liability'; change_minor: number }[]
+  changes_by_type?: { type: string; kind: 'asset' | 'liability'; change_minor: number | null }[]
 }
 
 export interface PreviewRow {
@@ -45,7 +45,7 @@ export interface PreviewRow {
 }
 export interface ImportPreview { file_sha256: string; rows: PreviewRow[]; can_commit: boolean }
 
-// ---- Phase 2 ----
+// ---- Transactions, imports and planning ----
 export interface CheckinRow {
   account_id: number; name: string; institution: string; type: string; kind: 'asset' | 'liability'
   currency: string; last_minor: number | null; last_as_of: string | null; last_source: string | null
@@ -140,7 +140,7 @@ export interface SpendingReport {
 }
 export interface AgainstUsual {
   month: string; partial: boolean
-  categories: { category: string; spending_minor: number; usual_minor: number | null }[]
+  categories: { category: string; spending_minor: number; usual_minor: number | null; vs_usual_minor: number | null }[]
 }
 export interface CategoryRules {
   rules: { payee: string; category: string; count: number; total_minor: number }[]
@@ -208,13 +208,17 @@ export interface ForeignCash {
   series: { date: string; native_minor: number; rate: string | null; gbp_minor: number | null }[]
 }
 export interface MarketPosition { id: number; account_id: number; account_name: string; ticker: string; kind: 'open_market' | 'rsu'; currency: string; as_of: string; shares: string; price: string | null; grant_date: string | null; grant_price: string | null }
-export interface MarketsSummary { owned_gbp_minor: number; unvested_gbp_minor: number; foreign_gbp_minor: number; complete: boolean }
+export interface MarketsSummary {
+  owned_gbp_minor: number; unvested_gbp_minor: number; foreign_gbp_minor: number; complete: boolean
+  owned_by_account: { account_id: number; owned_gbp_minor: number; complete: boolean }[]
+}
 export interface MarketsData { as_of: string; summary: MarketsSummary; holdings: Holding[]; foreign: ForeignCash[]; positions: MarketPosition[] }
 
 // ---- Money flow ----
 export interface FlowNode {
   id: string; label: string; column: 0 | 1 | 2 | 3; group: 'housing' | 'everyday' | 'saved' | null; value_minor: number
   usual_minor?: number | null // median of the previous six complete months (one-month periods only)
+  vs_usual_minor?: number | null // value_minor minus usual_minor, worked out by the backend
   folded?: number // "Other payees (N)": how many payees it folds
 }
 export interface FlowLink { source: string; target: string; value_minor: number }

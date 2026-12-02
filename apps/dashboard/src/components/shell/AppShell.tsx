@@ -1,5 +1,5 @@
 import type { ReactNode } from 'react'
-import { useLocation } from 'react-router-dom'
+import { useLocation } from 'react-router'
 import { DEMO_BANNER, isDemo } from '../../demo/mode'
 import { Logo, MainNav, TabBar } from '../ui'
 import { toDoCount, useHousehold } from '../../lib/household'
@@ -58,7 +58,7 @@ export function AppShell({ children }: { children: ReactNode }) {
       </a>
       {isDemo() && <DemoBanner />}
       {wide && (
-        <div className="mx-auto flex max-w-[1440px] items-center gap-4 px-6 pt-4 large:px-8">
+        <div className="mx-auto flex max-w-page items-center gap-4 px-6 pt-4 large:px-8">
           <RouterLink href="/" className="shrink-0 rounded-control focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-accent">
             <Logo variant="lockup" title="Njord, overview" className="h-7" />
           </RouterLink>
@@ -89,7 +89,7 @@ export function AppShell({ children }: { children: ReactNode }) {
         </div>
       )}
       {meta?.is_demo && !isDemo() && (
-        <div className="mx-auto max-w-[1440px] px-4 pt-3 medium:px-6 large:px-8">
+        <div className="mx-auto max-w-page px-4 pt-3 medium:px-6 large:px-8">
           <p className="rounded-control bg-surface-2 px-4 py-2 text-sm text-ink">
             You are looking at the demo household.{' '}
             <RouterLink href="/settings/data" className="font-semibold text-accent underline-offset-2 hover:underline">
@@ -98,7 +98,7 @@ export function AppShell({ children }: { children: ReactNode }) {
           </p>
         </div>
       )}
-      <main id="content" tabIndex={-1} className="mx-auto max-w-[1440px] px-4 pt-2 pb-28 outline-none medium:px-6 expanded:pt-6 expanded:pb-12 large:px-8">
+      <main id="content" tabIndex={-1} className="mx-auto max-w-page px-4 pt-2 pb-28 outline-none medium:px-6 expanded:pt-6 expanded:pb-12 large:px-8">
         {children}
       </main>
       {!wide && (

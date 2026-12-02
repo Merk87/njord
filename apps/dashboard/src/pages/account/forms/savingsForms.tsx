@@ -3,7 +3,7 @@ import { Button, ErrorText, Input, Label } from '../../../components/ui'
 import { now } from '../../../lib/clock'
 import { isoDate } from '../../../lib/dates'
 
-// Moved from the old Savings page: the rate form.
+// The rate form.
 const RATE = /^\d{1,3}(\.\d{1,4})?%?$/
 
 export function SavingsTermForm({ onAdd }: { onAdd: (b: { effective_from: string; rate: string; fixed_until: string | null }) => Promise<boolean> }) {

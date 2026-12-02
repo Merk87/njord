@@ -2,6 +2,7 @@
 // Choices made with links are found by following the links on each page; choices made with a
 // page's own controls (period, person, range, tab) are listed here from the pages' own option lists.
 import { addMonths, monthEnd } from '../lib/dates'
+import { byNameThenValue } from './key'
 import { ALL as ACCOUNT_TABS } from '../pages/account/AccountDetail'
 import { DAYS } from '../pages/cashplan/DayByDay'
 import { STEPS } from '../pages/inbox/CloseMonth'
@@ -26,7 +27,7 @@ const ACTIVITY_TYPES = ['current', 'savings', 'cash_isa', 'credit_card']
 export function canonical(route: string): string {
   const at = route.indexOf('?')
   if (at < 0) return route
-  const pairs = [...new URLSearchParams(route.slice(at + 1))].sort(([a, x], [b, y]) => (a < b ? -1 : a > b ? 1 : x < y ? -1 : x > y ? 1 : 0))
+  const pairs = [...new URLSearchParams(route.slice(at + 1))].sort(byNameThenValue)
   const query = new URLSearchParams(pairs).toString()
   return query ? `${route.slice(0, at)}?${query}` : route.slice(0, at)
 }

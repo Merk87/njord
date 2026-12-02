@@ -3,9 +3,9 @@
 Priority: P1 next, P2 soon, P3 later. This file lists what is not done or has known limits. What is built is described in `README.md` and `ROADMAP.md`. All examples are synthetic.
 
 ## Import and data entry
-- **P1** A statement PDF is not checked against the Njord account it is imported into (the CSV choice only offers the accounts inside the file). Importing one person's statement into the wrong account would pass. Idea: remember the sort code and number on first import and refuse a different one.
+- **P1** A statement is checked against the bank account it names only once the Njord account has one: the first statement or file imported into an account sets it. Importing someone else's statement as the very first one would pass. Idea: ask to confirm the account number shown in the file on that first import.
 - **P2** Transfers between own accounts appear on both sides. The spending report already leaves out a transfer when the same amount leaves one account and arrives in another within four days, and payments to a household member by name; full transfer reconciliation does not exist yet.
-- **P2** JSON/CSV export does not include mortgages, flows, goals, assumptions, transactions or share lots (the encrypted backup copies the whole database and does include them).
+- **P2** The CSV export holds only balance snapshots (the JSON export and the encrypted backup hold every table except sign-ins and sessions).
 - **P2** Spending report counts only transactions in the reporting currency (it says how many were left out).
 - **P2** Flows are monthly, quarterly or annual only; there is no weekly or four-weekly frequency. Forecast is household-only and contribution-based.
 - **P3** Overpayment option "lower the payment instead of shortening the term".
@@ -35,8 +35,6 @@ See `security/THREAT_MODEL.md` for the model and `security/HARDENING.md` for dep
 
 ## Out of scope on purpose
 Live bank aggregation and screen scraping (ADR 0008), payment initiation, company accounting, multi-tenant hosting.
-
-- **Money flow zoom** (superseded by the Money flow page): selecting a node or a flow band (click, or Enter/Space from the keyboard) redraws just that part of the diagram one level deeper: a source shows the groups and categories its money reached; a group shows who fed it, its categories and the payees behind each; a category shows its share of everything before it and its payees. A trail above the chart ("All money > Everyday spending > Groceries") leads back, and under the redrawn flow come the categories, payees and payments (newest 50, with the true total). Smaller payees fold into "Other payees". Sources are attributed proportionally, like the main chart, so every node still passes on exactly what it takes in. Changing the period returns to the whole flow. `GET /api/reports/flow/focus` and `GET /api/reports/flow/detail`.
 
 ## Dashboard redesign follow-ups
 - **P2** Transactions has no person filter on the server: the person switch narrows the newest page in the browser and says so. Add `view=` (or `member_id=`) to `GET /transactions`.

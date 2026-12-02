@@ -1,4 +1,4 @@
-import { Navigate } from 'react-router-dom'
+import { Navigate } from 'react-router'
 import { Skeleton } from '../../components/ui'
 import { useApi } from '../../lib/useApi'
 import type { Account } from '../../types'

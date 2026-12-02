@@ -37,12 +37,6 @@ export const GearIcon = () => (
     <circle cx="10" cy="10" r="2.4" />
   </svg>
 )
-export const SearchIcon = () => (
-  <svg {...base}>
-    <circle cx="9" cy="9" r="5.5" />
-    <path d="m13 13 4 4" />
-  </svg>
-)
 export const BackIcon = () => (
   <svg {...base}>
     <path d="M12 4.5 6.5 10l5.5 5.5" />

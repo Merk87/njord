@@ -24,7 +24,7 @@ class FetchError(Exception):
 
 
 class _NoRedirect(urllib.request.HTTPRedirectHandler):
-    def redirect_request(self, req, fp, code, msg, headers, newurl):  # noqa: D401
+    def redirect_request(self, req, fp, code, msg, headers, newurl):
         return None  # urllib then raises HTTPError for the 3xx answer
 
 
@@ -66,7 +66,7 @@ def fetch_text(
     clock: Callable[[], float] = time.monotonic,
 ) -> str:
     check_url(url, prefix)
-    request = urllib.request.Request(url, headers=headers or {}, method="GET")  # noqa: S310
+    request = urllib.request.Request(url, headers=headers or {}, method="GET")
     started = clock()
     try:
         with (opener or _default_opener()).open(request, timeout=timeout) as response:
@@ -83,7 +83,7 @@ def fetch_text(
                     raise FetchError("the service took too long to answer")
     except FetchError:
         raise
-    except (urllib.error.URLError, OSError, ValueError, ssl.SSLError):
+    except urllib.error.URLError, OSError, ValueError, ssl.SSLError:
         raise FetchError("could not reach the service") from None
     if len(body) > max_bytes:
         raise FetchError("the service answered with too much data")

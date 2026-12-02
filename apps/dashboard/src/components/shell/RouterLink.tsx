@@ -1,4 +1,4 @@
-import { Link } from 'react-router-dom'
+import { Link } from 'react-router'
 import type { LinkComponent } from '../ui'
 
 // The design-system components take any link; the app gives them the router's, so navigation

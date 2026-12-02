@@ -7,8 +7,9 @@ from datetime import date, timedelta
 from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
+from njord.dates import month_end
 from njord.models import Account, BankTransaction, HouseholdMember, Institution
-from njord.money import div_half_even
+from njord.money import div_half_even, median
 from njord.reporting.internal import (
     OWN_TRANSFER,
     PAIR_WINDOW_DAYS,
@@ -172,19 +173,6 @@ def add_months(day: date, n: int) -> date:
     return date(index // 12, index % 12 + 1, 1)
 
 
-def month_end(day: date) -> date:
-    return date(day.year, day.month, calendar.monthrange(day.year, day.month)[1])
-
-
-def median(values: list[int]) -> int:
-    """The middle value; for an even count the half-even mean of the middle two."""
-    ordered = sorted(values)
-    n = len(ordered)
-    if n % 2:
-        return ordered[n // 2]
-    return div_half_even(ordered[n // 2 - 1] + ordered[n // 2], 2)
-
-
 LATEST_LOOKBACK = 6
 
 
@@ -210,6 +198,11 @@ def usual_months(s: Session, month: date, currency: str) -> list[date]:
     partial = set(_partial_months(s, first, month_end(add_months(month, -1)), currency))
     candidates = [add_months(first, i) for i in range(USUAL_MONTHS)]
     return [m for m in candidates if month_key(m) not in partial]
+
+
+def vs_usual(value: int, usual: int | None) -> int | None:
+    """This period against the usual one, ready for the dashboard (which never subtracts money)."""
+    return None if usual is None else value - usual
 
 
 def usual_of(samples: list[dict[str, int]], keys) -> dict[str, int | None]:
@@ -267,7 +260,12 @@ def against_usual(
     names = set(current) | {name for sample in samples for name in sample}
     usual = usual_of(samples, names)
     categories = [
-        {"category": name, "spending_minor": current.get(name, 0), "usual_minor": usual[name]}
+        {
+            "category": name,
+            "spending_minor": current.get(name, 0),
+            "usual_minor": usual[name],
+            "vs_usual_minor": vs_usual(current.get(name, 0), usual[name]),
+        }
         for name in names
         if current.get(name, 0) > 0 or (usual[name] or 0) > 0
     ]
