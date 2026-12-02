@@ -1,0 +1,159 @@
+# Njord
+
+Private, self-hosted personal finance and net-worth tracking for a two-person UK household.
+
+Njord runs on your own computer. It reads the statements you download from your banks (CSV and PDF), keeps everything in one SQLite file, and shows you what you own, what you owe and where the money goes. It never logs in to a bank and never asks for a bank credential.
+
+> **Status: early, single-household software.** It was built for one real household and is published so others can read, run and adapt it. It is not a hosted service, has no support, and has only been run locally on one machine. Read the [disclaimer](#disclaimer) and [security model](#privacy-and-security-model) before trusting it with real data.
+
+## Who it is for
+
+- Two people (or one) in the UK who want a joint view of their money while keeping each person's share visible.
+- People who are comfortable running a Python and Node project from a terminal and keeping their own backups.
+- Not for you if you want automatic bank sync, a mobile app, a company's books, or a hosted product with accounts and support.
+
+## The file-first approach
+
+There are no bank aggregators, open-banking links, screen scraping or stored bank credentials ([ADR 0008](docs/decisions/0008-sync-strategy-file-first.md)). Each month you drop the statements you already receive into Njord's inbox. Anything without a usable export (pensions, ISAs, property) is a dated balance you type in. The app stays useful if every external service disappears.
+
+## What it does
+
+- **Overview.** Net worth and its change since last month and over 12 months, where last month's money went, each person's share, what is coming up in the bills account, how far the month close has got, spending against a usual month, and the biggest accounts. Household or one person at a time (their own accounts plus their share of joint ones); joint accounts are counted once and the views are tested to add up exactly.
+- **Money flow.** A Sankey diagram of where a month's (or a year's) money came from and went, with a drill-down from all money to a group, a category, a payee and its payments. Every level has its own address, works from the keyboard, compares each figure with a usual month, and lets you fix a payment's category in place.
+- **Accounts.** Ready money, long term and owed, with what the wealth is made of and what needs a look; one page per account with its activity, balances, details, and a repayment or holdings tab where it applies.
+- **Statement import.** Barclays (CSV and monthly statement PDF), Revolut (statement PDF, GBP and USD), Yonder card (CSV), and Barclays- and Lloyds-style mortgage summary PDFs. Every import shows a preview first, is idempotent (re-importing changes nothing), keeps the file hash and parser version, and checks each statement against its own printed balances.
+- **Inbox: close the month.** One guided flow: drop any number of PDFs and CSVs (Njord recognises each one), check what each would add, type the balances no file gives you, then see the month in one line and close it.
+- **Spending and categories.** Typical month, monthly in and out, ranked categories and payees, remembered category rules per payee, transfers between your own accounts left out.
+- **Cash plan.** Finds recurring bills and incomes in your current accounts and tells you how much to move between accounts, and by when, to cover what is coming.
+- **Savings.** Fixed-rate and cash ISA terms (AER, fixed-until date), used by the forecast, with a warning when a fixed rate ends.
+- **Mortgages** (on the account's Repayment tab). Daily or month-end interest, rate changes, overpayments, a what-if overpayment, projected balance against the balance you enter, and the end date.
+- **Forecast and goals.** Net worth and cash projected from scheduled flows (including income that appears in no account), savings terms, assumed returns and savings goals. Always labelled as a projection.
+- **Markets.** Shares and employer RSUs as lots (bought, sold, vested, unvested, whole vesting schedules), valued at daily closing prices, with foreign-currency cash and exchange-rate effects shown separately. One page for everything held, and a Holdings tab on each investment account.
+- **Money rules.** All amounts are integer minor units with a currency code, never floating point. Historical reports use the exchange rate stored for that date, never today's.
+- **Housekeeping.** Month-end balances for manual accounts (Inbox, step 3), search across accounts, payees and pages, JSON and CSV export, encrypted backup and restore, light, dark or matching the device, an audit log. Every chart has a table view, and the whole app works from the keyboard and on a phone.
+
+## Requirements
+
+- Python 3.13
+- Node.js and [pnpm](https://pnpm.io/)
+- macOS or Linux (developed on macOS)
+
+## Install and run
+
+```bash
+git clone https://github.com/Merk87/njord.git && cd njord
+cp .env.example .env            # optional; defaults work for local use
+
+# one-off: create the environment and the database, then your sign-in
+python3.13 -m venv apps/core/.venv
+apps/core/.venv/bin/pip install -e 'apps/core[dev]'
+apps/core/.venv/bin/python -m njord.cli init-db
+apps/core/.venv/bin/python -m njord.cli create-user --username you --member "Your name"   # prompts for a password (12+ characters)
+apps/core/.venv/bin/python -m njord.cli seed-demo       # optional: a synthetic demo household, flagged as demo in the UI
+
+scripts/serve.sh                # builds the dashboard and serves API + dashboard on http://localhost:8090
+```
+
+`create-user` is run once per person; use the same `--member` name to link a login to an existing household member. Passwords and backup passphrases are always prompted for, never passed on the command line.
+
+### Try it without your own data
+
+Two synthetic households come with Njord. Use a separate database for either, so your own is never touched (`NJORD_DB_PATH=/tmp/njord-try.db`, then `init-db`):
+
+- **Example statements** in [`apps/core/tests/fixtures/synthetic/demo-household/`](apps/core/tests/fixtures/synthetic/demo-household/README.md): six months of made-up CSV statements and balances for Alex and Sam, loaded with `load-files` exactly as your own files would be. Best for trying the Inbox and the importers.
+- **Demo database**: `python -m njord.cli seed-demo` fills an empty database with 24 months of a made-up household, including mortgage terms, holdings, goals and scheduled money. It is flagged as demo in the dashboard.
+
+For both, create the sign-in with `--member Alex` (the households are Alex and Sam).
+
+Other entry points:
+
+| Task | Command |
+|---|---|
+| Run API and dashboard separately with hot reload (API :8000, dashboard :5173) | `scripts/dev.sh` |
+| Fetch missing exchange rates now | `apps/core/.venv/bin/python -m njord.cli fetch-fx` |
+| Bulk-import a folder of statements listed in a manifest next to them | `... -m njord.cli load-files --manifest FILE [--dry-run]` |
+| Encrypted backup | `... -m njord.cli backup --out FILE` |
+| Restore to a new file | `... -m njord.cli restore --from FILE --to NEW.db` |
+
+## Configuration
+
+Settings are read from `.env` (copy `.env.example`; it contains placeholders only) or from `NJORD_*` environment variables.
+
+| Variable | Default | Meaning |
+|---|---|---|
+| `NJORD_DB_PATH` | `data/njord.db` | SQLite file. Relative paths are resolved from the repository root. |
+| `NJORD_SESSION_TTL_HOURS` | `12` | Session lifetime. |
+| `NJORD_COOKIE_SECURE` | `false` | Set `true` only behind HTTPS: marks the cookie Secure and sends HSTS. |
+| `NJORD_ALLOWED_HOSTS` | `["localhost","127.0.0.1"]` | Host names the server answers to and accepts an `Origin` from. |
+| `NJORD_REPORTING_CURRENCY` | `GBP` | Currency of all totals. |
+| `NJORD_FX_AUTO_FETCH` | `false` (`true` in `scripts/serve.sh`) | Fetch exchange rates and share prices while the server runs. |
+| `NJORD_FX_REFRESH_HOURS` | `6` | How often. |
+| `NJORD_MAX_JSON_BYTES`, `NJORD_MAX_UPLOAD_BYTES` | 1 MB, 64 MB | Request size limits (413 above). |
+
+The server binds to `127.0.0.1`. Do not change that unless you have read [`security/HARDENING.md`](security/HARDENING.md).
+
+## Architecture
+
+A modular monolith: one FastAPI process, one SQLite database (WAL mode, foreign keys on), one React and TypeScript bundle served by the same process.
+
+- `apps/core`: Python backend. `accounts`, `ledger` (snapshots, FX), `imports` (CSV and PDF profiles), `reporting` (every number the dashboard shows), `mortgage`, `savings`, `forecast`, `planner`, `markets`, `security` (sessions, CSRF, headers, audit), SQLAlchemy 2 and Alembic migrations.
+- `apps/dashboard`: React, Vite and Tailwind. It only formats what `reporting` computes.
+- `scripts/`: run, check, secret-scan and example-data scripts. `security/`: threat model and hardening notes. `docs/`: architecture, decision records and the design system ([Corriente](docs/design/corriente.md)).
+
+See [`docs/architecture/overview.md`](docs/architecture/overview.md) and the [documentation index](docs/README.md).
+
+## Privacy and security model
+
+What it protects:
+- Your data stays on your machine. The only outbound requests are the two below, and they carry no amounts, account numbers or descriptions.
+- Passwords use Argon2id. Sessions are random tokens (only a hash is stored) in an `HttpOnly`, `SameSite=Strict` cookie. Every write needs a CSRF token and a same-site `Origin`. Login attempts are rate limited. Responses carry a strict Content-Security-Policy (no inline script). Uploads are size limited, and PDFs are treated as untrusted (page, text, decompressed-size and time limits).
+- Logs, error responses and the audit log never contain amounts, descriptions, tokens or account numbers.
+- Backups are AES-256-GCM encrypted with a scrypt-derived key and are written readable by you only.
+
+Honest limits:
+- The database file is **not encrypted at rest**. Use full-disk encryption. Anyone with access to your account on the machine, or to an unencrypted copy of `data/`, can read everything.
+- It is built for local use by one household. It has not been through an independent security review, has no multi-factor sign-in, and must not be exposed to the internet as it stands.
+- Rate limiting is in memory. PDF parsing happens in-process with limits, not in a sandbox.
+- It is a hobby project: dependency vulnerabilities are checked by `scripts/check.sh` but nobody is watching them for you.
+
+The full model and the audit findings are in [`security/THREAT_MODEL.md`](security/THREAT_MODEL.md) and [`security/WEB_SECURITY.md`](security/WEB_SECURITY.md). To report a vulnerability see [`SECURITY.md`](SECURITY.md).
+
+### External services
+
+Both are optional (`NJORD_FX_AUTO_FETCH=false` turns them off; type rates and prices by hand instead).
+
+1. **Frankfurter** (`api.frankfurter.dev`) republishes European Central Bank reference rates, with no key. Sent: a currency pair and a date range.
+2. **Yahoo Finance's unofficial chart endpoint** (`query1.finance.yahoo.com`) for daily share closing prices, with no key. Sent: a ticker and a date range. It is **not an official API**: it can change, break or be withdrawn without notice, and Yahoo's terms may restrict its use. `njord/markets/prices.py` is the only file that knows its shape, so it can be swapped for a keyed provider.
+
+## Development
+
+```bash
+scripts/check.sh      # ruff, pytest, pip-audit, TypeScript, vitest, pnpm audit, secret scan
+```
+
+Backend: `cd apps/core && .venv/bin/python -m pytest -q`; lint with `.venv/bin/ruff check . && .venv/bin/ruff format .`. Frontend: `cd apps/dashboard && pnpm vitest run && pnpm tsc --noEmit`.
+
+Tests and development use synthetic data only; real statements and databases are git-ignored (`data/`, `data_seed/`, `*.pdf`, `*.csv`, `.env`). `scripts/scan_secrets.py` blocks credentials, statement files, sort codes, account and card numbers, email addresses, home-directory paths and any private terms you list in a local `.njord-private-terms` file. See [`CONTRIBUTING.md`](CONTRIBUTING.md) and [`CLAUDE.md`](CLAUDE.md) (the engineering conventions).
+
+## Backup and restore
+
+```bash
+apps/core/.venv/bin/python -m njord.cli backup --out ~/njord-backup.njordbak      # prompts for a passphrase (12+ characters)
+apps/core/.venv/bin/python -m njord.cli restore --from ~/njord-backup.njordbak --to restored.db
+```
+
+Backups are consistent online copies made with SQLite's backup API, so they are safe while the app runs. Restore refuses to overwrite an existing file and checks the database's integrity. Copying `data/njord.db` with `cp` while the server runs is **not** a safe backup (the write-ahead log is a separate file). Keep backups on another device, keep the passphrase somewhere else, and try a restore before you need one. The export buttons in Settings produce JSON and CSV for portability, but they do not include everything the backup does.
+
+## Roadmap
+
+See [`ROADMAP.md`](ROADMAP.md) for phases and [`BACKLOG.md`](BACKLOG.md) for known limits and next steps. Live bank connections are deliberately out of scope.
+
+## Disclaimer
+
+Njord is a personal record-keeping and planning tool, **not financial, tax, legal or investment advice**. Figures, forecasts, mortgage projections, interest estimates and savings plans are calculations from the data you give it and from assumptions you can see; they can be wrong, and a forecast is not a balance. It is UK-focused (GBP by default, a 6 April to 5 April tax year, UK statement formats) and has not been checked against every product's terms. Check important figures against your bank. You use it at your own risk, with no warranty, as the licence says.
+
+## Licence
+
+GNU Affero General Public License v3.0 only (`AGPL-3.0-only`). See [`LICENSE`](LICENSE), [ADR 0006](docs/decisions/0006-licensing-stance.md) and [`THIRD_PARTY_NOTICES.md`](THIRD_PARTY_NOTICES.md). If you modify Njord and let other people use it over a network, you must offer them your modified source. Private use by a household creates no obligation.
+
+Copyright (c) 2026 Víctor Moreno.

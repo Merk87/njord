@@ -1,0 +1,72 @@
+# Threat model
+
+Status: reviewed against the code on 2026-12-01 (first security audit, before the first public commit). Njord is built for local use by one household; nothing here has been deployed or exposed to the internet. Must be reviewed again before any connector, any exposed port beyond localhost, or any deployment.
+
+## Assets
+- Household balances, account metadata and (from Phase 2) transactions.
+- Credentials and tokens (future): bank consents, OAuth tokens.
+- Original statements and imports.
+- Backups.
+- The audit log.
+
+## Actors and scenarios
+
+| Threat | Example | Primary mitigations |
+|---|---|---|
+| External attacker | Internet scan finds the app | Binds to 127.0.0.1 only (scripts and defaults); Host-header allow-list (DNS rebinding); Argon2id; login rate limits per address and per address+username; sessions of 12 hours; not to be exposed publicly (Tailscale or WireGuard if remote) |
+| Stolen or lost device | Laptop theft | Full-disk encryption; session expiry; encrypted backups; no plaintext secrets in the repo |
+| Compromised VPS host | Root on the box | Limits blast radius only. A running app needs its key; encryption at rest does not help here. Minimise stored secrets, keep tokens revocable, monitor, keep backups off-host |
+| Stolen backup | Backup bucket leaked | Backups encrypted with a key stored separately from the backup |
+| OAuth or bank token theft | Token read from the DB | Encrypt tokens; read-only scopes only; revocation path; short-lived where possible |
+| Dependency compromise | Malicious package release | Pin and audit dependencies; lockfiles; vulnerability scanning; minimal dependency set |
+| Malicious uploaded document | Crafted PDF or CSV | Request-size middleware (413 above 1 MB JSON / 64 MB upload); per-file caps; PDF text only (nothing executed or rendered), at most 40 pages and 60,000 characters a page, decompressed streams capped at 4 MB each and 16 MB a file, LZW and run-length streams refused, 30 second deadline, every parser failure becomes a plain 422; statements are checked against their own printed balances. Not yet: a separate low-privilege parsing process |
+| Untrusted email (future) | Spoofed "Yonder" mail | Treat as untrusted; sender and header checks; extract only expected fields; store snapshots, not raw email |
+| Web attacks | XSS, CSRF, SQL injection | React text rendering (no HTML sinks); CSP with `script-src 'self'`; four CSRF layers (SameSite=Strict cookie, per-session token on every write, Origin check, JSON-only); SQLAlchemy parameters, no string-built SQL. Details and the route-by-route table: `WEB_SECURITY.md` |
+| Privilege escalation | One member reads the other's private data | Explicit authorisation checks on every endpoint; tests for each view |
+| Log leakage | Amounts or tokens in logs | The background refresh logs counts only (no tickers, currency pairs or tracebacks); database errors hide statement parameters; audit details reject keys such as `amount`, `token`, `password`; tests assert tokens and tickers are absent from logs |
+| Data corruption | Bad import, bug, crash | Idempotent imports, preview before commit, audit events, consistent backups, tested restore |
+| Wrong numbers | Float rounding, double counting | Integer minor units; central tested reporting module; property-based tests |
+
+## Outbound network
+Two services are contacted, over HTTPS only, by one guarded function (`njord/outbound.py`): Frankfurter (ECB reference rates; sends a currency pair and a date range) and Yahoo Finance's unofficial chart endpoint (sends a ticker and a date range). Each URL must sit under a pinned prefix (scheme, host, path); redirects are never followed; certificates are verified with the system store; answers are capped (2 MB and 4 MB) and the whole exchange has a 30 second deadline; failures are reported as one plain message. Tickers are validated before they enter a URL path. Nothing else makes outbound requests, and no amount, account number or description is ever sent. Both can be switched off (`NJORD_FX_AUTO_FETCH=false`); Njord then works from typed rates and prices.
+
+## Findings of the 2026-12-01 audit
+All fixed with regression tests (`apps/core/tests/test_hardening.py`, `test_csrf.py`, `test_export_backup.py`, `test_scan_secrets.py`, `apps/dashboard/src/lib/xss.test.tsx`), except where noted.
+
+| Severity | Finding | Status |
+|---|---|---|
+| Medium | `POST /api/markets/packages/preview` required a session but not the CSRF token | Fixed; a test now fails for any state-changing route without it |
+| Medium | Request bodies were unbounded before handlers ran (uploads were spooled to disk in full) | Fixed: 413 above 1 MB JSON / 64 MB multipart, by declared length and while streaming |
+| Medium | Outbound fetchers followed redirects, only bounded time per read, and re-used a prefix check | Fixed: shared HTTPS-only fetcher, pinned prefix, no redirects, total deadline, size cap |
+| Medium | PDF parsing had no bound on decompressed size (compression bomb) | Fixed: per-stream and per-file caps, LZW and run-length refused, time limit, page cap passed to the parser |
+| Medium | The refresh thread held a SQLite write lock while waiting on the network, so web writes could fail with "database is locked" | Fixed: commit between network calls, `busy_timeout` 15 s (the retry logic in `fx/schedule.py` was added in parallel) |
+| Low | Sign-in had no cross-site (login CSRF) protection | Fixed: Origin check, JSON-only bodies |
+| Low | Login limiter keyed on address+username only and never freed memory | Fixed: second per-address limit, idle sweep, key cap |
+| Low | A new sign-in did not retire the presented session; expired sessions were never purged; unlimited sessions per user | Fixed: old session revoked, expired rows purged, newest 10 kept |
+| Low | Database errors echoed bound parameter values (amounts, descriptions) into logs | Fixed: `hide_parameters=True` |
+| Low | Refresh logs named tickers and currency pairs; failure logged a traceback | Fixed: counts and exception type only |
+| Low | Headers lacked `object-src`, explicit `script-src`, Permissions-Policy, COOP/CORP, HSTS; a refused Host got no headers | Fixed |
+| Low | Backup key derivation used scrypt N=2^15, below OWASP's minimum | Fixed: N=2^17 stored in an authenticated header, old backups still restore; atomic 0600 write |
+| Low | Ticker validated with `$` (accepts a trailing newline) and not re-checked when building the URL | Fixed |
+| Info | Uploaded file names are used for display only (truncated to 120 characters), never as paths; no raw SQL beyond PRAGMAs and `BEGIN`; no CORS; OpenAPI and docs disabled | Verified, tests added |
+| Info | `ValueError` text from validation is returned in 422 answers (domain messages such as "end must not be before start") | Accepted; unhandled errors give a generic 500 |
+| Open | In-memory rate limiter resets on restart; fixed session lifetime; no password-change screen; CSP allows inline styles; PDF parser runs in-process | Documented in `BACKLOG.md` |
+
+## Key management
+- Passwords: Argon2id.
+- Application secrets and tokens: encrypt with a maintained AEAD library. Never custom cryptography.
+- Protects against stolen storage and backups. Does not protect against a compromised running host, because the host must hold or reach the key.
+- Backups: AES-256-GCM with a key from scrypt (N=2^17, r=8, p=1), a random salt and nonce per file, the header authenticated, written 0600 via a temporary file and rename. Restore never overwrites an existing file and runs an integrity check. The passphrase is prompted for, never taken from the command line or environment.
+- The database itself is not encrypted at rest: use full-disk encryption. A running app needs its data, so encryption at rest would only protect a stolen disk, which disk encryption already does.
+- No tokens or keys are stored by the application today. If a connector is ever added, tokens must be encrypted with an AEAD library and the key kept outside the database (an open decision).
+
+## External integrations (future)
+- Open banking: read-only account information only. Never payment initiation.
+- Gmail: `gmail.readonly` exposes the whole mailbox and cannot be limited by Google to one sender. Prefer manual upload or forwarding only Yonder mail to a dedicated mailbox.
+- No scraping. No undocumented private APIs.
+
+## Out of scope for the MVP
+Live integrations, email ingestion, multi-tenant use, public exposure.
+
+## Review triggers
+Update this document before: adding any connector, adding file parsing beyond CSV, exposing any port beyond localhost, or deploying.

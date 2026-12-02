@@ -1,0 +1,96 @@
+{
+  "members": [
+    "Alex",
+    "Sam"
+  ],
+  "accounts": [
+    {
+      "name": "Alex Current",
+      "institution": "Northbank",
+      "type": "current",
+      "owners": {
+        "Alex": 100
+      },
+      "files": [
+        "alex-current.csv"
+      ]
+    },
+    {
+      "name": "Sam Current",
+      "institution": "Northbank",
+      "type": "current",
+      "owners": {
+        "Sam": 100
+      },
+      "files": [
+        "sam-current.csv"
+      ]
+    },
+    {
+      "name": "Joint Bills",
+      "institution": "Northbank",
+      "type": "current",
+      "owners": {
+        "Alex": 50,
+        "Sam": 50
+      },
+      "files": [
+        "joint-bills.csv"
+      ]
+    },
+    {
+      "name": "Alex Card",
+      "institution": "Cardway",
+      "type": "credit_card",
+      "owners": {
+        "Alex": 100
+      },
+      "files": [
+        "alex-card.csv"
+      ]
+    },
+    {
+      "name": "Joint Savings",
+      "institution": "Harbour Savings",
+      "type": "savings",
+      "owners": {
+        "Alex": 50,
+        "Sam": 50
+      }
+    },
+    {
+      "name": "Sam Stocks ISA",
+      "institution": "Brightwave Invest",
+      "type": "stocks_isa",
+      "owners": {
+        "Sam": 100
+      }
+    },
+    {
+      "name": "Alex Pension",
+      "institution": "Lumen Pensions",
+      "type": "pension",
+      "owners": {
+        "Alex": 100
+      }
+    },
+    {
+      "name": "Family Home",
+      "institution": "Valuation",
+      "type": "property",
+      "owners": {
+        "Alex": 50,
+        "Sam": 50
+      }
+    },
+    {
+      "name": "Mortgage",
+      "institution": "Home Lender",
+      "type": "mortgage",
+      "owners": {
+        "Alex": 50,
+        "Sam": 50
+      }
+    }
+  ]
+}

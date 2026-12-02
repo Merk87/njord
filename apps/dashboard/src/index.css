@@ -1,0 +1,110 @@
+@import "tailwindcss";
+@custom-variant dark (&:where(.dark, .dark *));
+
+/* Corriente design system (docs/design/corriente.md).
+   Colour defaults are the light palette; ThemeProvider overwrites them from src/lib/palette.ts.
+   Non-colour tokens mirror src/design-tokens.ts: keep the two in step. */
+@theme {
+  /* Surfaces and text */
+  --color-page: #f4f4f7;
+  --color-surface: #ffffff;
+  --color-surface-2: #eeeef3;
+  --color-line: #e2e2ea;
+  --color-ink: #17171f;
+  --color-muted: #5c5c6e;
+  /* Accent and status */
+  --color-accent: #5b3df5;
+  --color-ok: #0f7a55;
+  --color-danger: #c2361f;
+  --color-warn: #8a4b00;
+  /* Chart series */
+  --color-assets: #5b3df5;
+  --color-liabilities: #c2361f;
+  --color-neutral: #6b6b80;
+  --color-exposure: #007f86;
+  /* Money flow */
+  --color-flow-source: #5b3df5;
+  --color-flow-housing: #2f6fe0;
+  --color-flow-everyday: #c4610a;
+  --color-flow-saved: #00838a;
+  /* Household members, in creation order */
+  --color-member-1: #5b3df5;
+  --color-member-2: #d0306e;
+  --color-member-3: #00838a;
+  --color-member-4: #c4610a;
+  --color-member-5: #2f6fe0;
+  --color-member-6: #6b8f00;
+  --color-member-7: #a23cc9;
+  --color-member-8: #5e5e73;
+
+  /* Type: both families are tokens; --font-brand picks the one the whole app uses.
+     Never mix them on one screen. Self-hosted (see docs/design/corriente.md, Fonts). */
+  --font-sans: "Instrument Sans Variable", "Instrument Sans", ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+  --font-serif: "Source Serif 4 Variable", "Source Serif 4", ui-serif, Georgia, Cambria, "Times New Roman", serif;
+  --font-brand: var(--font-sans); /* switch to var(--font-serif) to change the whole app */
+  --default-font-family: var(--font-brand);
+  --font-mono: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  --text-display: 4rem;
+  --text-display--line-height: 1;
+  --text-display--letter-spacing: -0.02em;
+  --text-title: 1.5rem;
+  --text-title--line-height: 1.2;
+  --text-question: 1.25rem;
+  --text-question--line-height: 1.4;
+  --text-heading: 0.9375rem;
+  --text-heading--line-height: 1.33;
+  --text-label: 0.75rem;
+  --text-label--line-height: 1.33;
+
+  /* Shape */
+  --radius-control: 12px;
+  --radius-tile: 24px;
+  --radius-mark: 3px;
+  --shadow-tile: 0 1px 2px rgb(23 23 31 / 0.05);
+  --shadow-float: 0 12px 32px -12px rgb(23 23 31 / 0.28);
+
+  /* Window size classes (see design-tokens.ts). Tailwind's sm/md/lg/xl stay available. */
+  --breakpoint-medium: 37.5rem;
+  --breakpoint-expanded: 52.5rem;
+  --breakpoint-large: 75rem;
+
+  /* Motion */
+  --ease-corriente: cubic-bezier(0.2, 0, 0, 1);
+}
+
+html {
+  background: var(--color-page);
+  color: var(--color-ink);
+  font-family: var(--font-brand);
+  font-variant-numeric: tabular-nums;
+}
+
+/* Figures: the same family at its normal width, semibold and tabular. `.figure` for amounts,
+   `.figure-display` for the one headline number on a page. (They used to be narrowed with the
+   width axis; with the system font that made every amount look compressed.) */
+.figure {
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+}
+.figure-display {
+  font-size: var(--text-display);
+  line-height: var(--text-display--line-height);
+  letter-spacing: var(--text-display--letter-spacing);
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+}
+
+:focus-visible {
+  outline-color: var(--color-accent);
+}
+
+/* Open foldables with a vertical hinge: two panes, nothing on the hinge.
+   Use `spanning:` utilities, and env(viewport-segment-width 0 0) for the first pane's width. */
+@custom-variant spanning (@media (horizontal-viewport-segments: 2));
+
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after {
+    transition-duration: 0.01ms !important;
+    animation-duration: 0.01ms !important;
+  }
+}

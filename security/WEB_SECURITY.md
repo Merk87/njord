@@ -1,0 +1,100 @@
+# Web security: CSRF and XSS
+
+What protects the dashboard and API against cross-site request forgery and script injection, and the tests that keep it that way. Last audited 2026-12-01.
+
+## CSRF
+
+Four independent layers. A forged request has to beat all of them.
+
+1. **Session cookie**: `njord_session`, `HttpOnly`, `SameSite=Strict`, path `/api`, `Secure` when `NJORD_COOKIE_SECURE=true`. A browser does not send it on a cross-site request at all. Only a SHA-256 hash of the token is stored.
+2. **CSRF token on every write**: the `csrf_protected` dependency (`apps/core/njord/api/deps.py`) requires an `X-CSRF-Token` header equal to the token of the session, compared with `secrets.compare_digest`. The token is random (32 bytes), per session, returned only in the JSON body of sign-in and `/api/auth/me`, never in a cookie, URL, log line or audit detail. A cross-site page cannot read it (no CORS headers are ever sent) and cannot set a custom header without a preflight that the API does not answer.
+3. **Origin check on every write**: a request whose `Origin` header names a host outside `NJORD_ALLOWED_HOSTS` (or is `null`) is refused with 403 before routing (`njord/security/origin.py`). This also covers sign-in, which has no session to protect (login CSRF).
+4. **JSON only**: sign-in and the JSON routes accept `application/json` bodies; an auto-submitted HTML form (`application/x-www-form-urlencoded` or `text/plain`) is rejected with 422.
+
+GET routes never change state. The one deliberate exception is the audit note written by `GET /api/export/json` and `/export/csv` (an append to the audit log, no data change); it needs the session cookie, which `SameSite=Strict` withholds cross-site.
+
+### Every state-changing route
+
+Generated from the routers by `apps/core/tests/test_csrf.py`, which reads the same list. The only state-changing route without the CSRF token is `POST /api/auth/login` (no session exists yet; protected by the Origin check, JSON-only bodies and the rate limiter).
+
+| Method | Path | `csrf_protected` | Body |
+|---|---|---|---|
+| POST | `/api/accounts` | yes | JSON or none |
+| DELETE | `/api/accounts/{account_id}` | yes | JSON or none |
+| POST | `/api/accounts/{account_id}/close` | yes | JSON or none |
+| PUT | `/api/accounts/{account_id}/owners` | yes | JSON or none |
+| POST | `/api/auth/logout` | yes | JSON or none |
+| PUT | `/api/categories/rules` | yes | JSON or none |
+| PUT | `/api/categories/rules/bulk` | yes | JSON or none |
+| POST | `/api/checkin` | yes | JSON or none |
+| POST | `/api/flows` | yes | JSON or none |
+| DELETE | `/api/flows/{flow_id}` | yes | JSON or none |
+| DELETE | `/api/flows/{flow_id}/entries/{period}` | yes | JSON or none |
+| PUT | `/api/flows/{flow_id}/entries/{period}` | yes | JSON or none |
+| PUT | `/api/forecast/assumptions/{account_id}` | yes | JSON or none |
+| POST | `/api/fx-rates` | yes | JSON or none |
+| DELETE | `/api/fx-rates/{rate_id}` | yes | JSON or none |
+| POST | `/api/goals` | yes | JSON or none |
+| DELETE | `/api/goals/{goal_id}` | yes | JSON or none |
+| POST | `/api/imports/snapshots/commit` | yes | multipart upload |
+| POST | `/api/imports/snapshots/preview` | yes | multipart upload |
+| POST | `/api/imports/transactions/commit` | yes | multipart upload |
+| POST | `/api/imports/transactions/preview` | yes | multipart upload |
+| POST | `/api/inbox/commit` | yes | multipart upload |
+| POST | `/api/inbox/preview` | yes | multipart upload |
+| POST | `/api/institutions` | yes | JSON or none |
+| POST | `/api/markets/packages` | yes | JSON or none |
+| POST | `/api/markets/packages/preview` | yes | JSON or none |
+| POST | `/api/markets/positions` | yes | JSON or none |
+| DELETE | `/api/markets/positions/{position_id}` | yes | JSON or none |
+| POST | `/api/markets/refresh` | yes | JSON or none |
+| PUT | `/api/mortgages/{account_id}` | yes | JSON or none |
+| POST | `/api/mortgages/{account_id}/import/commit` | yes | multipart upload |
+| POST | `/api/mortgages/{account_id}/import/preview` | yes | multipart upload |
+| POST | `/api/mortgages/{account_id}/overpayments` | yes | JSON or none |
+| DELETE | `/api/mortgages/{account_id}/overpayments/{overpayment_id}` | yes | JSON or none |
+| POST | `/api/mortgages/{account_id}/terms` | yes | JSON or none |
+| DELETE | `/api/mortgages/{account_id}/terms/{term_id}` | yes | JSON or none |
+| PUT | `/api/planner/buffers/{account_id}` | yes | JSON or none |
+| PUT | `/api/planner/items` | yes | JSON or none |
+| POST | `/api/savings/{account_id}/terms` | yes | JSON or none |
+| DELETE | `/api/savings/{account_id}/terms/{term_id}` | yes | JSON or none |
+| POST | `/api/snapshots` | yes | JSON or none |
+| DELETE | `/api/snapshots/{snapshot_id}` | yes | JSON or none |
+| PUT | `/api/transactions/{transaction_id}` | yes | JSON or none |
+
+### Tests (`apps/core/tests/test_csrf.py`)
+
+- `test_every_state_changing_route_depends_on_csrf_protected` walks every router. A route added later that changes state without `csrf_protected` fails this test with its name, with nothing to update.
+- For each of the routes above (parametrised, so each is its own test): no token gives 403, a wrong token gives 403, no session gives 401, the right token passes the CSRF check.
+- A token from another user's session is refused; login from a foreign `Origin` is refused and sets no cookie; form and `text/plain` logins are refused; foreign `Origin` values (`null`, look-alike hosts) are refused on writes.
+- No GET route changes any table (all GET routes are called against demo data and row counts compared).
+- The token never appears in logs, audit details, cookies or any response other than sign-in and `/auth/me`.
+- `test_hardening.py` also asserts that every API route (not only writes) has the `auth` or `csrf_protected` dependency, except the health check and sign-in.
+
+## XSS
+
+**Findings (dashboard, `apps/dashboard/src`)**: no `dangerouslySetInnerHTML`, `innerHTML`, `outerHTML`, `insertAdjacentHTML`, `document.write`, `eval`, `new Function` or `srcDoc` anywhere. No `href` or `src` is built from data: the only links are static (`#categorise`, `/api/export/json`, `/api/export/csv`). No tokens are stored in the browser (the CSRF token lives in a JavaScript variable; `localStorage` holds only the theme name). Text from outside Njord (bank descriptions, payee and category names, account and institution names, file names, error messages, tickers) is rendered as React text nodes, which React escapes. Chart tooltips (Recharts `formatter` and the custom Sankey `content`) return strings or text elements, not markup. API error text is shown as text.
+
+**Response headers** (every response, including static files and refused hosts):
+
+| Header | Value |
+|---|---|
+| `Content-Security-Policy` | `default-src 'self'; script-src 'self'; img-src 'self' data:; style-src 'self' 'unsafe-inline'; object-src 'none'; frame-ancestors 'none'; base-uri 'self'; form-action 'self'` |
+| `X-Content-Type-Options` | `nosniff` |
+| `X-Frame-Options` | `DENY` |
+| `Referrer-Policy` | `no-referrer` |
+| `Permissions-Policy` | camera, microphone, geolocation, payment, usb, interest-cohort all off |
+| `Cross-Origin-Opener-Policy`, `Cross-Origin-Resource-Policy` | `same-origin` |
+| `Strict-Transport-Security` | one year, only when `NJORD_COOKIE_SECURE=true` (HTTPS) |
+| `Cache-Control` | `no-store` on `/api` |
+
+Scripts are `'self'` only: no inline script and no `eval`. The built `index.html` contains one external module script and no inline script. The one weakening is `style-src 'unsafe-inline'`, needed because the charting library sets inline styles on SVG elements; inline styles cannot run script, and `img-src`/`default-src` stop style-based exfiltration to other hosts.
+
+**Tests**: `apps/dashboard/src/lib/xss.test.tsx` pushes `<script>`, `<img onerror>`, `<a href="javascript:...">`, a bare `javascript:` URL and an attribute-breaking string through the account table, the liquid and liability breakdowns, the transactions page (descriptions, categories, payees, rules, suggestions, account names) and the inbox (file names, kinds, warnings, errors, account choices) and asserts that none became an element, an event attribute or a link. `apps/core/tests/test_hardening.py` asserts the CSP on the dashboard pages, API answers and static files, that the built `index.html` has no inline script, and that `..` paths cannot escape the static directory.
+
+## Residual risks
+
+- Same-site attackers: a vulnerable page on another port of the same host shares cookies' site (`SameSite` is site-based, not origin-based). Serve Njord on its own hostname.
+- The CSP allows inline styles (see above).
+- Origin checking ignores requests with no `Origin` header (curl, older clients); those are still stopped by the cookie and the token.

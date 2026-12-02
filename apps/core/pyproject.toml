@@ -1,0 +1,50 @@
+[build-system]
+requires = ["setuptools>=68"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "njord-core"
+version = "0.1.0"
+description = "Njord backend: private household finance and wealth platform"
+requires-python = ">=3.13"
+license = "AGPL-3.0-only"
+dependencies = [
+  "fastapi>=0.115",
+  "uvicorn>=0.30",
+  "sqlalchemy>=2.0",
+  "alembic>=1.13",
+  "pydantic-settings>=2.4",
+  "argon2-cffi>=23.1",
+  "cryptography>=43",
+  "python-multipart>=0.0.9",
+  "pdfminer.six>=20240706",
+]
+
+[project.optional-dependencies]
+dev = [
+  "pytest>=8",
+  "httpx>=0.27",
+  "hypothesis>=6.100",
+  "ruff>=0.6",
+  "pip-audit>=2.7",
+  "pyjwt>=2.9",
+]
+
+[tool.setuptools.packages.find]
+include = ["njord*"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+addopts = "-q"
+
+[tool.ruff]
+line-length = 100
+target-version = "py313"
+
+[tool.ruff.lint]
+select = ["E", "F", "I", "B", "UP"]
+
+[tool.ruff.lint.per-file-ignores]
+"njord/api/**" = ["B008"]  # FastAPI's Depends() in argument defaults is the framework idiom
+"njord/seed.py" = ["E501"]  # a table of synthetic data
+"tests/**" = ["E501"]

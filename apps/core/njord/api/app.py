@@ -1,0 +1,162 @@
+from collections.abc import AsyncIterator
+from contextlib import asynccontextmanager
+
+from fastapi import FastAPI, Request
+from fastapi.responses import JSONResponse
+from fastapi.staticfiles import StaticFiles
+from sqlalchemy import Engine
+from starlette.exceptions import HTTPException
+from starlette.middleware.trustedhost import TrustedHostMiddleware
+
+from njord.accounts.service import AccountError
+from njord.api.routers import (
+    accounts,
+    auth,
+    categories,
+    checkin,
+    close,
+    export,
+    flow,
+    flows,
+    forecast,
+    imports,
+    inbox,
+    ledger,
+    markets,
+    meta,
+    mortgages,
+    planner,
+    savings,
+    search,
+    transactions,
+)
+from njord.config import Settings, get_settings
+from njord.db import make_engine
+from njord.fx import schedule as fx_schedule
+from njord.fx.fetch import Getter, http_get
+from njord.imports.snapshot_csv import ImportBlocked, ImportFormatError
+from njord.ledger.snapshots import FxConflict, NotFound, SnapshotConflict
+from njord.markets.prices import Getter as MarketGetter
+from njord.markets.prices import http_get as market_http_get
+from njord.money import MoneyError
+from njord.reporting.overview import UnknownView
+from njord.security.bodylimit import BodyLimitMiddleware
+from njord.security.headers import security_headers
+from njord.security.origin import SameOriginWritesMiddleware
+from njord.security.ratelimit import LoginRateLimiter
+
+
+class SpaFiles(StaticFiles):
+    """Static files with a fallback to index.html for client-side routes (never for /api)."""
+
+    async def get_response(self, path: str, scope):
+        try:
+            return await super().get_response(path, scope)
+        except HTTPException as exc:
+            if exc.status_code != 404 or path.startswith("api/") or path == "api":
+                raise
+            return await super().get_response("index.html", scope)
+
+
+def _json(status: int):
+    def handler(_request: Request, exc: Exception) -> JSONResponse:
+        return JSONResponse({"detail": str(exc)}, status_code=status)
+
+    return handler
+
+
+def create_app(
+    settings: Settings | None = None,
+    engine: Engine | None = None,
+    fx_get: Getter = http_get,
+    market_get: MarketGetter = market_http_get,
+) -> FastAPI:
+    settings = settings or get_settings()
+
+    @asynccontextmanager
+    async def lifespan(_app: FastAPI) -> AsyncIterator[None]:
+        stop = None
+        if settings.fx_auto_fetch:
+            stop = fx_schedule.start(
+                _app.state.engine,
+                settings.reporting_currency,
+                settings.fx_refresh_hours,
+                fx_get,
+                lambda url: _app.state.market_get(url),
+            )
+        try:
+            yield
+        finally:
+            if stop is not None:
+                stop()
+
+    app = FastAPI(title="Njord", docs_url=None, redoc_url=None, openapi_url=None, lifespan=lifespan)
+    app.state.settings = settings
+    app.state.engine = engine or make_engine(settings.db_path)
+    app.state.fx_get = fx_get
+    app.state.market_get = market_get
+    app.state.limiter = LoginRateLimiter(max_attempts=5, window_seconds=300)
+    app.state.ip_limiter = LoginRateLimiter(max_attempts=30, window_seconds=300)
+
+    # Middleware added last is outermost: headers wrap everything, including a refused Host.
+    app.add_middleware(
+        BodyLimitMiddleware,
+        max_json_bytes=settings.max_json_bytes,
+        max_upload_bytes=settings.max_upload_bytes,
+    )
+    app.add_middleware(SameOriginWritesMiddleware, allowed_hosts=settings.allowed_hosts)
+    app.add_middleware(TrustedHostMiddleware, allowed_hosts=settings.allowed_hosts)
+
+    @app.middleware("http")
+    async def add_security_headers(request: Request, call_next):
+        response = await call_next(request)
+        for name, value in security_headers(request.url.path, settings.cookie_secure).items():
+            response.headers[name] = value
+        return response
+
+    for exc, status in (
+        (AccountError, 422),
+        (MoneyError, 422),
+        (ImportFormatError, 422),
+        (SnapshotConflict, 409),
+        (FxConflict, 409),
+        (ImportBlocked, 409),
+        (UnknownView, 404),
+        (NotFound, 404),
+    ):
+        app.add_exception_handler(exc, _json(status))
+
+    @app.exception_handler(OverflowError)
+    async def out_of_range(_request: Request, _exc: OverflowError) -> JSONResponse:
+        # A date or number too large for the calculation behind it is the caller's mistake.
+        return JSONResponse({"detail": "a date or number is out of range"}, status_code=422)
+
+    @app.exception_handler(ValueError)
+    async def bad_value(_request: Request, exc: ValueError) -> JSONResponse:
+        return JSONResponse({"detail": str(exc)}, status_code=422)
+
+    for module in (
+        meta,
+        auth,
+        accounts,
+        ledger,
+        imports,
+        inbox,
+        export,
+        mortgages,
+        flow,
+        flows,
+        forecast,
+        checkin,
+        planner,
+        savings,
+        transactions,
+        categories,
+        markets,
+        close,
+        search,
+    ):
+        app.include_router(module.router, prefix="/api")
+    if settings.static_dir is not None:
+        app.mount("/", SpaFiles(directory=settings.static_dir, html=True), name="dashboard")
+    return app

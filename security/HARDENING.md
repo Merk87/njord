@@ -1,0 +1,39 @@
+# Production hardening requirements
+
+Requirements for any deployment beyond one household member's own machine. Njord is built and audited for local use (`THREAT_MODEL.md`); nothing below is implemented or deployed yet unless stated.
+
+## Already in the application
+- Binds to `127.0.0.1`; refuses other `Host` headers (`NJORD_ALLOWED_HOSTS`).
+- Argon2id passwords, 12-hour sessions, `HttpOnly` `SameSite=Strict` cookie scoped to `/api`, CSRF token, Origin check, login rate limits, request-size limits, strict CSP and security headers, audit log.
+- When serving over HTTPS set `NJORD_COOKIE_SECURE=true` (this also sends HSTS) and list the real hostname in `NJORD_ALLOWED_HOSTS`. Run behind a reverse proxy that terminates TLS and forwards the client address, otherwise the rate limiter sees only the proxy.
+
+## Host
+- Dedicated VPS, independent from other public-facing infrastructure.
+- SSH key authentication only. Password login and root login disabled.
+- Automated security updates.
+- Firewall with minimal exposed ports. The application is not publicly reachable.
+- Private access through Tailscale or WireGuard.
+- Monitoring and security alerts.
+
+## Containers (Docker Compose)
+- Non-root containers.
+- Drop Linux capabilities. No privileged containers.
+- No Docker socket exposure.
+- Read-only filesystems where practical.
+- Restricted container networking.
+- Image and dependency vulnerability scanning.
+
+## Application
+- HTTPS (certificate approach decided in Phase 6).
+- MFA and device approval for sign-in.
+- Separate production configuration and secrets. No secrets in the image or in Git.
+- Secure headers, rate limiting, audit logging.
+
+## Backups
+- Encrypted, off-site, key stored separately.
+- Restoration documented and tested before go-live, then periodically.
+
+## Open questions
+- Enable Banking requires an HTTPS redirect URL (`http://localhost` is rejected). Plan: a private hostname (for example `njord.example.com`) as an unproxied DNS record pointing at the VPS's Tailscale address, with a certificate from a DNS-01 challenge, so the callback is reachable only from devices on the tailnet. Scope any DNS API token as narrowly as possible (or delegate `_acme-challenge` to a separate zone), because a token that can edit the zone can edit every other record in it.
+- The callback lands on a cross-site navigation, so `SameSite=Strict` cookies are not sent: the callback must be a front-end route that then calls the API same-site with the session cookie and CSRF token, and must check a `state` bound to the user's session. Remove `code` and `state` from the address bar after reading them.
+- Whether OAuth callbacks (if Gmail or Enable Banking are used) can be satisfied without public exposure. Enable Banking's acceptance of private redirect hosts and Google's acceptance of `*.ts.net` are both unverified. Any exception must be documented with its security implications.

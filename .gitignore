@@ -1,0 +1,111 @@
+# ---------------------------------------------------------------------------
+# Njord holds personal financial data. This file errs on the side of ignoring.
+# Anything that must be tracked despite these rules needs a "!" line below, on purpose.
+# ---------------------------------------------------------------------------
+
+# Secrets and environment
+keys/
+.env
+.env.*
+!.env.example
+*.pem
+*.key
+*.p12
+*.pfx
+*.jks
+*.kdbx
+credentials*.json
+token*.json
+secrets*.json
+*.secret
+*.secrets
+
+# Databases, backups and statements: never commit
+data/
+data_seed/
+samples/
+backups/
+statements/
+fixtures-private/
+imports-private/
+*.db
+*.db-shm
+*.db-wal
+*.db-journal
+*.db.bak*
+*.db.bak-*
+*.bak
+*.bak-*
+*.sqlite
+*.sqlite3
+*.sqlite-wal
+*.sqlite-shm
+*.njordbak
+*.dump
+njord-export.json
+njord-snapshots.csv
+
+# Statement and export formats (real files); synthetic fixtures are allowed back below
+*.pdf
+*.csv
+*.xls
+*.xlsx
+*.ods
+*.ofx
+*.qif
+*.qfx
+*.mt940
+*.camt
+!**/tests/fixtures/synthetic/**
+
+# Provider research output
+docs/integrations/aspsps-*.json
+
+# Agent working notes and plans (not part of the project's documentation)
+docs/superpowers/
+.superpowers/
+# Claude Code: local settings stay out; the project's skills (the Corriente design system) go in
+.claude/*
+!.claude/skills/
+
+# Python
+__pycache__/
+*.py[cod]
+.venv/
+venv/
+.pytest_cache/
+.hypothesis/
+.mypy_cache/
+.ruff_cache/
+*.egg-info/
+build/
+.coverage
+htmlcov/
+
+# Node
+node_modules/
+dist/
+.vite/
+coverage/
+*.tsbuildinfo
+.vitest/
+.pnpm-store/
+npm-debug.log*
+pnpm-debug.log*
+
+# Logs and scratch
+*.log
+scratch/
+tmp/
+.tmp/
+
+# OS and editors
+.DS_Store
+.idea/
+.vscode/
+*.swp
+*.swo
+*~
+
+# Local list of your own names, addresses and employers for scripts/scan_secrets.py
+.njord-private-terms

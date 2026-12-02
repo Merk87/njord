@@ -1,0 +1,80 @@
+"""Fetch rates when the server starts and again every few hours while it runs."""
+
+import logging
+import threading
+from collections.abc import Callable
+from datetime import date
+
+from sqlalchemy import Engine
+from sqlalchemy.exc import OperationalError
+from sqlalchemy.orm import Session
+
+from njord.db import session_scope
+from njord.fx.fetch import Getter, Refresh, http_get, refresh
+from njord.markets import service as markets
+from njord.markets.prices import Getter as MarketGetter
+from njord.markets.prices import http_get as market_http_get
+
+log = logging.getLogger("njord.fx")
+
+
+ATTEMPTS = 3
+
+
+def _phase[T](engine: Engine, work: Callable[[Session], T]) -> T:
+    """Run one step in its own session, again if SQLite refuses its late write.
+
+    A step reads, waits for the network, then writes. If the owner saved something in between,
+    SQLite refuses that write at once ("database is locked"): nothing was kept, so the step is
+    simply repeated on a fresh snapshot.
+    """
+    for attempt in range(1, ATTEMPTS + 1):
+        try:
+            with session_scope(engine) as s:
+                return work(s)
+        except OperationalError:
+            if attempt == ATTEMPTS:
+                raise
+            log.info("the database was busy; trying again (%d of %d)", attempt, ATTEMPTS)
+    raise AssertionError("unreachable")
+
+
+def run_once(
+    engine: Engine,
+    reporting: str,
+    get: Getter = http_get,
+    market_get: MarketGetter = market_http_get,
+) -> Refresh:
+    # Prices first (they say which currencies the shares are quoted in), then the rates those
+    # need, then the values that use both.
+    prices = _phase(engine, lambda s: markets.refresh(s, date.today(), market_get, value=False))
+    result = _phase(engine, lambda s: refresh(s, date.today(), get, reporting))
+    prices.errors.extend(_phase(engine, lambda s: markets.revalue_all(s, date.today())))
+    # Counts only: a problem line names a currency pair or a ticker, which says what is held.
+    log.info("exchange rates: %d added, %d problems", result.added, len(result.errors))
+    log.info("share prices: %d added, %d problems", prices.prices, len(prices.errors))
+    return result
+
+
+def start(
+    engine: Engine,
+    reporting: str,
+    every_hours: int,
+    get: Getter = http_get,
+    market_get: MarketGetter = market_http_get,
+) -> Callable[[], None]:
+    """Run in a background thread. The returned function stops it."""
+    stop = threading.Event()
+
+    def loop() -> None:
+        while not stop.is_set():
+            try:
+                run_once(engine, reporting, get, market_get)
+            except Exception as exc:  # a failed refresh must never take the server down
+                # The type only: a traceback could carry values from the database.
+                log.error("exchange rate refresh failed (%s)", type(exc).__name__)
+            stop.wait(every_hours * 3600)
+
+    thread = threading.Thread(target=loop, name="njord-fx", daemon=True)
+    thread.start()
+    return stop.set

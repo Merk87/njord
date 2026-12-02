@@ -1,0 +1,115 @@
+import { screen, waitFor, within } from '@testing-library/react'
+import userEvent from '@testing-library/user-event'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { membersFixture, metaFixture } from '../../test-fixtures'
+import { renderAt, windowWidth } from '../../test-utils'
+
+vi.mock('../../api/client', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('../../api/client')>()
+  return { ...actual, api: { get: vi.fn(), post: vi.fn(), put: vi.fn(), upload: vi.fn(), delete: vi.fn() } }
+})
+const signOut = vi.fn()
+vi.mock('../../auth', () => ({
+  useAuth: () => ({ state: { status: 'authed', user: { id: 1, username: 'alex', member_id: 1, member_name: 'Alex' } }, signOut }),
+}))
+import { api } from '../../api/client'
+import SettingsPage from './SettingsPage'
+
+let meta = metaFixture
+beforeEach(() => {
+  vi.clearAllMocks()
+  localStorage.clear()
+  meta = metaFixture
+  vi.mocked(api.get).mockImplementation(async (path: string) => {
+    if (path === '/meta') return meta
+    if (path === '/members') return membersFixture
+    if (path.startsWith('/close/status')) return {}
+    if (path === '/fx-rates') return [{ id: 1, as_of: '2026-01-01', base: 'USD', quote: 'GBP', rate: '0.80000000', source: 'manual' }]
+    throw new Error(`unexpected ${path}`)
+  })
+})
+afterEach(() => vi.unstubAllGlobals())
+const at = (section = '') => renderAt(<SettingsPage />, `/settings${section ? `/${section}` : ''}`, '/settings/:section?')
+
+describe('Settings', () => {
+  it('lists the sections beside the content and keeps the section in the address', async () => {
+    const page = at()
+    const nav = await screen.findByRole('navigation', { name: 'Settings' })
+    expect(within(nav).getByRole('link', { name: 'Household and people' })).toHaveAttribute('aria-current', 'page')
+    expect(await screen.findByText('Alex')).toBeInTheDocument()
+    await userEvent.click(within(nav).getByRole('link', { name: 'Exchange rates' }))
+    expect(page.location()).toBe('/settings/rates')
+  })
+
+  it('is a list of sections on a phone, each its own page with a way back', async () => {
+    vi.stubGlobal('matchMedia', windowWidth(390))
+    const first = at()
+    expect(await screen.findByRole('link', { name: /Your data/ })).toHaveAttribute('href', '/settings/data')
+    first.unmount()
+    at('data')
+    expect(await screen.findByRole('heading', { name: 'Your data', level: 1 })).toBeInTheDocument()
+    expect(screen.getByRole('link', { name: 'Settings' })).toHaveAttribute('href', '/settings')
+  })
+
+  it('switches the theme between matching the device, light and dark', async () => {
+    at('appearance')
+    const theme = await screen.findByRole('group', { name: 'Theme' })
+    expect(within(theme).getByRole('button', { name: 'Match this device' })).toHaveAttribute('aria-pressed', 'true')
+    await userEvent.click(within(theme).getByRole('button', { name: 'Dark' }))
+    expect(localStorage.getItem('njord-theme')).toBe('dark')
+    expect(screen.getByText(/GBP\. Every total is shown in it/)).toBeInTheDocument()
+  })
+
+  it('records an exchange rate and shows existing ones (moved)', async () => {
+    vi.mocked(api.post).mockResolvedValueOnce({})
+    at('rates')
+    expect(await screen.findByText('0.80000000')).toBeInTheDocument()
+    await userEvent.clear(screen.getByLabelText('Date'))
+    await userEvent.type(screen.getByLabelText('Date'), '2026-02-01')
+    await userEvent.selectOptions(screen.getByLabelText('From currency'), 'EUR')
+    await userEvent.type(screen.getByLabelText(/^Rate \(GBP per 1 unit\)/), '0.85')
+    await userEvent.click(screen.getByRole('button', { name: /save rate/i }))
+    await waitFor(() => expect(api.post).toHaveBeenCalledWith('/fx-rates', { as_of: '2026-02-01', base: 'EUR', quote: 'GBP', rate: '0.85' }))
+  })
+
+  it('deletes a wrong exchange rate only after a second, confirming click (moved)', async () => {
+    vi.mocked(api.delete).mockResolvedValueOnce(undefined)
+    at('rates')
+    await screen.findByText('0.80000000')
+    await userEvent.click(screen.getByRole('button', { name: /delete usd\/gbp rate of 1 jan 2026/i }))
+    expect(api.delete).not.toHaveBeenCalled()
+    await userEvent.click(screen.getByRole('button', { name: /confirm delete/i }))
+    await waitFor(() => expect(api.delete).toHaveBeenCalledWith('/fx-rates/1'))
+  })
+
+  it('admits only digits and one point, with at most eight decimals, in the rate field (moved)', async () => {
+    at('rates')
+    const field = await screen.findByLabelText(/^Rate \(GBP per 1 unit\)/)
+    await userEvent.type(field, '-0,79e1.234567891')
+    expect(field).toHaveValue('0791.23456789')
+    expect(field).toHaveAttribute('inputmode', 'decimal')
+  })
+
+  it('offers the downloads and the backup command, never a passphrase field (moved)', async () => {
+    at('data')
+    expect(await screen.findByText('Everything stays on this computer.')).toBeInTheDocument()
+    expect(screen.getByRole('link', { name: /export json/i })).toHaveAttribute('href', '/api/export/json')
+    expect(screen.getByRole('link', { name: /export csv/i })).toHaveAttribute('href', '/api/export/csv')
+    expect(screen.getByText(/njord\.cli backup/)).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: /Copy: python -m njord\.cli backup/ })).toBeInTheDocument()
+    expect(screen.queryByLabelText(/passphrase/i)).not.toBeInTheDocument()
+  })
+
+  it('says how to leave the demo household when it is loaded', async () => {
+    meta = { ...metaFixture, is_demo: true }
+    at('data')
+    expect(await screen.findByText('Removing the demo household')).toBeInTheDocument()
+  })
+
+  it('signs out (moved)', async () => {
+    at('security')
+    expect(await screen.findByText('Signed in as alex (Alex).')).toBeInTheDocument()
+    await userEvent.click(screen.getByRole('button', { name: /sign out/i }))
+    expect(signOut).toHaveBeenCalled()
+  })
+})

@@ -1,0 +1,72 @@
+export class ApiError extends Error {
+  status: number
+  constructor(status: number, message: string) {
+    super(message)
+    this.status = status
+  }
+}
+
+let csrfToken: string | null = null
+let onUnauthorized: (() => void) | null = null
+
+export const setCsrfToken = (token: string | null) => {
+  csrfToken = token
+}
+export const setUnauthorizedHandler = (handler: (() => void) | null) => {
+  onUnauthorized = handler
+}
+
+function messageFrom(body: unknown, status: number): string {
+  const detail = (body as { detail?: unknown } | null)?.detail
+  if (typeof detail === 'string') return detail
+  if (Array.isArray(detail)) {
+    return detail.map((d) => (d as { msg?: string }).msg ?? 'Invalid value').join('; ')
+  }
+  return `Request failed (${status})`
+}
+
+async function request<T>(method: string, path: string, body?: unknown, form?: FormData): Promise<T> {
+  const headers = new Headers()
+  const init: RequestInit = { method, headers, credentials: 'same-origin' }
+  if (method !== 'GET') {
+    if (csrfToken) headers.set('X-CSRF-Token', csrfToken)
+  }
+  if (form) {
+    init.body = form // the browser sets the multipart boundary
+  } else if (body !== undefined) {
+    headers.set('Content-Type', 'application/json')
+    init.body = JSON.stringify(body)
+  }
+  const response = await fetch(`/api${path}`, init)
+  if (response.status === 204) return undefined as T
+  const text = await response.text()
+  let parsed: unknown = null
+  try {
+    parsed = text ? JSON.parse(text) : null
+  } catch {
+    parsed = null
+  }
+  if (!response.ok) {
+    if (response.status === 401) onUnauthorized?.()
+    throw new ApiError(response.status, messageFrom(parsed, response.status))
+  }
+  return parsed as T
+}
+
+export const api = {
+  get: <T>(path: string) => request<T>('GET', path),
+  post: <T>(path: string, body?: unknown) => request<T>('POST', path, body),
+  put: <T>(path: string, body?: unknown) => request<T>('PUT', path, body),
+  delete: <T = void>(path: string) => request<T>('DELETE', path),
+  upload: <T>(path: string, file: File) => {
+    const form = new FormData()
+    form.append('file', file)
+    return request<T>('POST', path, undefined, form)
+  },
+  uploadMany: <T>(path: string, files: File[], fields: Record<string, string> = {}) => {
+    const form = new FormData()
+    files.forEach((f) => form.append('files', f))
+    Object.entries(fields).forEach(([k, v]) => form.append(k, v))
+    return request<T>('POST', path, undefined, form)
+  },
+}
