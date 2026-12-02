@@ -23,6 +23,14 @@ CORE = Path(__file__).resolve().parents[1]
 MIN_PASSWORD = 12
 
 
+def upgrade_schema(db_path: Path) -> None:
+    """Create the schema, or bring it up to date, with the Alembic migrations."""
+    cfg = Config(str(CORE / "alembic.ini"))
+    cfg.set_main_option("script_location", str(CORE / "migrations"))
+    cfg.set_main_option("sqlalchemy.url", f"sqlite:///{db_path}")
+    command.upgrade(cfg, "head")
+
+
 def _fail(message: str) -> int:
     print(f"error: {message}", file=sys.stderr)
     return 1
@@ -64,10 +72,7 @@ def main(argv: Sequence[str] | None = None, prompt: Callable[[str], str] = getpa
     db_path = settings.db_path
 
     if args.cmd == "init-db":
-        cfg = Config(str(CORE / "alembic.ini"))
-        cfg.set_main_option("script_location", str(CORE / "migrations"))
-        cfg.set_main_option("sqlalchemy.url", f"sqlite:///{db_path}")
-        command.upgrade(cfg, "head")
+        upgrade_schema(db_path)
         print(f"database ready at {db_path}")
         return 0
 

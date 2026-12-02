@@ -3,6 +3,7 @@ import { useAuth } from '../auth'
 import { PageHeader } from '../components/shell/PageHeader'
 import { RouterLink } from '../components/shell/RouterLink'
 import { Card, MoneyRow } from '../components/ui'
+import { isDemo } from '../demo/mode'
 import { useHousehold } from '../lib/household'
 import { isWide, useSizeClass } from '../lib/useUrlState'
 
@@ -29,9 +30,11 @@ export default function More() {
               <MoneyRow href={r.href} title={r.title} secondary={r.secondary} chevron link={RouterLink} />
             </li>
           ))}
-          <li>
-            <MoneyRow onClick={() => void signOut()} title="Sign out" />
-          </li>
+          {!isDemo() && (
+            <li>
+              <MoneyRow onClick={() => void signOut()} title="Sign out" />
+            </li>
+          )}
         </ul>
       </Card>
       <p className="mt-4 text-center text-[13px] text-muted">

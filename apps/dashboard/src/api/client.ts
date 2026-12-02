@@ -1,3 +1,6 @@
+import { isDemo, NOT_IN_DEMO, NOTHING_SAVED } from '../demo/mode'
+import { demoAnswer } from '../demo/store'
+
 export class ApiError extends Error {
   status: number
   constructor(status: number, message: string) {
@@ -25,7 +28,18 @@ function messageFrom(body: unknown, status: number): string {
   return `Request failed (${status})`
 }
 
+// The demo build answers from recorded files and saves nothing.
+async function demoRequest<T>(method: string, path: string): Promise<T> {
+  if (method !== 'GET') throw new ApiError(403, NOTHING_SAVED)
+  const answer = await demoAnswer(path)
+  if (!answer) throw new ApiError(404, NOT_IN_DEMO)
+  if (answer.status === 204) return undefined as T
+  if (answer.status >= 400) throw new ApiError(answer.status, messageFrom(answer.body, answer.status))
+  return answer.body as T
+}
+
 async function request<T>(method: string, path: string, body?: unknown, form?: FormData): Promise<T> {
+  if (isDemo()) return demoRequest<T>(method, path)
   const headers = new Headers()
   const init: RequestInit = { method, headers, credentials: 'same-origin' }
   if (method !== 'GET') {

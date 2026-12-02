@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { api, ApiError } from '../api/client'
+import { isDemo, NOT_IN_DEMO } from '../demo/mode'
 
 interface State<T> {
   data: T | null
@@ -27,7 +28,9 @@ export function useApi<T>(path: string | null) {
         if (id !== latest.current) return
         const message = e instanceof ApiError ? e.message : 'Could not reach the server'
         const status = e instanceof ApiError ? e.status : null
-        setState((s) => ({ ...s, error: message, status, source: path, loading: false }))
+        // In the demo, an answer that was never recorded must not leave the previous one on screen.
+        const stale = isDemo() && message === NOT_IN_DEMO
+        setState((s) => ({ ...s, data: stale ? null : s.data, error: message, status, source: path, loading: false }))
       })
   }, [path])
 

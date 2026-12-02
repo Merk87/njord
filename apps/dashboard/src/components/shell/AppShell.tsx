@@ -1,5 +1,6 @@
 import type { ReactNode } from 'react'
 import { useLocation } from 'react-router-dom'
+import { DEMO_BANNER, isDemo } from '../../demo/mode'
 import { Logo, MainNav, TabBar } from '../ui'
 import { toDoCount, useHousehold } from '../../lib/household'
 import { isWide, useSizeClass } from '../../lib/useUrlState'
@@ -22,6 +23,18 @@ export function sectionOf(path: string): string {
 const PERSON_PAGES = ['/', '/flow', '/accounts', '/transactions']
 const usesPerson = (path: string) => PERSON_PAGES.includes(path) || path === '/transactions/spending'
 
+// The public demo says what it is on every page.
+function DemoBanner() {
+  return (
+    <div role="note" aria-label="Demo" className="bg-surface-2 px-4 py-2 text-center text-sm text-ink">
+      {DEMO_BANNER}{' '}
+      <a href="https://github.com/Merk87/njord" className="font-semibold underline underline-offset-2 hover:text-accent focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent">
+        Get Njord on GitHub
+      </a>
+    </div>
+  )
+}
+
 export function AppShell({ children }: { children: ReactNode }) {
   const { pathname } = useLocation()
   const { meta, close } = useHousehold()
@@ -32,9 +45,18 @@ export function AppShell({ children }: { children: ReactNode }) {
 
   return (
     <div className="min-h-screen bg-page text-ink">
-      <a href="#content" className="sr-only focus:not-sr-only focus:fixed focus:top-2 focus:left-2 focus:z-50 focus:rounded-control focus:bg-surface focus:px-3 focus:py-2 focus:shadow-float">
+      <a
+        href="#content"
+        onClick={(e) => {
+          // Move focus without touching the address: the demo's router keeps the page after a #.
+          e.preventDefault()
+          document.getElementById('content')?.focus()
+        }}
+        className="sr-only focus:not-sr-only focus:fixed focus:top-2 focus:left-2 focus:z-50 focus:rounded-control focus:bg-surface focus:px-3 focus:py-2 focus:shadow-float"
+      >
         Skip to content
       </a>
+      {isDemo() && <DemoBanner />}
       {wide && (
         <div className="mx-auto flex max-w-[1440px] items-center gap-4 px-6 pt-4 large:px-8">
           <RouterLink href="/" className="shrink-0 rounded-control focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-accent">
@@ -66,7 +88,7 @@ export function AppShell({ children }: { children: ReactNode }) {
           </div>
         </div>
       )}
-      {meta?.is_demo && (
+      {meta?.is_demo && !isDemo() && (
         <div className="mx-auto max-w-[1440px] px-4 pt-3 medium:px-6 large:px-8">
           <p className="rounded-control bg-surface-2 px-4 py-2 text-sm text-ink">
             You are looking at the demo household.{' '}

@@ -2,6 +2,7 @@ import { useState, type ChangeEvent, type FormEvent } from 'react'
 import { api, ApiError } from '../../../api/client'
 import { Button, ErrorText, Input, Label, Select } from '../../../components/ui'
 import { isValidAmount } from '../../../lib/amount'
+import { now } from '../../../lib/clock'
 import { isoDate, longDate } from '../../../lib/dates'
 import { formatMinor } from '../../../lib/money'
 import type { Mortgage, MortgagePdfPlan } from '../../../types'
@@ -40,7 +41,7 @@ export function SetupForm({ m, onSave }: { m: Mortgage; onSave: (day: number, ba
 }
 
 export function MortgageTermForm({ currency, onAdd }: { currency: string; onAdd: (b: { effective_from: string; rate: string; payment: string }) => Promise<boolean> }) {
-  const [from, setFrom] = useState(() => isoDate(new Date()))
+  const [from, setFrom] = useState(() => isoDate(now()))
   const [rate, setRate] = useState('')
   const [payment, setPayment] = useState('')
   const [err, setErr] = useState<string | null>(null)
@@ -66,7 +67,7 @@ export function MortgageTermForm({ currency, onAdd }: { currency: string; onAdd:
 }
 
 export function OverpaymentForm({ currency, onAdd }: { currency: string; onAdd: (b: { on: string; amount: string; note: string }) => Promise<boolean> }) {
-  const [on, setOn] = useState(() => isoDate(new Date()))
+  const [on, setOn] = useState(() => isoDate(now()))
   const [amount, setAmount] = useState('')
   const [note, setNote] = useState('')
   const [err, setErr] = useState<string | null>(null)

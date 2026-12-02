@@ -3,6 +3,7 @@ import { Area, ComposedChart, Line, ReferenceLine, ResponsiveContainer, Tooltip,
 import { api, ApiError } from '../../api/client'
 import { DataTable, TableToggle, useTableView } from '../../components/charts/TableView'
 import { Button, Card, ErrorState, ErrorText, Input, SegmentedControl, Skeleton } from '../../components/ui'
+import { now } from '../../lib/clock'
 import { isoDate, longDate, monthShortYear, monthsBefore } from '../../lib/dates'
 import { typeLabel } from '../../lib/labels'
 import { formatMinor, formatWhole } from '../../lib/money'
@@ -13,7 +14,7 @@ import { usePalette } from '../../theme'
 import type { Forecast, GrowthRow, Overview } from '../../types'
 
 export type Years = '1' | '5' | '10'
-const YEARS: readonly Years[] = ['1', '5', '10']
+export const YEARS: readonly Years[] = ['1', '5', '10']
 
 // "Will we be fine in years?": what happened (solid, to today), the projection (dashed) and the
 // range if growth is one point higher or lower (shaded), with the assumptions beside it.
@@ -22,8 +23,8 @@ export default function ForecastCard() {
   const reduced = useReducedMotion()
   const [years, setYears] = useUrlState<Years>('years', '5', { values: YEARS })
   const months = Number(years) * 12
-  const today = useMemo(() => isoDate(new Date()), [])
-  const start = useMemo(() => isoDate(monthsBefore(new Date(), months)), [months])
+  const today = useMemo(() => isoDate(now()), [])
+  const start = useMemo(() => isoDate(monthsBefore(now(), months)), [months])
   const data = useApi<Forecast>(`/forecast?months=${months}`)
   const history = useApi<Overview>(`/reports/overview?start=${start}&end=${today}`)
   const growth = useApi<GrowthRow[]>('/forecast/assumptions')

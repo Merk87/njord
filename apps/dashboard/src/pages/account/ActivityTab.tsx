@@ -3,6 +3,7 @@ import { useState } from 'react'
 import { api, ApiError } from '../../api/client'
 import { RouterLink } from '../../components/shell/RouterLink'
 import { Badge, Card, EmptyState, ErrorState, ErrorText, Input, MoneyRow, Select, SkeletonRows } from '../../components/ui'
+import { now } from '../../lib/clock'
 import { addMonths, dayMonth, dayMonthLong, monthName, monthOf } from '../../lib/dates'
 import { formatMinor, formatWhole } from '../../lib/money'
 import { useApi } from '../../lib/useApi'
@@ -16,7 +17,7 @@ const MONTH = /^\d{4}-(0[1-9]|1[0-2])$/
 // screens the balance over a year and what is coming up.
 export function ActivityTab({ account, row, wide }: { account: Account; row: AccountRow | null; wide: boolean }) {
   const { get, set } = useQueryState()
-  const current = monthOf(new Date().toISOString())
+  const current = monthOf(now().toISOString())
   // Without a month in the address, open on the month of the newest payment (early in a month the
   // current one is usually empty).
   const newest = useApi<{ total: number; items: Transaction[] }>(`/transactions?account_id=${account.id}&limit=1`)

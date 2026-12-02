@@ -1,6 +1,7 @@
 import { Area, AreaChart, ReferenceLine, ResponsiveContainer, YAxis } from 'recharts'
 import { DataTable, TableToggle, useTableView } from '../../components/charts/TableView'
 import { Card } from '../../components/ui'
+import { now } from '../../lib/clock'
 import { addMonths, monthName, monthOf, monthShortYear } from '../../lib/dates'
 import { formatMinor, formatWhole } from '../../lib/money'
 import { useReducedMotion } from '../../lib/motion'
@@ -13,7 +14,7 @@ export function BalanceLine({ row, buffer, title = 'Balance' }: { row: AccountRo
   const p = usePalette()
   const reduced = useReducedMotion()
   const [table, setTable] = useTableView(`balance-${row.account_id}`)
-  const last = monthOf(row.last_as_of ?? new Date().toISOString())
+  const last = monthOf(row.last_as_of ?? now().toISOString())
   const n = row.sparkline.length
   const sign = row.kind === 'liability' ? -1 : 1
   const points = row.sparkline.map((v, i) => ({ month: addMonths(last, i - (n - 1)), value: v === null ? null : sign * v }))

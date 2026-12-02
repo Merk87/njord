@@ -1,9 +1,14 @@
-name: Landing page
+name: Landing page and demo
 
+# Publishes site/ (the landing page) and, under demo/, the read-only demo: the dashboard showing
+# a synthetic household, recorded from the real backend at build time (scripts/build_demo.sh).
+# If anything fails nothing is deployed, and the last good site stays live.
 on:
   push:
     branches: [main]
-    paths: ['site/**', '.github/workflows/pages.yml']
+    paths: ['site/**', 'apps/**', 'scripts/**', '.github/workflows/pages.yml']
+  schedule:
+    - cron: '0 5 * * 1' # Mondays: keeps the demo's "today" and what is coming up fresh
   workflow_dispatch:
 
 permissions:
@@ -16,16 +21,50 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
+  build:
+    runs-on: ubuntu-latest
+    env:
+      COREPACK_ENABLE_DOWNLOAD_PROMPT: '0'
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-python@v7
+        with:
+          python-version: '3.13'
+      - uses: actions/setup-node@v7
+        with:
+          node-version: '24'
+      - name: Install the backend
+        run: |
+          python -m venv apps/core/.venv
+          apps/core/.venv/bin/pip install --quiet -e 'apps/core[dev]'
+      - name: Install the dashboard
+        working-directory: apps/dashboard
+        run: |
+          corepack enable
+          pnpm install --frozen-lockfile
+      - name: Test the backend
+        working-directory: apps/core
+        run: .venv/bin/pytest -q -p no:warnings
+      - name: Test the dashboard
+        working-directory: apps/dashboard
+        run: |
+          pnpm exec tsc --noEmit
+          pnpm exec vitest run
+      - name: Record and build the demo
+        run: scripts/build_demo.sh _site/demo
+      - name: Add the landing page
+        run: cp -R site/. _site/
+      - uses: actions/configure-pages@v6
+      - uses: actions/upload-pages-artifact@v5
+        with:
+          path: _site
+
   deploy:
+    needs: build
     runs-on: ubuntu-latest
     environment:
       name: github-pages
       url: ${{ steps.deployment.outputs.page_url }}
     steps:
-      - uses: actions/checkout@v7
-      - uses: actions/configure-pages@v6
-      - uses: actions/upload-pages-artifact@v5
-        with:
-          path: site
       - id: deployment
         uses: actions/deploy-pages@v5

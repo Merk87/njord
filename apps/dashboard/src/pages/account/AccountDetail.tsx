@@ -3,6 +3,7 @@ import { useNavigate, useParams } from 'react-router-dom'
 import { PageHeader } from '../../components/shell/PageHeader'
 import { Card, EmptyState, ErrorState, OwnerDots, Skeleton, Tabs, type TabSpec } from '../../components/ui'
 import { RouterLink } from '../../components/shell/RouterLink'
+import { now } from '../../lib/clock'
 import { dayMonthLong, isoDate, monthsBefore } from '../../lib/dates'
 import { useHousehold } from '../../lib/household'
 import { typeLabel } from '../../lib/labels'
@@ -18,7 +19,7 @@ import { HoldingsTab } from './HoldingsTab'
 import { RepaymentTab } from './RepaymentTab'
 
 export type AccountTab = 'activity' | 'repayment' | 'holdings' | 'balances' | 'details'
-const ALL: readonly AccountTab[] = ['activity', 'repayment', 'holdings', 'balances', 'details']
+export const ALL: readonly AccountTab[] = ['activity', 'repayment', 'holdings', 'balances', 'details']
 const LABEL: Record<AccountTab, string> = { activity: 'Activity', repayment: 'Repayment', holdings: 'Holdings', balances: 'Balances', details: 'Details' }
 const ACTIVITY = ['current', 'savings', 'cash_isa', 'credit_card']
 export const HOLDS_SHARES = ['investment', 'stocks_isa']
@@ -44,8 +45,8 @@ export default function AccountDetail() {
   const wide = isWide(useSizeClass())
   const { members } = useHousehold()
   const accounts = useApi<Account[]>('/accounts')
-  const today = useMemo(() => isoDate(new Date()), [])
-  const start = useMemo(() => isoDate(monthsBefore(new Date(), 12)), [])
+  const today = useMemo(() => isoDate(now()), [])
+  const start = useMemo(() => isoDate(monthsBefore(now(), 12)), [])
   const overview = useApi<Overview>(`/reports/overview?start=${start}&end=${today}`)
   const snapshots = useApi<Snapshot[]>(id ? `/snapshots?account_id=${encodeURIComponent(id)}` : null)
   const markets = useApi<MarketsData>('/markets')

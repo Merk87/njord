@@ -10,7 +10,7 @@ Persistent context for anyone (human or coding agent) working in this repo. Read
 - **No custom cryptography.** Use maintained libraries (Argon2id for passwords; an audited AEAD library for encryption).
 - **Read-only banking only.** Never request payment-initiation permissions. Never scrape banking apps or use undocumented private APIs.
 - **No sensitive values in logs**, including amounts, account numbers, tokens and email content.
-- **Do not deploy anything remotely** until Phase 6 is explicitly started.
+- **Do not deploy anything remotely** until Phase 6 is explicitly started. One exception, agreed by the owner: the static demo (synthetic data, no backend) is published on GitHub Pages with the landing page (`scripts/build_demo.sh`, `.github/workflows/pages.yml`). The app itself is not deployed anywhere until Phase 6.
 - **Licence: AGPL-3.0-only** (ADR 0006). Dependencies must be AGPL-compatible. GPL-2.0-only is not. Check a dependency's exact licence before adding it.
 
 ## Approved decisions

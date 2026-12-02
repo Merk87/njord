@@ -6,6 +6,8 @@ import { useAuth } from '../../auth'
 import { PageHeader } from '../../components/shell/PageHeader'
 import { RouterLink } from '../../components/shell/RouterLink'
 import { Button, Card, ConfirmDelete, ErrorText, Input, Label, MoneyRow, PersonMark, SegmentedControl, Select } from '../../components/ui'
+import { isDemo, NOTHING_SAVED } from '../../demo/mode'
+import { now } from '../../lib/clock'
 import { isoDate, longDate } from '../../lib/dates'
 import { useHousehold } from '../../lib/household'
 import { CURRENCIES } from '../../lib/money'
@@ -14,7 +16,7 @@ import { isWide, useSizeClass } from '../../lib/useUrlState'
 import { useTheme, type ThemePreference } from '../../theme'
 import type { FxRate } from '../../types'
 
-const SECTIONS = [
+export const SECTIONS = [
   { id: 'household', title: 'Household and people', hint: 'Who shares the money' },
   { id: 'appearance', title: 'Appearance', hint: 'Light or dark, reporting currency' },
   { id: 'rates', title: 'Exchange rates', hint: 'Rates for other currencies' },
@@ -132,7 +134,7 @@ function Appearance() {
 // Exchange rates (moved from the old Settings page).
 function Rates() {
   const rates = useApi<FxRate[]>('/fx-rates')
-  const [date, setDate] = useState(() => isoDate(new Date()))
+  const [date, setDate] = useState(() => isoDate(now()))
   const [base, setBase] = useState('USD')
   const [rate, setRate] = useState('')
   const [error, setError] = useState<string | null>(null)
@@ -218,14 +220,28 @@ function YourData() {
   return (
     <Card title="Your data">
       <p className="text-sm text-ink">Everything stays on this computer.</p>
-      <div className="mt-3 flex flex-wrap gap-3 text-sm">
-        <a className="rounded-control border border-line bg-surface px-3.5 py-2 font-semibold text-ink hover:bg-surface-2" href="/api/export/json" download>
-          Export JSON
-        </a>
-        <a className="rounded-control border border-line bg-surface px-3.5 py-2 font-semibold text-ink hover:bg-surface-2" href="/api/export/csv" download>
-          Export CSV
-        </a>
-      </div>
+      {isDemo() ? (
+        <>
+          <div className="mt-3 flex flex-wrap gap-3 text-sm">
+            <Button variant="ghost" disabled>
+              Export JSON
+            </Button>
+            <Button variant="ghost" disabled>
+              Export CSV
+            </Button>
+          </div>
+          <p className="mt-2 text-[13px] text-muted">{NOTHING_SAVED}</p>
+        </>
+      ) : (
+        <div className="mt-3 flex flex-wrap gap-3 text-sm">
+          <a className="rounded-control border border-line bg-surface px-3.5 py-2 font-semibold text-ink hover:bg-surface-2" href="/api/export/json" download>
+            Export JSON
+          </a>
+          <a className="rounded-control border border-line bg-surface px-3.5 py-2 font-semibold text-ink hover:bg-surface-2" href="/api/export/csv" download>
+            Export CSV
+          </a>
+        </div>
+      )}
       <div className="mt-5 space-y-2 text-sm text-muted">
         <p>Encrypted backups are made from the command line so the passphrase never passes through the browser:</p>
         <CopyLine text="python -m njord.cli backup --out ~/backups/njord.njordbak" />
@@ -255,9 +271,11 @@ function Security() {
         </p>
       )}
       <p className="mt-2 text-[13px] text-muted">A session ends when you sign out or after a fixed number of hours. Njord cannot change a password yet; new sign-ins are made with the command line (`create-user`).</p>
-      <Button variant="ghost" className="mt-3" onClick={() => void signOut()}>
-        Sign out
-      </Button>
+      {!isDemo() && (
+        <Button variant="ghost" className="mt-3" onClick={() => void signOut()}>
+          Sign out
+        </Button>
+      )}
     </Card>
   )
 }

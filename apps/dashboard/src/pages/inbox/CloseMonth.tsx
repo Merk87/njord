@@ -12,7 +12,7 @@ import { StepAdd, StepCheck } from './StepStatements'
 import { loadStep, saveStep } from './store'
 import { addedBy, importLabel, plural, totals, useStatements } from './useStatements'
 
-const STEPS = ['1', '2', '3', '4'] as const
+export const STEPS = ['1', '2', '3', '4'] as const
 const MONTH = /^\d{4}-(0[1-9]|1[0-2])$/
 
 // Close the month: the month-end routine in one guided flow. Nothing is saved until

@@ -2,6 +2,7 @@ import { useState, type FormEvent } from 'react'
 import { api, ApiError } from '../../api/client'
 import { Badge, Button, Card, ConfirmDelete, ErrorState, ErrorText, Input, Label, Modal, Select, SkeletonRows } from '../../components/ui'
 import { isValidAmount } from '../../lib/amount'
+import { now } from '../../lib/clock'
 import { isoDate, longDate } from '../../lib/dates'
 import { formatMinor, plainAmount } from '../../lib/money'
 import { evenShares, parsePercent } from '../../lib/shares'
@@ -95,7 +96,7 @@ function AddFlow({ accounts, members, onSubmit }: { accounts: Account[]; members
   const [amount, setAmount] = useState('')
   const [frequency, setFrequency] = useState('monthly')
   const [day, setDay] = useState('1')
-  const [start, setStart] = useState(() => isoDate(new Date()))
+  const [start, setStart] = useState(() => isoDate(now()))
   const [end, setEnd] = useState('')
   const [target, setTarget] = useState('none')
   const [who, setWho] = useState(EVERYONE)

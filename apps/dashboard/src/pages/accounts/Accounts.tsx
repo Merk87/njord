@@ -4,6 +4,7 @@ import Sparkline from '../../components/Sparkline'
 import { PageHeader } from '../../components/shell/PageHeader'
 import { RouterLink } from '../../components/shell/RouterLink'
 import { Badge, Button, Card, EmptyState, ErrorState, Meter, OwnerDots, SegmentedControl, SkeletonRows } from '../../components/ui'
+import { now } from '../../lib/clock'
 import { dayMonth, isoDate, monthName, monthsBefore, shortDate } from '../../lib/dates'
 import { useHousehold, type CloseStatus } from '../../lib/household'
 import { typeLabel } from '../../lib/labels'
@@ -94,8 +95,8 @@ export default function Accounts() {
   const [addParam, setAddParam] = useUrlState('add', '')
   const [addingLocal, setAdding] = useState(false)
   const adding = addingLocal || addParam === '1'
-  const today = useMemo(() => isoDate(new Date()), [])
-  const start = useMemo(() => isoDate(monthsBefore(new Date(), 12)), [])
+  const today = useMemo(() => isoDate(now()), [])
+  const start = useMemo(() => isoDate(monthsBefore(now(), 12)), [])
   const overview = useApi<Overview>(`/reports/overview?${new URLSearchParams({ view, start, end: today })}`)
   const accounts = useApi<Account[]>('/accounts')
   const rates = useApi<FxRate[]>('/fx-rates')

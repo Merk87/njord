@@ -2,6 +2,7 @@ import { useState, type FormEvent } from 'react'
 import { api, ApiError } from '../../api/client'
 import { Badge, Button, Card, ConfirmDelete, EmptyState, ErrorState, ErrorText, Input, Label, Meter, Modal, Select, SkeletonRows } from '../../components/ui'
 import { isValidAmount } from '../../lib/amount'
+import { now } from '../../lib/clock'
 import { isoDate, monthShortYear } from '../../lib/dates'
 import { formatWhole } from '../../lib/money'
 import { useApi } from '../../lib/useApi'
@@ -13,7 +14,7 @@ export default function Goals({ adding, onAdding }: { adding: boolean; onAdding:
   const [error, setError] = useState<string | null>(null)
   const [name, setName] = useState('')
   const [target, setTarget] = useState('')
-  const [date, setDate] = useState(() => isoDate(new Date(new Date().getFullYear() + 1, new Date().getMonth(), 28)))
+  const [date, setDate] = useState(() => isoDate(new Date(now().getFullYear() + 1, now().getMonth(), 28)))
   const [account, setAccount] = useState('none')
   const [current, setCurrent] = useState('0')
   const assets = (accounts.data ?? []).filter((a) => a.kind === 'asset' && a.status === 'active')

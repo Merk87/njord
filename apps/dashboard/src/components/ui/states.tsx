@@ -1,5 +1,6 @@
 import clsx from 'clsx'
 import type { ReactNode } from 'react'
+import { isDemo, NOT_IN_DEMO } from '../../demo/mode'
 import type { LinkComponent } from './nav'
 
 // The states every tile handles: loading, empty and error. Loading keeps the tile's
@@ -51,8 +52,15 @@ export function EmptyState({ children, action, link: Link = A, className }: { ch
 export function ErrorState({ onRetry, message, className }: { onRetry: () => void; message?: string; className?: string }) {
   return (
     <div role="alert" className={clsx('flex flex-wrap items-center gap-3 py-2', className)}>
-      <p className="text-sm text-ink">Could not load this.</p>
-      {message && <p className="sr-only">{message}</p>}
+      {isDemo() ? (
+        // In the demo a tile fails only when its answer was never recorded: say so plainly.
+        <p className="text-sm text-ink">{NOT_IN_DEMO}</p>
+      ) : (
+        <>
+          <p className="text-sm text-ink">Could not load this.</p>
+          {message && <p className="sr-only">{message}</p>}
+        </>
+      )}
       <button type="button" onClick={onRetry} className={actionStyle}>
         Try again
       </button>

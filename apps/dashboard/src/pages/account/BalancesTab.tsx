@@ -3,6 +3,7 @@ import { api, ApiError } from '../../api/client'
 import ForeignCard from '../../components/markets/ForeignCard'
 import { Badge, Button, Card, ConfirmDelete, EmptyState, ErrorState, ErrorText, Input, Label, SkeletonRows } from '../../components/ui'
 import { isValidAmount } from '../../lib/amount'
+import { now } from '../../lib/clock'
 import { isoDate, longDate } from '../../lib/dates'
 import { formatMinor } from '../../lib/money'
 import { useApi } from '../../lib/useApi'
@@ -18,7 +19,7 @@ export function BalancesTab({ account, onChanged }: { account: Account; onChange
   const history = useApi<Snapshot[]>(`/snapshots?account_id=${account.id}`)
   const markets = useApi<MarketsData>(account.currency !== 'GBP' ? '/markets' : null)
   const { get, set } = useQueryState()
-  const [date, setDate] = useState(() => isoDate(new Date()))
+  const [date, setDate] = useState(() => isoDate(now()))
   const [amount, setAmount] = useState('')
   const [error, setError] = useState<string | null>(null)
   const [saved, setSaved] = useState(false)

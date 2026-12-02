@@ -2,6 +2,7 @@ import { useState } from 'react'
 import { api, ApiError } from '../../api/client'
 import OwnerShares, { isCompleteOwnership, type ShareValues } from '../../components/OwnerShares'
 import { Badge, Button, Card, ConfirmDelete, ErrorText } from '../../components/ui'
+import { now } from '../../lib/clock'
 import { isoDate, longDate } from '../../lib/dates'
 import { typeLabel } from '../../lib/labels'
 import { formatMinor } from '../../lib/money'
@@ -115,7 +116,7 @@ export function DetailsTab({ account, members, onChanged, onDeleted }: { account
               <div className="mt-2 flex gap-2">
                 {confirming ? (
                   <>
-                    <Button variant="danger" onClick={() => void run(() => api.post(`/accounts/${account.id}/close`, { on: isoDate(new Date()) }), 'Account closed.').then(() => setConfirming(false))}>
+                    <Button variant="danger" onClick={() => void run(() => api.post(`/accounts/${account.id}/close`, { on: isoDate(now()) }), 'Account closed.').then(() => setConfirming(false))}>
                       Confirm close
                     </Button>
                     <Button variant="ghost" onClick={() => setConfirming(false)}>

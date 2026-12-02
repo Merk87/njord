@@ -3,6 +3,7 @@ import { PageHeader } from '../../components/shell/PageHeader'
 import { RouterLink } from '../../components/shell/RouterLink'
 import { SearchBox } from '../../components/search/SearchBox'
 import { AttentionBanner, Card, ErrorState, Skeleton } from '../../components/ui'
+import { now } from '../../lib/clock'
 import { isoDate, monthName, monthsBefore } from '../../lib/dates'
 import { useHousehold, useCloseStatus, type CloseStatus } from '../../lib/household'
 import { useApi } from '../../lib/useApi'
@@ -42,6 +43,9 @@ export function attentionItems(close: CloseStatus | null, overview: OverviewData
 }
 
 // The household at a glance.
+// Searches offered under the search box (the demo records their answers).
+export const SEARCH_SUGGESTIONS = ['Food', 'Mortgage']
+
 export default function Overview() {
   const size = useSizeClass()
   const wide = isWide(size)
@@ -51,9 +55,9 @@ export default function Overview() {
   const [chart, setChart] = useUrlState<HeroChart>('chart', 'net', { values: ['net', 'both'] })
   const [range, setRange] = useUrlState<HeroRange>('range', '1Y', { values: RANGES })
   const [flow, setFlow] = useUrlState<FlowPeriod>('flow', 'latest', { values: FLOW_PERIODS })
-  const today = useMemo(() => isoDate(new Date()), [])
-  const start = useMemo(() => isoDate(monthsBefore(new Date(), RANGE_MONTHS[range])), [range])
-  const recent = useMemo(() => isoDate(monthsBefore(new Date(), 2)), [])
+  const today = useMemo(() => isoDate(now()), [])
+  const start = useMemo(() => isoDate(monthsBefore(now(), RANGE_MONTHS[range])), [range])
+  const recent = useMemo(() => isoDate(monthsBefore(now(), 2)), [])
 
   const overview = useApi<OverviewData>(`/reports/overview?${new URLSearchParams({ view, start, end: today })}`)
   const accounts = useApi<Account[]>('/accounts')
@@ -109,7 +113,7 @@ export default function Overview() {
       <h1 className="sr-only">Overview</h1>
       <SearchBox
         placeholder="Search accounts, payees and pages"
-        suggestions={['Food', 'Mortgage', ...(close.data && !close.data.closed ? [closeLabel(close.data)] : [])]}
+        suggestions={[...SEARCH_SUGGESTIONS, ...(close.data && !close.data.closed ? [closeLabel(close.data)] : [])]}
         shortcuts={shortcuts}
         className="mb-4"
       />

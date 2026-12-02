@@ -1,5 +1,6 @@
 import { useEffect, useState, type FormEvent } from 'react'
 import { api, ApiError } from '../../api/client'
+import { now } from '../../lib/clock'
 import { isoDate, longDate } from '../../lib/dates'
 import { Button, ErrorText, Input, Label, Select } from '../ui'
 
@@ -20,7 +21,7 @@ function Choice({ name, value, label, checked, onChange }: { name: string; value
 // schedule split into blocks. What you pick decides which fields appear; one button adds it.
 export default function AddShares({ places, onAdded, onClose }: { places: { id: number; name: string; currency: string }[]; onAdded: () => void; onClose: () => void }) {
   const [f, setF] = useState({
-    account_id: '', ticker: '', kind: 'open_market', mode: 'buy' as Mode, shares: '', date: isoDate(new Date()),
+    account_id: '', ticker: '', kind: 'open_market', mode: 'buy' as Mode, shares: '', date: isoDate(now()),
     price: '', grant_date: '', grant_price: '', every: '12', split: 'equal', blocks: '3', percents: '',
   })
   const [lots, setLots] = useState<Block[] | null>(null)
@@ -30,7 +31,7 @@ export default function AddShares({ places, onAdded, onClose }: { places: { id: 
   const rsu = f.kind === 'rsu'
   const schedule = f.mode === 'schedule'
   const unvested = f.mode === 'unvested'
-  const today = isoDate(new Date())
+  const today = isoDate(now())
 
   const grant = rsu && f.mode !== 'sell'
   const grantBody = { grant_date: grant && f.grant_date ? f.grant_date : undefined, grant_price: grant && f.grant_price.trim() ? f.grant_price.trim() : undefined }
