@@ -27,7 +27,7 @@ const flow = {
   owners: [{ member_id: 1, member_name: 'Alex', share_bp: 5000 }, { member_id: 2, member_name: 'Sam', share_bp: 5000 }],
   monthly_equivalent_minor: 65000, recent: [{ period: '2026-11', planned_minor: 65000, actual_minor: null }],
 }
-const goal = { id: 2, name: 'Deposit', target_minor: 2000000, target_date: '2027-12-28', account_id: 1, account_name: 'Tidewell pot', current_minor: 100000, months: 13, projected_minor: 500000, shortfall_minor: 1500000, extra_monthly_minor: 115000, required_monthly_minor: 146000, on_track: false }
+const goal = { id: 2, name: 'Deposit', goal_currency: 'GBP', goal_target_minor: 2000000, currency: 'GBP', rate_missing: false, target_minor: 2000000, target_date: '2027-12-28', account_id: 1, account_name: 'Tidewell pot', current_minor: 100000, months: 13, projected_minor: 500000, shortfall_minor: 1500000, extra_monthly_minor: 115000, required_monthly_minor: 146000, on_track: false }
 
 const ranged = {
   ...forecast,
@@ -44,7 +44,7 @@ beforeEach(() => {
   vi.mocked(api.get).mockImplementation(async (path: string) => {
     if (path.startsWith('/forecast/assumptions')) return assumptions
     if (path.startsWith('/forecast')) return ranged
-    if (path === '/goals') return [goal, { ...goal, id: 3, name: 'Holiday', on_track: true, projected_minor: 300000, target_minor: 250000 }]
+    if (path === '/goals') return [goal, { ...goal, id: 3, name: 'Holiday', on_track: true, projected_minor: 300000, target_minor: 250000, goal_target_minor: 250000 }]
     if (path === '/flows') return [flow]
     if (path === '/accounts') return accounts
     if (path === '/members') return members
@@ -111,6 +111,22 @@ describe('Plan', () => {
     expect(screen.getByRole('region', { name: 'Holiday' })).toHaveTextContent('On track: it reaches £3,000 by then.')
   })
 
+  it('shows a goal made in another currency in its own, weighed in the general one, or says a rate is missing', async () => {
+    const other = [
+      { ...goal, goal_currency: 'EUR', goal_target_minor: 2300000 },
+      { ...goal, id: 4, name: 'Car', goal_currency: 'USD', goal_target_minor: 1000000, rate_missing: true, target_minor: null, current_minor: null, on_track: null },
+    ]
+    const base = vi.mocked(api.get).getMockImplementation()!
+    vi.mocked(api.get).mockImplementation(async (path: string) => (path === '/goals' ? other : base(path)))
+    renderAt(<PlanPage />, '/plan?tab=goals')
+    const deposit = await screen.findByRole('region', { name: 'Deposit' })
+    expect(deposit).toHaveTextContent('€23,000 by')
+    expect(deposit).toHaveTextContent('Made in EUR; weighed in GBP at today’s rate.')
+    const car = screen.getByRole('region', { name: 'Car' })
+    expect(car).toHaveTextContent('There is no USD to GBP rate yet')
+    expect(within(car).getByRole('link', { name: 'Exchange rates' })).toHaveAttribute('href', '/settings/rates')
+  })
+
   it('adds a goal from a dialog', async () => {
     vi.mocked(api.post).mockResolvedValue({ id: 9 })
     renderAt(<PlanPage />, '/plan?tab=goals')
@@ -131,6 +147,23 @@ describe('Plan', () => {
     expect(card).toHaveTextContent('Monthly on day 1')
     await userEvent.click(within(card).getByRole('button', { name: /mark rent received 2026-11 received/i }))
     await waitFor(() => expect(api.put).toHaveBeenCalledWith('/flows/5/entries/2026-11', { amount: '650.00' }))
+  })
+
+  it('takes the currency of the account a flow goes into, any currency', async () => {
+    const withEuro = [...accounts, { id: 7, institution: 'Banco', name: 'Euro current', currency: 'EUR', status: 'active', type: 'current', kind: 'asset', owners: [] }]
+    const base = vi.mocked(api.get).getMockImplementation()!
+    vi.mocked(api.get).mockImplementation(async (path: string) => (path === '/accounts' ? withEuro : base(path)))
+    vi.mocked(api.post).mockResolvedValue({ id: 9 })
+    renderAt(<PlanPage />, '/plan?tab=scheduled')
+    await screen.findByText('Rent received')
+    await userEvent.click(screen.getByRole('button', { name: 'Add scheduled money' }))
+    const dialog = screen.getByRole('dialog', { name: 'Add scheduled money' })
+    await userEvent.type(within(dialog).getByLabelText('Name'), 'Phone in Spain')
+    await userEvent.selectOptions(within(dialog).getByLabelText('Where it goes'), 'Euro current (Banco)')
+    await userEvent.type(within(dialog).getByLabelText('Amount (EUR)'), '20.00')
+    await userEvent.click(within(dialog).getByRole('button', { name: 'Add' }))
+    await waitFor(() => expect(api.post).toHaveBeenCalled())
+    expect(vi.mocked(api.post).mock.calls[0][1]).toMatchObject({ name: 'Phone in Spain', currency: 'EUR', account_id: 7 })
   })
 
   it('adds income that appears in no account, shared equally by default (moved)', async () => {

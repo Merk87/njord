@@ -5,6 +5,7 @@ import { now } from '../../lib/clock'
 import { addMonths, isoDate, monthName, monthOf, monthShortYear } from '../../lib/dates'
 import { formatMinor, formatWhole } from '../../lib/money'
 import { useReducedMotion } from '../../lib/motion'
+import { useHousehold } from '../../lib/household'
 import { usePalette } from '../../theme'
 import type { AccountRow } from '../../types'
 
@@ -12,6 +13,7 @@ import type { AccountRow } from '../../types'
 // the account has one, and the lowest point in words.
 export function BalanceLine({ row, buffer, title = 'Balance' }: { row: AccountRow; buffer: number | null; title?: string }) {
   const p = usePalette()
+  const { currency } = useHousehold()
   const reduced = useReducedMotion()
   const [table, setTable] = useTableView(`balance-${row.account_id}`)
   const last = monthOf(row.last_as_of ?? isoDate(now()))
@@ -21,7 +23,7 @@ export function BalanceLine({ row, buffer, title = 'Balance' }: { row: AccountRo
   const known = points.filter((x): x is { month: string; value: number } => x.value !== null)
   if (known.length < 2) return null
   const lowest = known.reduce((a, b) => (b.value < a.value ? b : a))
-  const c = 'GBP'
+  const c = currency // the balances are converted into the general currency
   return (
     <Card title={title} subtitle="12 months">
       {table ? (

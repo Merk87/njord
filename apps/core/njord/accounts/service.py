@@ -12,7 +12,10 @@ from njord.models import (
     BankTransaction,
     HouseholdMember,
     Institution,
+    MortgageOverpayment,
+    MortgageTerm,
     Position,
+    SavingsTerm,
     ScheduledFlow,
 )
 from njord.money import BASIS_POINTS, CURRENCY_EXPONENT
@@ -132,6 +135,43 @@ def usage(s: Session, account_id: int) -> dict[str, int]:
         "positions": count(Position),
         "flows": count(ScheduledFlow),
     }
+
+
+class AccountInUse(AccountError):
+    """The account holds figures in its currency, so its currency cannot change."""
+
+
+def set_currency(s: Session, account_id: int, currency: str) -> Account:
+    """A new currency, only while nothing is stored in the old one (a different currency is a
+    different account: its balances, payments and terms would all change meaning)."""
+    account = s.get(Account, account_id)
+    if account is None:
+        raise NotFound("no such account")
+    if currency not in CURRENCY_EXPONENT:
+        raise AccountError(f"unknown currency: {currency!r}")
+    held = usage(s, account_id)
+    terms = sum(
+        s.scalar(select(func.count()).select_from(model).where(model.account_id == account_id)) or 0
+        for model in (MortgageTerm, MortgageOverpayment, SavingsTerm)
+    )
+    stored = [
+        what
+        for what, n in (
+            ("balances", held["snapshots"]),
+            ("payments", held["transactions"]),
+            ("share positions", held["positions"]),
+            ("rates or terms", terms),
+        )
+        if n
+    ]
+    if stored:
+        raise AccountInUse(
+            f"{account.name} already holds {', '.join(stored)} in {account.currency}: "
+            "add a new account in the other currency instead"
+        )
+    account.currency = currency
+    s.flush()
+    return account
 
 
 def delete_account(s: Session, account_id: int) -> None:

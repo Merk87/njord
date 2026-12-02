@@ -7,6 +7,7 @@ import { parsePercent } from '../../../lib/shares'
 import { useApi } from '../../../lib/useApi'
 import type { Account, Institution, Member } from '../../../types'
 import { ACCOUNT_TYPES } from '../../../lib/labels'
+import { useHousehold } from '../../../lib/household'
 
 // The add-account form and the delete dialog.
 
@@ -76,7 +77,8 @@ export function AddAccountForm({ members, onAdded }: { members: Member[]; onAdde
   const [newInstitution, setNewInstitution] = useState('')
   const [name, setName] = useState('')
   const [type, setType] = useState('current')
-  const [currency, setCurrency] = useState('GBP')
+  const { currency: general } = useHousehold()
+  const [currency, setCurrency] = useState(general) // a new account starts in the general currency
   const [shares, setShares] = useState<ShareValues | null>(null)
   const [error, setError] = useState<string | null>(null)
   const [busy, setBusy] = useState(false)

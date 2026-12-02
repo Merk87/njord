@@ -19,6 +19,7 @@ from njord.api.routers import (
     flow,
     flows,
     forecast,
+    household_settings,
     imports,
     inbox,
     ledger,
@@ -178,6 +179,7 @@ def create_app(
         markets,
         close,
         search,
+        household_settings,
         setup,
     ):
         app.include_router(module.router, prefix="/api")

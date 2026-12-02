@@ -38,9 +38,6 @@ class Entry:
     overridden: bool = False
 
 
-PLAN_CURRENCY = "GBP"  # the plan is in pounds; foreign balances are converted
-
-
 def _current_accounts(s: Session) -> list[Account]:
     return list(
         s.scalars(
@@ -138,13 +135,15 @@ def _card_items(s: Session, current_ids: set[int], txs: list[Tx]) -> list[Item]:
     return out
 
 
-def _flow_items(s: Session, current_ids: set[int], as_of: date) -> list[tuple[Item, str]]:
+def _flow_items(
+    s: Session, current_ids: set[int], as_of: date, currency: str
+) -> list[tuple[Item, str]]:
     out = []
     for flow in all_flows(s):
         if (
             flow.account_id not in current_ids
             or flow.frequency != "monthly"
-            or flow.currency != "GBP"
+            or flow.currency != currency
         ):
             continue
         if flow.end_date is not None and flow.end_date < as_of:
@@ -170,7 +169,7 @@ def _flow_items(s: Session, current_ids: set[int], as_of: date) -> list[tuple[It
     return out
 
 
-def _entries(s: Session, as_of: date, accounts: list[Account]) -> list[Entry]:
+def _entries(s: Session, as_of: date, accounts: list[Account], currency: str) -> list[Entry]:
     current_ids = {a.id for a in accounts}
     txs = [
         Tx(t.account_id, t.posted_on, t.amount_minor, t.description)
@@ -185,7 +184,7 @@ def _entries(s: Session, as_of: date, accounts: list[Account]) -> list[Entry]:
     ]
     members = name_words(list(s.scalars(select(HouseholdMember.name))))
     detected = detect(txs, as_of, members)
-    flows = _flow_items(s, current_ids, as_of)
+    flows = _flow_items(s, current_ids, as_of, currency)
     entries: list[Entry] = []
     for item in detected:
         similar = [
@@ -289,16 +288,18 @@ def _serialise(
     }
 
 
-def build(s: Session, as_of: date, days: int) -> dict:
+def build(s: Session, as_of: date, days: int, currency: str = "GBP") -> dict:
+    """The cash plan in `currency` (the general currency): accounts in it plan their payments;
+    accounts in another currency add their balance, converted at the rate of the day."""
     everything = _current_accounts(s)
-    pounds = [a for a in everything if a.currency == PLAN_CURRENCY]
+    home = [a for a in everything if a.currency == currency]
     buffers = {b.account_id: b.buffer_minor for b in s.scalars(select(PlannerBuffer))}
     notes: list[str] = []
     states: list[AccountState] = []
     openings: dict[int, date | None] = {}
     conversion: dict[int, tuple[int, str, date]] = {}  # native balance, rate text, rate date
-    # Payments are read from the accounts held in pounds; a foreign account only adds its balance.
-    entries = _entries(s, as_of, pounds)
+    # Payments are read from the accounts in the plan's currency; another only adds its balance.
+    entries = _entries(s, as_of, home, currency)
     pays_something = {
         e.item.account_id for e in entries if e.item.direction == "out" and not e.ignored
     }
@@ -306,16 +307,16 @@ def build(s: Session, as_of: date, days: int) -> dict:
     for a in everything:
         point = balance_as_of(s, a.id, as_of)
         opening = point.amount_minor if point else 0
-        if a.currency != PLAN_CURRENCY:
-            rate = fx_rate_as_of(s, a.currency, PLAN_CURRENCY, as_of)
+        if a.currency != currency:
+            rate = fx_rate_as_of(s, a.currency, currency, as_of)
             if rate is None:
                 notes.append(
-                    f"{a.name} is in {a.currency} and there is no {a.currency}/{PLAN_CURRENCY} "
+                    f"{a.name} is in {a.currency} and there is no {a.currency}/{currency} "
                     "rate yet, so it is left out of the plan."
                 )
                 continue
             conversion[a.id] = (opening, format_rate(rate.rate_scaled), rate.as_of)
-            opening = convert(opening, a.currency, PLAN_CURRENCY, rate.rate_scaled)
+            opening = convert(opening, a.currency, currency, rate.rate_scaled)
         accounts.append(a)
         openings[a.id] = point.as_of if point else None
         if point is None:
@@ -334,8 +335,17 @@ def build(s: Session, as_of: date, days: int) -> dict:
                 buffers.get(a.id, DEFAULT_BUFFER if a.id in pays_something else 0),
             )
         )
+    # Payments are planned in one currency; moving money across currencies is not suggested.
+    others = {a.id for a in accounts if a.currency != currency}
+    for flow in all_flows(s):
+        if flow.account_id in others and (flow.end_date is None or flow.end_date >= as_of):
+            notes.append(
+                f"'{flow.name}' is in {flow.currency}: the plan only adds that account's "
+                f"balance, and plans payments in {currency}."
+            )
     plan = build_plan(states, [e.item for e in entries if not e.ignored], as_of, days)
     result = _serialise(plan, entries, notes, {a.id: a.name for a in accounts})
+    result["currency"] = currency
     currencies = {a.id: a.currency for a in accounts}
     for row in result["accounts"]:
         account_id = row["account_id"]

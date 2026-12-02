@@ -14,7 +14,8 @@ export const DAYS: readonly Days[] = ['30', '60', '90']
 // "Will we dip below the buffer, and when?": the account's balance day by day as a step line (if
 // nothing is moved, and dashed after the suggested move), the buffer as a line, the lowest point
 // labelled, and the payments as ticks under the axis. Every figure comes from the planner.
-export function DayByDay({ a, days, onDays, moved }: { a: PlannerAccount; days: Days; onDays: (d: Days) => void; moved: boolean }) {
+// `c` is the plan's currency (the general one): every balance here is converted into it.
+export function DayByDay({ a, c, days, onDays, moved }: { a: PlannerAccount; c: string; days: Days; onDays: (d: Days) => void; moved: boolean }) {
   const p = usePalette()
   const reduced = useReducedMotion()
   const [table, setTable] = useTableView(`cash-${a.account_id}`)
@@ -28,7 +29,6 @@ export function DayByDay({ a, days, onDays, moved }: { a: PlannerAccount; days: 
   const last = before[before.length - 1]?.on
   const span = first && last ? Date.parse(last) - Date.parse(first) : 0
   const ticks = a.events.filter((e) => e.kind === 'item')
-  const c = 'GBP'
 
   return (
     <Card title={`${a.name}, day by day`} action={<SegmentedControl label="Days ahead" options={DAYS.map((d) => ({ value: d, label: `${d} days` }))} value={days} onChange={onDays} />}>

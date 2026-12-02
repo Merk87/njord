@@ -14,12 +14,13 @@ import { useApi } from '../../lib/useApi'
 import { isWide, useSizeClass } from '../../lib/useUrlState'
 import { useTheme, type ThemePreference } from '../../theme'
 import type { FxRate } from '../../types'
+import { GeneralCurrency } from './GeneralCurrency'
 import { HouseholdPeople } from './People'
 import { SignInSecurity } from './Security'
 
 export const SECTIONS = [
   { id: 'household', title: 'Household and people', hint: 'Who shares the money' },
-  { id: 'appearance', title: 'Appearance', hint: 'Light or dark, reporting currency' },
+  { id: 'appearance', title: 'Appearance and currency', hint: 'Light or dark, the general currency' },
   { id: 'rates', title: 'Exchange rates', hint: 'Rates for other currencies' },
   { id: 'data', title: 'Your data', hint: 'Downloads and backups' },
   { id: 'security', title: 'Sign-in and security', hint: 'Who is signed in, signing out' },
@@ -87,37 +88,34 @@ export default function SettingsPage() {
 
 function Appearance() {
   const { preference, setPreference } = useTheme()
-  const { currency } = useHousehold()
   return (
-    <Card title="Appearance">
-      <div className="space-y-4">
-        <div>
-          <p className="mb-2 text-sm text-ink">Theme</p>
-          <SegmentedControl<ThemePreference>
-            label="Theme"
-            options={[
-              { value: 'system', label: 'Match this device' },
-              { value: 'light', label: 'Light' },
-              { value: 'dark', label: 'Dark' },
-            ]}
-            value={preference}
-            onChange={setPreference}
-          />
-        </div>
-        <div>
-          <p className="text-sm text-ink">Reporting currency</p>
-          <p className="text-small text-muted">{currency}. Every total is shown in it; other currencies are converted at the rate of their own date. It is set when Njord is installed.</p>
-        </div>
-      </div>
-    </Card>
+    <div className="space-y-4">
+      <Card title="Appearance">
+        <p className="mb-2 text-sm text-ink">Theme</p>
+        <SegmentedControl<ThemePreference>
+          label="Theme"
+          options={[
+            { value: 'system', label: 'Match this device' },
+            { value: 'light', label: 'Light' },
+            { value: 'dark', label: 'Dark' },
+          ]}
+          value={preference}
+          onChange={setPreference}
+        />
+      </Card>
+      <GeneralCurrency />
+    </div>
   )
 }
 
 // Exchange rates.
 function Rates() {
   const rates = useApi<FxRate[]>('/fx-rates')
+  const { currency } = useHousehold() // rates are typed into the general currency
   const [date, setDate] = useState(() => isoDate(now()))
-  const [base, setBase] = useState('USD')
+  const [chosenBase, setBase] = useState<string | null>(null)
+  const others = CURRENCIES.filter((c) => c !== currency)
+  const base = chosenBase && chosenBase !== currency ? chosenBase : others.includes('USD') ? 'USD' : others[0]
   const [rate, setRate] = useState('')
   const [error, setError] = useState<string | null>(null)
 
@@ -125,7 +123,7 @@ function Rates() {
     event.preventDefault()
     setError(null)
     try {
-      await api.post('/fx-rates', { as_of: date, base, quote: 'GBP', rate })
+      await api.post('/fx-rates', { as_of: date, base, quote: currency, rate })
       setRate('')
       rates.reload()
     } catch (e) {
@@ -150,12 +148,12 @@ function Rates() {
         </Label>
         <Label text="From currency">
           <Select value={base} onChange={(e) => setBase(e.target.value)}>
-            {CURRENCIES.filter((c) => c !== 'GBP').map((c) => (
+            {others.map((c) => (
               <option key={c}>{c}</option>
             ))}
           </Select>
         </Label>
-        <Label text="Rate (GBP per 1 unit)">
+        <Label text={`Rate (${currency} per 1 unit)`}>
           <Input kind="fx" value={rate} onChange={(e) => setRate(e.target.value)} placeholder="0.79" required />
         </Label>
         <Button type="submit">Save rate</Button>

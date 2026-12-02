@@ -77,6 +77,12 @@ function Row({ r, account, members, ctx, compact }: { r: AccountRow; account?: A
           <span className={clsx('figure block text-sm', value !== null && value < 0 ? 'text-ink' : 'text-ink')}>
             {value !== null ? formatMinor(value, ctx.reporting) : r.native_balance !== null ? formatMinor(r.native_balance, r.currency) : '–'}
           </span>
+          {/* Converted into the general currency: the amount the account actually holds, small. */}
+          {value !== null && r.currency !== ctx.reporting && r.native_balance !== null && (
+            <span data-native className="figure block text-label text-muted">
+              {formatMinor(r.kind === 'liability' ? -r.native_balance : r.native_balance, r.currency)}
+            </span>
+          )}
           {compact && r.last_as_of && <span className="block text-label text-muted">{dayMonth(r.last_as_of)}</span>}
         </span>
         {!compact && <span className="w-14 shrink-0 text-right text-small text-muted">{r.last_as_of ? dayMonth(r.last_as_of) : ''}</span>}

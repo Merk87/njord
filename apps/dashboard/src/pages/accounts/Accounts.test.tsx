@@ -54,7 +54,7 @@ beforeEach(() => {
     '/accounts': () => accounts,
     '/fx-rates': () => [{ id: 1, as_of: '2026-11-22', base: 'USD', quote: 'GBP', rate: '0.75', source: 'manual' }],
     '/savings': () => [{ account_id: 1, name: 'Joint Savings', type: 'savings', currency: 'GBP', terms: [], current: { effective_from: '2026-01-01', rate: '4.10', fixed_until: '2027-03-03', days_left: 20 }, maturing_soon: true, balance: null, accrued_minor: 0, estimated_minor: null, is_estimate: false }],
-    '/markets': () => ({ as_of: '2026-11-30', summary: {}, holdings: [], foreign: [], positions: [] }),
+    '/markets': () => ({ as_of: '2026-11-30', reporting_currency: 'GBP', summary: {}, holdings: [], foreign: [], positions: [] }),
     '/institutions': () => [{ id: 1, name: 'Northbank' }],
   }
   vi.mocked(api.get).mockImplementation(async (path: string) => {
@@ -87,6 +87,15 @@ describe('Accounts', () => {
     expect(within(ready).getByRole('link', { name: /Euro Pot/ })).toHaveTextContent('No November balance')
     expect(within(ready).getByRole('link', { name: /Joint Savings/ })).toHaveTextContent('Fixed until 3 Mar')
     expect(within(ready).getByRole('link', { name: /Sam USD/ })).toHaveTextContent('Rate 9 days old')
+  })
+
+  it('shows the original amount, small, under the converted one for an account in another currency', async () => {
+    renderAt(<Accounts />, '/accounts')
+    const ready = await screen.findByRole('region', { name: /Ready money/ })
+    const usd = within(ready).getByRole('link', { name: /Sam USD/ })
+    expect(usd).toHaveTextContent('£1,500.00')
+    expect(within(usd).getByText('$2,000.00')).toHaveClass('text-muted')
+    expect(within(ready).getByRole('link', { name: /Joint Savings/ }).querySelector('[data-native]')).toBeNull()
   })
 
   it('says what the wealth is made of, by type, liquid against tied up', async () => {

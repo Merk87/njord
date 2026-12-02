@@ -255,3 +255,19 @@ def test_a_write_by_the_owner_while_rates_are_being_fetched_does_not_lose_the_re
     assert result.errors == []
     with session_scope(engine) as s:
         assert len(s.scalars(select(FxRate)).all()) == 2
+
+
+def test_the_scheduled_refresh_follows_the_general_currency_chosen_since_it_started(tmp_path):
+    """The server starts its refresh with one currency; a change in Settings must not leave it
+    fetching rates into the old one (nor `fetch-fx`, which reads NJORD_REPORTING_CURRENCY)."""
+    from njord.fx.schedule import run_once
+    from njord.setup import set_reporting_currency
+
+    engine = make_engine(tmp_path / "chosen.db")
+    Base.metadata.create_all(engine)
+    with session_scope(engine) as s:
+        add_snapshot(s, _account(s, "Pounds", "GBP").id, D(2026, 11, 27), 100_000, "manual")
+        set_reporting_currency(s, "EUR")
+    net = FakeNet({"2026-11-27": 1.15})
+    run_once(engine, "GBP", net, lambda url: (_ for _ in ()).throw(AssertionError(url)))
+    assert net.urls and all("base=GBP&symbols=EUR" in u for u in net.urls)

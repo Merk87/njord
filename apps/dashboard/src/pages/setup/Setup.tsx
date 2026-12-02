@@ -311,7 +311,7 @@ export default function Setup({ onDone, onSignIn }: { onDone: (user: User) => vo
         {step === 3 && (
           <div className="mt-3 space-y-5">
             <p className="text-sm text-muted">Both are optional. The defaults suit most households in the UK.</p>
-            <Field id="currency" label="Reporting currency" hint="Every total is shown in it. Other currencies are converted at the rate for their own date. It cannot be changed later." error={undefined}>
+            <Field id="currency" label="Reporting currency" hint="Every total is shown in it. Other currencies are converted at the rate for their own date. You can change it later in Settings." error={undefined}>
               <Select id="setup-currency" value={currency} onChange={(e) => setCurrency(e.target.value)} aria-describedby="setup-currency-hint" className="w-full medium:w-64">
                 {CURRENCIES.map((c) => (
                   <option key={c} value={c}>

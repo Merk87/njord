@@ -22,6 +22,7 @@ Generated from the routers by `apps/core/tests/test_csrf.py`, which reads the sa
 | POST | `/api/accounts` | yes | JSON or none |
 | DELETE | `/api/accounts/{account_id}` | yes | JSON or none |
 | POST | `/api/accounts/{account_id}/close` | yes | JSON or none |
+| PUT | `/api/accounts/{account_id}/currency` | yes | JSON or none |
 | PUT | `/api/accounts/{account_id}/owners` | yes | JSON or none |
 | POST | `/api/auth/logout` | yes | JSON or none |
 | PUT | `/api/auth/password` | yes | JSON or none |
@@ -36,6 +37,7 @@ Generated from the routers by `apps/core/tests/test_csrf.py`, which reads the sa
 | PUT | `/api/forecast/assumptions/{account_id}` | yes | JSON or none |
 | POST | `/api/fx-rates` | yes | JSON or none |
 | DELETE | `/api/fx-rates/{rate_id}` | yes | JSON or none |
+| POST | `/api/fx-rates/fetch` | yes | JSON or none |
 | POST | `/api/goals` | yes | JSON or none |
 | DELETE | `/api/goals/{goal_id}` | yes | JSON or none |
 | POST | `/api/imports/snapshots/commit` | yes | multipart upload |
@@ -63,6 +65,7 @@ Generated from the routers by `apps/core/tests/test_csrf.py`, which reads the sa
 | PUT | `/api/planner/buffers/{account_id}` | yes | JSON or none |
 | PUT | `/api/planner/items` | yes | JSON or none |
 | POST | `/api/savings/{account_id}/terms` | yes | JSON or none |
+| PUT | `/api/settings/currency` | yes | JSON or none |
 | DELETE | `/api/savings/{account_id}/terms/{term_id}` | yes | JSON or none |
 | POST | `/api/snapshots` | yes | JSON or none |
 | DELETE | `/api/snapshots/{snapshot_id}` | yes | JSON or none |

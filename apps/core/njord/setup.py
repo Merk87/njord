@@ -78,3 +78,11 @@ def stored_currency(s: Session) -> str | None:
     """The reporting currency chosen at setup; it then wins over NJORD_REPORTING_CURRENCY."""
     row = s.get(AppMeta, CURRENCY_KEY)
     return row.value if row else None
+
+
+def set_reporting_currency(s: Session, currency: str) -> None:
+    """The general currency every total is shown in. Nothing stored is rewritten: reports convert
+    at the rate of each date, so changing it back gives the same figures as before."""
+    if currency not in CURRENCY_EXPONENT:
+        raise AccountError(f"unknown currency: {currency}")
+    s.merge(AppMeta(key=CURRENCY_KEY, value=currency))

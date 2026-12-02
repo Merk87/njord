@@ -292,3 +292,49 @@ def test_the_assumptions_list_says_when_a_rate_comes_from_terms(client):
     assert row["from_terms"] is True and row["growth"] == "4.10"
     forecast = client.get("/api/forecast?months=3").json()["assumptions"]
     assert next(a for a in forecast if a["account_id"] == acct["id"])["from_terms"] is True
+
+
+def euro_flow(client, acct, amount="100.00", currency=None):
+    body = {
+        "name": "Euro top-up",
+        "direction": "in",
+        "amount": amount,
+        "frequency": "monthly",
+        "day": 1,
+        "start_date": shift(TODAY, -1, 1).isoformat(),
+        "account_id": acct["id"],
+    }
+    if currency:
+        body["currency"] = currency
+    r = client.post("/api/flows", json=body)
+    assert r.status_code == 201, r.text
+
+
+def test_a_flow_in_another_currency_counts_at_todays_rate(client):
+    acct = make_account(client, "Euro savings", "savings", currency="EUR")
+    client.post(
+        "/api/snapshots",
+        json={"account_id": acct["id"], "as_of": TODAY.isoformat(), "amount": "1000.00"},
+    )
+    client.post(
+        "/api/fx-rates",
+        json={"as_of": TODAY.isoformat(), "base": "EUR", "quote": "GBP", "rate": "0.85"},
+    )
+    euro_flow(client, acct, currency="EUR")
+    data = client.get("/api/forecast?months=2").json()
+    assert [p["net_worth"] for p in data["series"]] == [85_000, 93_500, 102_000]
+    assert not any("Euro top-up" in w for w in data["warnings"])
+
+
+def test_a_flow_with_no_rate_is_left_out_and_says_which_rate_is_missing(client):
+    acct = make_account(client, "Euro savings", "savings", currency="EUR")
+    euro_flow(client, acct, currency="EUR")
+    warnings = client.get("/api/forecast?months=2").json()["warnings"]
+    assert any("Euro top-up" in w and "EUR/GBP" in w for w in warnings)
+
+
+def test_a_new_flow_takes_the_general_currency_by_default(client):
+    client.put("/api/settings/currency", json={"currency": "EUR"})
+    acct = make_account(client, "Euro savings", "savings", currency="EUR")
+    euro_flow(client, acct)  # no currency given
+    assert client.get("/api/flows").json()[0]["currency"] == "EUR"

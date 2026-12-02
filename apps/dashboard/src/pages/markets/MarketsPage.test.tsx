@@ -12,34 +12,35 @@ import { api } from '../../api/client'
 import MarketsPage from './MarketsPage'
 
 const series = [
-  { date: '2026-11-25', price: '38.00', value_minor: 380000, value_gbp_minor: 285000 },
-  { date: '2026-11-27', price: '40.00', value_minor: 400000, value_gbp_minor: 300000 },
+  { date: '2026-11-25', price: '38.00', value_minor: 380000, value_reporting_minor: 285000 },
+  { date: '2026-11-27', price: '40.00', value_minor: 400000, value_reporting_minor: 300000 },
 ]
 const base = {
   account_id: 20, account_name: 'ACME shares', ticker: 'ACME', currency: 'USD', price: '40.00', price_on: '2026-11-27',
-  grant_gain_minor: null, upcoming: [], unvested_shares: '0', unvested_value_minor: 0, unvested_value_gbp_minor: 0, series,
+  grant_gain_minor: null, upcoming: [], unvested_shares: '0', unvested_value_minor: 0, unvested_value_reporting_minor: 0, series,
 }
 const openMarket = {
-  ...base, kind: 'open_market', shares: '100', value_minor: 400000, value_gbp_minor: 300000,
-  cost_minor: 350000, cost_gbp_minor: 260000, cost_estimated: false, gain_minor: 50000, gain_gbp_minor: 40000,
+  ...base, kind: 'open_market', shares: '100', value_minor: 400000, value_reporting_minor: 300000,
+  cost_minor: 350000, cost_reporting_minor: 260000, cost_estimated: false, gain_minor: 50000, gain_reporting_minor: 40000,
   lots: [{ id: 5, on: '2026-09-01', shares: '100', vested: true, price: '35.00', grant_date: null, grant_price: null, value_minor: 400000 }],
 }
 const unvestedRsu = {
-  ...base, account_id: 21, account_name: 'ACME RSUs', kind: 'rsu', shares: '0', value_minor: 0, value_gbp_minor: 0,
-  cost_minor: 0, cost_gbp_minor: 0, cost_estimated: false, gain_minor: 0, gain_gbp_minor: 0,
+  ...base, account_id: 21, account_name: 'ACME RSUs', kind: 'rsu', shares: '0', value_minor: 0, value_reporting_minor: 0,
+  cost_minor: 0, cost_reporting_minor: 0, cost_estimated: false, gain_minor: 0, gain_reporting_minor: 0,
   upcoming: [{ on: '2027-03-16', shares: '1000', added: '1000', value_minor: 4000000 }],
-  unvested_shares: '1000', unvested_value_minor: 4000000, unvested_value_gbp_minor: 3000000, grant_gain_minor: 2000000,
+  unvested_shares: '1000', unvested_value_minor: 4000000, unvested_value_reporting_minor: 3000000, grant_gain_minor: 2000000,
   lots: [{ id: 9, on: '2027-03-16', shares: '1000', vested: false, price: null, grant_date: '2026-03-16', grant_price: '20', value_minor: 4000000 }],
 }
 const data = {
   as_of: '2026-11-30',
-  summary: { owned_gbp_minor: 300000, unvested_gbp_minor: 3000000, foreign_gbp_minor: 915480, complete: true, owned_by_account: [] },
+  reporting_currency: 'GBP',
+  summary: { owned_reporting_minor: 300000, unvested_reporting_minor: 3000000, foreign_reporting_minor: 915480, complete: true, owned_by_account: [] },
   holdings: [openMarket, unvestedRsu],
   foreign: [{
-    account_id: 18, name: 'Revolut USD', currency: 'USD', native_minor: 1200000, gbp_minor: 915480, rate: '0.7629', since: '2026-11-16', fx_effect_minor: 3480,
+    account_id: 18, name: 'Revolut USD', currency: 'USD', native_minor: 1200000, reporting_minor: 915480, rate: '0.7629', since: '2026-11-16', fx_effect_minor: 3480,
     series: [
-      { date: '2026-11-16', native_minor: 1200000, rate: '0.76', gbp_minor: 912000 },
-      { date: '2026-11-30', native_minor: 1200000, rate: '0.7629', gbp_minor: 915480 },
+      { date: '2026-11-16', native_minor: 1200000, rate: '0.76', reporting_minor: 912000 },
+      { date: '2026-11-30', native_minor: 1200000, rate: '0.7629', reporting_minor: 915480 },
     ],
   }],
   positions: [],
@@ -74,6 +75,17 @@ describe('Markets', () => {
     expect(summary).toHaveTextContent('Still to vest£30,000')
     expect(summary).toHaveTextContent('Cash in other currencies£9,155')
     expect(summary).toHaveTextContent('not in net worth')
+  })
+
+  it('shows every converted figure in the general currency the answer names', async () => {
+    markets = { ...data, reporting_currency: 'EUR' }
+    show()
+    const summary = await screen.findByRole('region', { name: 'Summary' })
+    expect(summary).toHaveTextContent('Shares you own€3,000')
+    const cash = screen.getByRole('region', { name: 'Cash in other currencies' })
+    expect(within(cash).getByText('Worth in EUR')).toBeInTheDocument()
+    expect(within(cash).getByText('+€34.80')).toBeInTheDocument()
+    expect(within(screen.getByRole('region', { name: 'Open market' })).getByText('What you own, in EUR')).toBeInTheDocument()
   })
 
   it('warns when a figure is missing its exchange rate', async () => {
@@ -119,7 +131,7 @@ describe('Markets', () => {
   })
 
   it('invites you to add the first holding when there is none', async () => {
-    markets = { as_of: '2026-11-30', summary: { owned_gbp_minor: 0, unvested_gbp_minor: 0, foreign_gbp_minor: 0, complete: true, owned_by_account: [] }, holdings: [], foreign: [], positions: [] }
+    markets = { as_of: '2026-11-30', reporting_currency: 'GBP', summary: { owned_reporting_minor: 0, unvested_reporting_minor: 0, foreign_reporting_minor: 0, complete: true, owned_by_account: [] }, holdings: [], foreign: [], positions: [] }
     show()
     expect(await screen.findByText(/Add the shares you hold/)).toBeInTheDocument()
     expect(screen.queryByRole('region', { name: 'Summary' })).not.toBeInTheDocument()

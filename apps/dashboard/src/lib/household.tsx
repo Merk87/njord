@@ -12,8 +12,9 @@ interface Household {
   close: CloseStatus | null
   reloadClose: () => void
   reloadMembers: () => void
+  reloadMeta: () => void
 }
-const HouseholdContext = createContext<Household>({ members: [], meta: null, currency: 'GBP', close: null, reloadClose: () => {}, reloadMembers: () => {} })
+const HouseholdContext = createContext<Household>({ members: [], meta: null, currency: 'GBP', close: null, reloadClose: () => {}, reloadMembers: () => {}, reloadMeta: () => {} })
 
 export function HouseholdProvider({ children }: { children: ReactNode }) {
   const members = useApi<Member[]>('/members')
@@ -29,8 +30,9 @@ export function HouseholdProvider({ children }: { children: ReactNode }) {
       close: isCloseStatus(close.data) ? close.data : null,
       reloadClose: close.reload,
       reloadMembers: members.reload,
+      reloadMeta: meta.reload,
     }
-  }, [members.data, meta.data, close.data, close.reload, members.reload])
+  }, [members.data, meta.data, close.data, close.reload, members.reload, meta.reload])
   return <HouseholdContext value={value}>{children}</HouseholdContext>
 }
 

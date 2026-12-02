@@ -335,6 +335,8 @@ class SavingsGoal(Base):
         ForeignKey("account.id", ondelete="SET NULL"), nullable=True
     )
     current_minor: Mapped[int] = mapped_column(BigInteger, default=0)
+    # The currency the goal was made in; it is weighed in the general currency at today's rate.
+    currency: Mapped[str] = mapped_column(String(3), default="GBP", server_default="GBP")
 
 
 class BankTransaction(Base):

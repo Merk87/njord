@@ -60,21 +60,22 @@ function LotsTable({ h, onDelete }: { h: Holding; onDelete: (id: number) => void
   )
 }
 
-export default function HoldingCard({ h, onDelete }: { h: Holding; onDelete: (id: number) => void }) {
+// `reporting` is the general currency the answer's converted figures are in.
+export default function HoldingCard({ h, reporting, onDelete }: { h: Holding; reporting: string; onDelete: (id: number) => void }) {
   const owned = Number(h.shares) > 0
   const rsu = h.kind === 'rsu'
-  const inPounds = h.currency !== 'GBP' && h.value_gbp_minor !== null
-  const worth = inPounds ? formatMinor(h.value_gbp_minor as number, 'GBP') : formatMinor(h.value_minor, h.currency)
+  const converted = h.currency !== reporting && h.value_reporting_minor !== null
+  const worth = converted ? formatMinor(h.value_reporting_minor as number, reporting) : formatMinor(h.value_minor, h.currency)
   const next = h.upcoming[0]
-  const unvestedWorth = h.unvested_value_gbp_minor !== null && h.currency !== 'GBP' ? formatMinor(h.unvested_value_gbp_minor, 'GBP') : formatMinor(h.unvested_value_minor, h.currency)
-  const gain = h.gain_gbp_minor ?? h.gain_minor
-  const gainCurrency = h.gain_gbp_minor !== null ? 'GBP' : h.currency
+  const unvestedWorth = h.unvested_value_reporting_minor !== null && h.currency !== reporting ? formatMinor(h.unvested_value_reporting_minor, reporting) : formatMinor(h.unvested_value_minor, h.currency)
+  const gain = h.gain_reporting_minor ?? h.gain_minor
+  const gainCurrency = h.gain_reporting_minor !== null ? reporting : h.currency
 
   // With nothing owned yet a value chart would be a flat zero: draw the share price instead.
   const points = owned
-    ? h.series.map((p) => ({ date: p.date, value: p.value_gbp_minor ?? p.value_minor, note: `${quote(p.price, h.currency)} a share` }))
+    ? h.series.map((p) => ({ date: p.date, value: p.value_reporting_minor ?? p.value_minor, note: `${quote(p.price, h.currency)} a share` }))
     : h.series.map((p) => ({ date: p.date, value: quoteMinor(p.price, h.currency), note: '' }))
-  const chartCurrency = owned ? (inPounds || h.currency === 'GBP' ? 'GBP' : h.currency) : h.currency
+  const chartCurrency = owned ? (converted || h.currency === reporting ? reporting : h.currency) : h.currency
 
   return (
     <section aria-label={h.ticker} className="min-w-0 rounded-tile-compact bg-surface p-tile-compact shadow-tile medium:rounded-tile medium:px-6 medium:py-5">
@@ -95,7 +96,7 @@ export default function HoldingCard({ h, onDelete }: { h: Holding; onDelete: (id
 
       <StatGrid className="mt-4">
         {owned ? (
-          <Stat label="You own" value={worth} hint={`${h.shares} shares${inPounds ? ` · ${formatMinor(h.value_minor, h.currency)}` : ''}`} />
+          <Stat label="You own" value={worth} hint={`${h.shares} shares${converted ? ` · ${formatMinor(h.value_minor, h.currency)}` : ''}`} />
         ) : (
           <Stat label="You own" value="Nothing yet" hint={rsu ? 'No block has vested' : 'No shares'} />
         )}
@@ -103,7 +104,7 @@ export default function HoldingCard({ h, onDelete }: { h: Holding; onDelete: (id
           <Stat label="Still to vest" value={unvestedWorth} hint={`${h.unvested_shares} shares${next ? ` · next ${dayMonth(next.on)}` : ''} · not in net worth`} />
         )}
         {owned && gain !== null && (
-          <Stat label="Gain on what you own" value={signed(gain, gainCurrency)} tone={tone(gain)} hint={h.cost_minor !== null ? `Paid ${h.cost_gbp_minor !== null ? formatMinor(h.cost_gbp_minor, 'GBP') : formatMinor(h.cost_minor, h.currency)}${h.gain_gbp_minor !== null ? ' at each day’s rate' : ''}` : undefined} />
+          <Stat label="Gain on what you own" value={signed(gain, gainCurrency)} tone={tone(gain)} hint={h.cost_minor !== null ? `Paid ${h.cost_reporting_minor !== null ? formatMinor(h.cost_reporting_minor, reporting) : formatMinor(h.cost_minor, h.currency)}${h.gain_reporting_minor !== null ? ' at each day’s rate' : ''}` : undefined} />
         )}
         {owned && h.cost_minor === null && <Stat label="Cost unknown" value="–" hint="A lot has no price and no close for its day" />}
         {h.grant_gain_minor !== null && (
@@ -114,7 +115,7 @@ export default function HoldingCard({ h, onDelete }: { h: Holding; onDelete: (id
 
       {points.length > 1 && (
         <div className="mt-4">
-          <h4 className="mb-1 text-small font-medium text-muted">{owned ? 'What you own, in pounds' : 'Share price'}</h4>
+          <h4 className="mb-1 text-small font-medium text-muted">{owned ? `What you own, in ${chartCurrency}` : 'Share price'}</h4>
           <TrackerChart points={points} currency={chartCurrency} label={owned ? `Value of ${h.ticker}` : `Price of ${h.ticker}`} />
         </div>
       )}

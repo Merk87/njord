@@ -14,6 +14,7 @@ from njord.fx.fetch import Getter, Refresh, http_get, refresh
 from njord.markets import service as markets
 from njord.markets.prices import Getter as MarketGetter
 from njord.markets.prices import http_get as market_http_get
+from njord.setup import stored_currency
 
 log = logging.getLogger("njord.fx")
 
@@ -47,6 +48,8 @@ def run_once(
 ) -> Refresh:
     # Prices first (they say which currencies the shares are quoted in), then the rates those
     # need, then the values that use both.
+    # The general currency chosen in Settings outlives the one the server or the CLI started with.
+    reporting = _phase(engine, lambda s: stored_currency(s)) or reporting
     prices = _phase(engine, lambda s: markets.refresh(s, date.today(), market_get, value=False))
     result = _phase(engine, lambda s: refresh(s, date.today(), get, reporting))
     prices.errors.extend(_phase(engine, lambda s: markets.revalue_all(s, date.today())))

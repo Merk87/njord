@@ -31,6 +31,7 @@ There are no bank aggregators, open-banking links, screen scraping or stored ban
 - **Mortgages** (on the account's Repayment tab). Daily or month-end interest, rate changes, overpayments, a what-if overpayment, projected balance against the balance you enter, and the end date.
 - **Forecast and goals.** Net worth and cash projected from scheduled flows (including income that appears in no account), savings terms, assumed returns and savings goals. Always labelled as a projection.
 - **Markets.** Shares and employer RSUs as lots (bought, sold, vested, unvested, whole vesting schedules), valued at daily closing prices, with foreign-currency cash and exchange-rate effects shown separately. One page for everything held, and a Holdings tab on each investment account.
+- **Currencies.** Each account has its own currency (changeable while it holds nothing). The general currency every total, the cash plan and Markets are shown in is chosen at setup and can be changed later in Settings > Appearance and currency; Njord then lists the past rates it needs and fetches them only when you ask. Savings goals keep the currency they were made in.
 - **Money rules.** All amounts are integer minor units with a currency code, never floating point. Historical reports use the exchange rate stored for that date, never today's.
 - **Housekeeping.** Month-end balances for manual accounts (Inbox, step 3), search across accounts, payees and pages, JSON and CSV export, encrypted backup and restore, light, dark or matching the device, an audit log. Every chart has a table view, and the whole app works from the keyboard and on a phone.
 
@@ -123,7 +124,7 @@ Settings are read from `.env` (copy `.env.example`; it contains placeholders onl
 | `NJORD_SESSION_TTL_HOURS` | `12` | Session lifetime. |
 | `NJORD_COOKIE_SECURE` | `false` | Set `true` only behind HTTPS: marks the cookie Secure and sends HSTS. |
 | `NJORD_ALLOWED_HOSTS` | `["localhost","127.0.0.1"]` | Host names the server answers to and accepts an `Origin` from. |
-| `NJORD_REPORTING_CURRENCY` | `GBP` | Currency of all totals. |
+| `NJORD_REPORTING_CURRENCY` | `GBP` | Currency of all totals until one is chosen at setup; after that, Settings decides. |
 | `NJORD_FX_AUTO_FETCH` | `false` (`true` in `scripts/serve.sh`) | Fetch exchange rates and share prices while the server runs. |
 | `NJORD_FX_REFRESH_HOURS` | `6` | How often. |
 | `NJORD_MAX_JSON_BYTES`, `NJORD_MAX_UPLOAD_BYTES` | 1 MB, 64 MB | Request size limits (413 above). |
@@ -158,7 +159,7 @@ The full model and the audit findings are in [`security/THREAT_MODEL.md`](securi
 
 ### External services
 
-Both are optional. `NJORD_FX_AUTO_FETCH=false` stops the automatic fetch; then nothing is sent unless you press "Refresh prices" in Markets or run `fetch-fx`. Type rates and prices by hand instead.
+Both are optional. `NJORD_FX_AUTO_FETCH=false` stops the automatic fetch; then nothing is sent unless you press "Refresh prices" in Markets or "Fetch the history" after changing the general currency, or run `fetch-fx`. Type rates and prices by hand instead.
 
 1. **Frankfurter** (`api.frankfurter.dev`) republishes European Central Bank reference rates, with no key. Sent: a currency pair and a date range.
 2. **Yahoo Finance's unofficial chart endpoint** (`query1.finance.yahoo.com`) for daily share closing prices, with no key. Sent: a ticker and a date range. It is **not an official API**: it can change, break or be withdrawn without notice, and Yahoo's terms may restrict its use. `njord/markets/prices.py` is the only file that knows its shape, so it can be swapped for a keyed provider.

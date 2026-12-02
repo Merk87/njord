@@ -37,9 +37,17 @@ export function BiggestAccountsTile({ rows, accounts, members, currency }: { row
                 title={r.name}
                 amount={formatWhole(signedBalance(r) ?? 0, currency)}
                 after={
-                  change !== null && change !== undefined ? (
-                    <span className={clsx('figure', change > 0 ? 'text-ok' : change < 0 ? 'text-danger' : 'text-muted')}>{formatWhole(change, currency, { sign: true })}</span>
-                  ) : undefined
+                  <>
+                    {/* Converted into the general currency: the amount the account actually holds, small. */}
+                    {r.currency !== currency && r.native_balance !== null && (
+                      <span data-native className="figure block text-label text-muted">
+                        {formatWhole(r.kind === 'liability' ? -r.native_balance : r.native_balance, r.currency)}
+                      </span>
+                    )}
+                    {change !== null && change !== undefined && (
+                      <span className={clsx('figure', change > 0 ? 'text-ok' : change < 0 ? 'text-danger' : 'text-muted')}>{formatWhole(change, currency, { sign: true })}</span>
+                    )}
+                  </>
                 }
               />
             </li>
