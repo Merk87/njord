@@ -1,0 +1,294 @@
+<!doctype html>
+<html lang="en-GB">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <title>Njord: see where your household's money went</title>
+  <meta name="description" content="Njord is an open-source money tracker for households that runs on your own computer. It reads the bank statements you already download and shows what you own, what you owe and where the money went. No bank logins, no cloud.">
+  <meta name="referrer" content="no-referrer">
+  <meta name="color-scheme" content="light dark">
+  <meta name="theme-color" content="#f4f4f7" media="(prefers-color-scheme: light)">
+  <meta name="theme-color" content="#0f0f14" media="(prefers-color-scheme: dark)">
+  <meta property="og:title" content="Njord: see where your household's money went">
+  <meta property="og:description" content="Open-source, self-hosted money tracking for households. File-first: no bank logins, no cloud.">
+  <meta property="og:image" content="assets/screens/money-flow.png">
+  <link rel="icon" href="assets/logo/favicon.svg" type="image/svg+xml">
+  <link rel="preload" href="assets/fonts/instrument-sans-latin-wght-normal.woff2" as="font" type="font/woff2" crossorigin>
+  <link rel="preload" href="assets/fonts/source-serif-4-latin-opsz-normal.woff2" as="font" type="font/woff2" crossorigin>
+  <link rel="stylesheet" href="styles.css">
+  <script src="theme.js"></script>
+  <script src="flow.js" defer></script>
+</head>
+<body>
+<a class="skip" href="#main">Skip to content</a>
+
+<header class="top">
+  <div class="wrap top__row">
+    <a class="brand" href="#" aria-label="Njord, home">
+      <img class="brand__img brand__img--light" src="assets/logo/njord-logo.svg" alt="Njord" width="110" height="40">
+      <img class="brand__img brand__img--dark" src="assets/logo/njord-logo-dark.svg" alt="" width="110" height="40">
+    </a>
+    <nav class="pills" aria-label="Sections">
+      <a href="#questions">What it shows</a>
+      <a href="#month">Closing a month</a>
+      <a href="#privacy">Privacy</a>
+      <a href="#install">Install</a>
+    </nav>
+    <div class="top__end">
+      <button class="icon-btn" type="button" id="theme" aria-label="Switch to dark mode">
+        <svg class="i-sun" viewBox="0 0 20 20" aria-hidden="true"><circle cx="10" cy="10" r="3.5"/><path d="M10 2v2M10 16v2M2 10h2M16 10h2M4.3 4.3l1.4 1.4M14.3 14.3l1.4 1.4M4.3 15.7l1.4-1.4M14.3 5.7l1.4-1.4"/></svg>
+        <svg class="i-moon" viewBox="0 0 20 20" aria-hidden="true"><path d="M16 12.5A6.5 6.5 0 0 1 7.5 4a6.5 6.5 0 1 0 8.5 8.5z"/></svg>
+      </button>
+      <a class="btn btn--ink" href="https://github.com/Merk87/njord">
+        <svg viewBox="0 0 16 16" aria-hidden="true"><path fill="currentColor" d="M8 0C3.58 0 0 3.58 0 8c0 3.54 2.29 6.53 5.47 7.59.4.07.55-.17.55-.38 0-.19-.01-.82-.01-1.49-2.01.37-2.53-.49-2.69-.94-.09-.23-.48-.94-.82-1.13-.28-.15-.68-.52-.01-.53.63-.01 1.08.58 1.23.82.72 1.21 1.87.87 2.33.66.07-.52.28-.87.51-1.07-1.78-.2-3.64-.89-3.64-3.95 0-.87.31-1.59.82-2.15-.08-.2-.36-1.02.08-2.12 0 0 .67-.21 2.2.82.64-.18 1.32-.27 2-.27.68 0 1.36.09 2 .27 1.53-1.04 2.2-.82 2.2-.82.44 1.1.16 1.92.08 2.12.51.56.82 1.27.82 2.15 0 3.07-1.87 3.75-3.65 3.95.29.25.54.73.54 1.48 0 1.07-.01 1.93-.01 2.2 0 .21.15.46.55.38A8.013 8.013 0 0 0 16 8c0-4.42-3.58-8-8-8z"/></svg>
+        <span>GitHub</span>
+      </a>
+    </div>
+  </div>
+</header>
+
+<main id="main">
+
+  <!-- Hero: the money flow is the product, so it is the hero -->
+  <section class="hero wrap" aria-labelledby="hero-title">
+    <div class="hero__intro">
+      <h1 id="hero-title" class="display"><span id="flow-title">Where November went</span></h1>
+      <div class="hero__aside">
+        <p class="lede">Njord is a money tracker for households that runs on your own computer. Give it the statements you already download and it shows what you own, what you owe, and where every pound went. It never logs in to your bank.</p>
+        <div class="actions">
+          <a class="btn btn--accent btn--lg" href="#install">Run it on your computer</a>
+          <a class="btn btn--quiet btn--lg" href="https://github.com/Merk87/njord">Read the code</a>
+        </div>
+      </div>
+    </div>
+
+    <figure class="tile flow" id="flow" aria-labelledby="flow-caption">
+      <div class="flow__head">
+        <figcaption id="flow-caption" class="flow__caption"><span id="flow-context">£7,414 came in.</span> Transfers between your own accounts are left out.</figcaption>
+        <div class="seg" role="group" aria-label="Period">
+          <button type="button" data-period="nov" aria-pressed="true">November</button>
+          <button type="button" data-period="oct" aria-pressed="false">October</button>
+          <button type="button" data-period="year" aria-pressed="false">Last 12 months</button>
+        </div>
+      </div>
+      <div class="flow__canvas" id="flow-canvas">
+        <svg id="flow-svg" role="img" aria-labelledby="flow-title flow-context"></svg>
+        <div class="flow__tip" id="flow-tip" role="status" hidden></div>
+      </div>
+      <ul class="flow__groups" id="flow-groups" aria-label="Where it ended up"></ul>
+      <div class="flow__foot">
+        <p class="muted small">A synthetic household: Alex and Sam. Point at a band to follow it.</p>
+        <button type="button" class="link-btn" id="flow-table-toggle" aria-expanded="false" aria-controls="flow-table">View as table</button>
+      </div>
+      <div class="flow__table" id="flow-table" hidden></div>
+    </figure>
+  </section>
+
+  <!-- The three questions -->
+  <section class="wrap section" id="questions" aria-labelledby="q-title">
+    <div class="section__head">
+      <h2 id="q-title" class="h2">Three questions, answered before anything else</h2>
+      <p class="lede lede--narrow">Each page opens with the sentence or number that answers its question. The evidence sits underneath, and every chart has a table.</p>
+    </div>
+
+    <div class="bento">
+      <article class="tile q q--worth">
+        <h3 class="q__ask">Are we better or worse off?</h3>
+        <p class="q__label">Net worth, 30 November</p>
+        <p class="figure-display">£494,079</p>
+        <p class="chips"><span class="chip chip--ok">+£1,168 since October</span><span class="chip">+£62,900 in 12 months</span></p>
+        <svg class="spark" viewBox="0 0 400 120" preserveAspectRatio="none" aria-hidden="true">
+          <path class="spark__area" d="M0 108 L33 104 L66 101 L100 96 L133 97 L166 88 L200 84 L233 76 L266 71 L300 63 L333 52 L366 49 L400 40 L400 120 L0 120 Z"/>
+          <path class="spark__line" d="M0 108 L33 104 L66 101 L100 96 L133 97 L166 88 L200 84 L233 76 L266 71 L300 63 L333 52 L366 49 L400 40"/>
+        </svg>
+        <dl class="trio">
+          <div><dt>Own</dt><dd class="figure">£689,765</dd></div>
+          <div><dt>Owe</dt><dd class="figure">£195,686</dd></div>
+          <div><dt>Ready money</dt><dd class="figure">£103,912</dd></div>
+        </dl>
+      </article>
+
+      <article class="tile q q--inbox">
+        <h3 class="q__ask">Is everything in?</h3>
+        <div class="ring-row">
+          <svg class="ring" viewBox="0 0 80 80" role="img" aria-label="4 of 7 accounts are up to date">
+            <circle cx="40" cy="40" r="32" class="ring__track"/>
+            <circle cx="40" cy="40" r="32" class="ring__fill" pathLength="7" stroke-dasharray="4 7" transform="rotate(-90 40 40)"/>
+            <text x="40" y="45" text-anchor="middle" class="ring__text">4/7</text>
+          </svg>
+          <div>
+            <p class="heading">Close November</p>
+            <p class="muted small">4 of 7 accounts are up to date</p>
+          </div>
+        </div>
+        <ul class="todo">
+          <li><span class="dot dot--warn" aria-hidden="true"></span>Add the Sam Current statement</li>
+          <li><span class="dot dot--warn" aria-hidden="true"></span>Type 2 balances</li>
+          <li><span class="dot dot--warn" aria-hidden="true"></span>Name 1 payee</li>
+        </ul>
+      </article>
+
+      <article class="tile q q--plan">
+        <h3 class="q__ask">Will we be fine?</h3>
+        <p class="q__answer">Move <strong class="figure">£271</strong> to Joint Bills by 12 December.</p>
+        <svg class="plan" viewBox="0 0 240 150" role="img" aria-label="Without a transfer, Joint Bills drops below the £500 buffer on 12 December. Moving £271 keeps it above.">
+          <line x1="0" x2="240" y1="96" y2="96" class="plan__buffer"/>
+          <text x="0" y="112" class="plan__label">£500 buffer</text>
+          <line x1="150" x2="150" y1="8" y2="140" class="plan__tick"/>
+          <text x="154" y="148" class="plan__label">12 Dec</text>
+          <path class="plan__line" d="M0 24 L60 24 L60 44 L110 44 L110 58 L150 58 L150 126 L240 126"/>
+          <path class="plan__fixed" d="M150 58 L150 80 L240 80"/>
+          <circle cx="150" cy="126" r="4" class="plan__dot"/>
+          <text x="236" y="72" text-anchor="end" class="plan__label plan__label--accent">£271 moved</text>
+          <text x="236" y="120" text-anchor="end" class="plan__label plan__label--warn">Without</text>
+        </svg>
+        <p class="muted small">From the bills and incomes Njord found in your current accounts. A projection, not a balance.</p>
+      </article>
+
+      <article class="tile q q--people">
+        <h3 class="q__ask">And whose is what?</h3>
+        <p class="muted">Each person sees their own accounts plus their share of joint ones. Joint money is counted once, and the views are tested to add up exactly.</p>
+        <div class="split" role="img" aria-label="Alex £239,138, Sam £254,941">
+          <span style="flex:239138" class="split__a"></span><span style="flex:254941" class="split__b"></span>
+        </div>
+        <dl class="people">
+          <div><dt><span class="sq sq--a" aria-hidden="true"></span>Alex</dt><dd class="figure">£239,138</dd></div>
+          <div><dt><span class="sq sq--b" aria-hidden="true"></span>Sam</dt><dd class="figure">£254,941</dd></div>
+        </dl>
+      </article>
+    </div>
+  </section>
+
+  <!-- Closing a month: a real sequence -->
+  <section class="wrap section" id="month" aria-labelledby="m-title">
+    <div class="section__head">
+      <h2 id="m-title" class="h2">No bank logins. Just the statements you already get.</h2>
+      <p class="lede lede--narrow">There are no aggregators, no open-banking links and no stored bank passwords. Once a month you close the month in four steps, and Njord keeps working if every outside service disappears.</p>
+    </div>
+
+    <ol class="steps">
+      <li class="step">
+        <span class="step__n figure">1</span>
+        <h3 class="heading">Drop the files in</h3>
+        <p class="muted">Any number of PDFs and CSVs at once. Njord recognises which bank and account each one is.</p>
+        <ul class="files" aria-label="Formats it reads today">
+          <li>Barclays CSV</li><li>Barclays statement PDF</li><li>Revolut PDF, GBP and USD</li><li>Yonder CSV</li><li>Mortgage summary PDF</li>
+        </ul>
+      </li>
+      <li class="step">
+        <span class="step__n figure">2</span>
+        <h3 class="heading">Check what each one adds</h3>
+        <p class="muted">Every import is previewed first and checked against the balances printed on the statement. Importing the same file twice changes nothing.</p>
+      </li>
+      <li class="step">
+        <span class="step__n figure">3</span>
+        <h3 class="heading">Type the balances no file gives you</h3>
+        <p class="muted">Pensions, ISAs, the house. A dated balance is enough.</p>
+      </li>
+      <li class="step">
+        <span class="step__n figure">4</span>
+        <h3 class="heading">Close November</h3>
+        <p class="muted">See the month in one line, then close it.</p>
+        <p class="month-line"><span class="figure">+£1,168</span> November left you better off. You saved 40% of what came in.</p>
+      </li>
+    </ol>
+  </section>
+
+  <!-- Screens -->
+  <section class="section screens" aria-labelledby="s-title">
+    <div class="wrap section__head">
+      <h2 id="s-title" class="h2">Nine pages, phone to desktop, light and dark</h2>
+    </div>
+    <ul class="shots" tabindex="0" aria-label="Screens, scrolls sideways">
+      <li><img src="assets/screens/overview.png" alt="Overview: net worth, where November went, people, coming up and close the month" loading="lazy" width="720" height="446"><span>Overview</span></li>
+      <li><img src="assets/screens/money-flow.png" alt="Money flow: salaries flowing into bills, everyday spending and savings" loading="lazy" width="720" height="446"><span>Money flow</span></li>
+      <li><img src="assets/screens/inbox.png" alt="Inbox: closing the month in four steps" loading="lazy" width="720" height="446"><span>Inbox</span></li>
+      <li><img src="assets/screens/accounts.png" alt="Accounts grouped by type, with what needs a look" loading="lazy" width="720" height="446"><span>Accounts</span></li>
+      <li><img src="assets/screens/account.png" alt="Account detail with a mortgage repayment tab" loading="lazy" width="720" height="446"><span>Account detail</span></li>
+      <li><img src="assets/screens/transactions.png" alt="Transactions with categories and payees" loading="lazy" width="720" height="446"><span>Transactions</span></li>
+      <li><img src="assets/screens/cash-plan.png" alt="Cash plan: what to move between accounts and by when" loading="lazy" width="720" height="446"><span>Cash plan</span></li>
+      <li><img src="assets/screens/plan.png" alt="Plan: forecast and savings goals" loading="lazy" width="720" height="446"><span>Plan</span></li>
+      <li><img src="assets/screens/settings.png" alt="Settings: household, appearance, rates, data and security" loading="lazy" width="720" height="446"><span>Settings</span></li>
+    </ul>
+  </section>
+
+  <!-- Privacy -->
+  <section class="wrap section" id="privacy" aria-labelledby="p-title">
+    <div class="privacy tile tile--ink">
+      <div class="privacy__intro">
+        <h2 id="p-title" class="h2">Your money stays on your machine</h2>
+        <p>Everything lives in one SQLite file on your computer. The server only listens to your own computer. Njord makes two optional requests to the outside world, and this is all they carry.</p>
+      </div>
+      <table class="sent">
+        <caption class="visually-hidden">What leaves your computer</caption>
+        <thead><tr><th scope="col">Asks</th><th scope="col">For</th><th scope="col">Sends</th></tr></thead>
+        <tbody>
+          <tr><th scope="row">Frankfurter</th><td>European Central Bank exchange rates</td><td><code>GBP, USD, 2026-11-01 to 2026-11-30</code></td></tr>
+          <tr><th scope="row">Yahoo Finance</th><td>Daily share closing prices</td><td><code>a ticker and a date range</code></td></tr>
+        </tbody>
+      </table>
+      <p class="never">Never sent: amounts, balances, account numbers, payees, descriptions or any bank login. Set <code>NJORD_FX_AUTO_FETCH=false</code> and type rates by hand to send nothing at all.</p>
+      <ul class="guards">
+        <li><span class="heading">Passwords</span>Hashed with Argon2id. Sessions live in a strict, HTTP-only cookie.</li>
+        <li><span class="heading">Backups</span>Encrypted with AES-256-GCM, and restored to a new file, never over the old one.</li>
+        <li><span class="heading">Money</span>Whole pence, never floating point, with the exchange rate stored for that day.</li>
+        <li><span class="heading">The server</span>Strict content security policy, CSRF checks and size limits. PDFs are treated as untrusted.</li>
+      </ul>
+    </div>
+  </section>
+
+  <!-- Install -->
+  <section class="wrap section" id="install" aria-labelledby="i-title">
+    <div class="install">
+      <div class="install__copy">
+        <h2 id="i-title" class="h2">Run it on your computer</h2>
+        <p class="lede">You need Python 3.13, Node.js with pnpm, and macOS or Linux. The demo household is Alex and Sam, so create your sign-in as Alex to look around.</p>
+        <div class="fit">
+          <div>
+            <h3 class="heading">Made for</h3>
+            <p class="muted">One or two people in the UK who want a joint view of their money and are happy running a project from a terminal and keeping their own backups.</p>
+          </div>
+          <div>
+            <h3 class="heading">Not for you if</h3>
+            <p class="muted">You want automatic bank sync, a phone app, a company's books, or a hosted product with support.</p>
+          </div>
+        </div>
+      </div>
+      <div class="term tile">
+        <div class="term__bar">
+          <span class="small muted">Terminal</span>
+          <button type="button" class="link-btn" id="copy" data-done="Copied">Copy</button>
+        </div>
+<pre id="install-code"><code>git clone https://github.com/Merk87/njord.git && cd njord
+
+python3.13 -m venv apps/core/.venv
+apps/core/.venv/bin/pip install -e 'apps/core[dev]'
+apps/core/.venv/bin/python -m njord.cli init-db
+apps/core/.venv/bin/python -m njord.cli create-user --username you --member Alex
+apps/core/.venv/bin/python -m njord.cli seed-demo
+
+scripts/serve.sh   # http://localhost:8090</code></pre>
+      </div>
+    </div>
+  </section>
+
+  <section class="wrap section limits" aria-labelledby="l-title">
+    <h2 id="l-title" class="h3">Honest limits</h2>
+    <ul class="limits__list">
+      <li>It was built for one real household and has only run on one machine. It is early software with no support.</li>
+      <li>The database file is not encrypted at rest. Use full-disk encryption.</li>
+      <li>It has had no independent security review and must not be exposed to the internet as it stands.</li>
+      <li>It is UK-focused: GBP by default, a 6 April tax year, UK statement formats.</li>
+    </ul>
+  </section>
+</main>
+
+<footer class="foot">
+  <div class="wrap foot__row">
+    <img class="foot__mark" src="assets/logo/njord-symbol.svg" alt="" width="28" height="34">
+    <p class="small muted">Njord is free software under the <a href="https://github.com/Merk87/njord/blob/main/LICENSE">GNU AGPL v3.0</a>. It is a record-keeping and planning tool, not financial advice: forecasts are calculations from your data and can be wrong. All figures on this page are made up.</p>
+    <p class="small muted">© 2026 Víctor Moreno</p>
+  </div>
+</footer>
+</body>
+</html>
