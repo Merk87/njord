@@ -44,7 +44,7 @@ async function signIn() {
   const r = await realFetch(`${API}/api/auth/login`, {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ username: 'demo', password: PASSWORD }),
+    body: JSON.stringify({ username: 'alex', password: PASSWORD }), // njord/demo.py USERNAME
   })
   if (!r.ok) throw new Error(`the demo sign-in failed (${r.status})`)
   cookie = r.headers.getSetCookie().map((c) => c.split(';')[0]).join('; ')

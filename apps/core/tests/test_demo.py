@@ -13,7 +13,8 @@ PASSWORD = "a demo password, long enough"
 
 def signed_in(app) -> TestClient:
     client = TestClient(app)
-    r = client.post("/api/auth/login", json={"username": "demo", "password": PASSWORD})
+    # The sign-in setup would make for Alex: the name, in lower case.
+    r = client.post("/api/auth/login", json={"username": "alex", "password": PASSWORD})
     assert r.status_code == 200
     return client
 

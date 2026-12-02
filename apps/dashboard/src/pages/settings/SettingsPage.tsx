@@ -222,20 +222,39 @@ function YourData() {
           </a>
         </div>
       )}
+      {/* The README's commands, for both ways of installing: the browser cannot tell which. */}
       <div className="mt-5 space-y-2 text-sm text-muted">
-        <p>Encrypted backups are made from the command line so the passphrase never passes through the browser:</p>
-        <CopyLine text="python -m njord.cli backup --out ~/backups/njord.njordbak" />
-        <p>Restore to a new file with the command below. Backups are verified when restored.</p>
-        <CopyLine text="python -m njord.cli restore --from FILE --to NEW.db" />
+        <p>Encrypted backups are made from the command line so the passphrase never passes through the browser. With Docker:</p>
+        <CopyLine text="docker compose run --rm njord backup --out /data/backups/njord.njordbak" />
+        <p>Without Docker, from the folder Njord is in:</p>
+        <CopyLine text="apps/core/.venv/bin/python -m njord.cli backup --out ~/njord-backup.njordbak" />
+        <p>A restore always makes a new file and checks it first:</p>
+        <CopyLine text="apps/core/.venv/bin/python -m njord.cli restore --from FILE --to restored.db" />
       </div>
-      {meta?.is_demo && (
+      {isDemo() ? (
+        <div className="mt-5 rounded-control bg-surface-2 p-3 text-sm text-ink">
+          <p className="font-semibold">Use Njord with your own money</p>
+          <p className="mt-1 text-muted">It runs on your own computer. With Docker, from a copy of the project:</p>
+          <div className="mt-2">
+            <CopyLine text="docker compose up -d" />
+          </div>
+          <p className="mt-2 text-muted">
+            Then open http://localhost:8090 and follow the four setup steps.{' '}
+            <a href="https://github.com/Merk87/njord#readme" className="font-semibold text-ink underline underline-offset-2">
+              How to install it
+            </a>
+          </p>
+        </div>
+      ) : (
+        meta?.is_demo && (
         <div className="mt-5 rounded-control bg-surface-2 p-3 text-sm text-ink">
           <p className="font-semibold">Removing the demo household</p>
           <p className="mt-1 text-muted">The demo lives in its own database. To start with your own money, point Njord at a new database file (the NJORD_DB_PATH setting) and run:</p>
           <div className="mt-2">
-            <CopyLine text="python -m njord.cli init-db" />
+            <CopyLine text="apps/core/.venv/bin/python -m njord.cli init-db" />
           </div>
         </div>
+        )
       )}
     </Card>
   )

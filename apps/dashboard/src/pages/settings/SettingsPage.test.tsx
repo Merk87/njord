@@ -127,8 +127,10 @@ describe('Settings', () => {
     expect(await screen.findByText('Everything stays on this computer.')).toBeInTheDocument()
     expect(screen.getByRole('link', { name: /export json/i })).toHaveAttribute('href', '/api/export/json')
     expect(screen.getByRole('link', { name: /export csv/i })).toHaveAttribute('href', '/api/export/csv')
-    expect(screen.getByText(/njord\.cli backup/)).toBeInTheDocument()
-    expect(screen.getByRole('button', { name: /Copy: python -m njord\.cli backup/ })).toBeInTheDocument()
+    // The same commands as the README, for both ways of installing.
+    expect(screen.getByRole('button', { name: 'Copy: docker compose run --rm njord backup --out /data/backups/njord.njordbak' })).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'Copy: apps/core/.venv/bin/python -m njord.cli backup --out ~/njord-backup.njordbak' })).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: /Copy: apps\/core\/\.venv\/bin\/python -m njord\.cli restore --from/ })).toBeInTheDocument()
     expect(screen.queryByLabelText(/passphrase/i)).not.toBeInTheDocument()
   })
 

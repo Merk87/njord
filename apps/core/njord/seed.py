@@ -492,7 +492,8 @@ def _extras(
         owners=None,
     )
     create_goal(s, today, "House deposit", 40_000_00, _first_of(today, -36), savings, 0)
-    create_goal(s, today, "Summer holiday", 2_400_00, _first_of(today, -8), None, 650_00)
+    # Saved in euros for a trip abroad: a goal in another currency, weighed in pounds.
+    create_goal(s, today, "Summer holiday", 2_800_00, _first_of(today, -8), None, 750_00, "EUR")
     for name, ppm in (
         ("Sam Stocks ISA", 50_000),
         ("Sam USD Brokerage", 55_000),

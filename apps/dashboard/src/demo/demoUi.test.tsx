@@ -85,6 +85,19 @@ describe('the demo build', () => {
     expect(screen.getByRole('button', { name: 'Export JSON' })).toBeDisabled()
   })
 
+  it('says how to get Njord for your own money, not how to remove a demo household nobody installed', async () => {
+    demo()
+    vi.mocked(api.get).mockImplementation(async (path: string) => {
+      if (path === '/meta') return { ...metaFixture, is_demo: true }
+      if (path === '/members') return membersFixture
+      return path.startsWith('/close/status') ? {} : []
+    })
+    renderAt(<SettingsPage />, '/settings/data', '/settings/:section?')
+    expect(await screen.findByText('Use Njord with your own money')).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: /Copy: docker compose up -d/ })).toBeInTheDocument()
+    expect(screen.queryByText('Removing the demo household')).not.toBeInTheDocument()
+  })
+
   it('has no sign-out: there is nobody to sign out', async () => {
     demo()
     renderAt(<SettingsPage />, '/settings/security', '/settings/:section?')
