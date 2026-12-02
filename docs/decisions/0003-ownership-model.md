@@ -3,7 +3,7 @@
 Status: accepted (owner, 2026-11-29)
 
 ## Context
-Two people need individual, joint and household views, and joint assets must never be counted twice.
+A household of one or more people needs individual, joint and household views, and joint assets must never be counted twice. (Written for two people; the model has never limited the number, and since December 2026 people are added from the app.)
 
 ## Decision
 - Ownership is stored on the account or asset as `account_owner(account, member, share_bp)`, in basis points. Shares per account sum to 10,000.

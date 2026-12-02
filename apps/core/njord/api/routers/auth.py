@@ -1,14 +1,21 @@
 from fastapi import APIRouter, Depends, HTTPException, Request, Response
+from pydantic import BaseModel, Field
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
+from njord.accounts.people import check_sign_in
 from njord.api.deps import COOKIE, AuthContext, auth, csrf_protected, get_db
 from njord.api.schemas import LoginIn, SessionOut, UserOut
 from njord.models import HouseholdMember, User
 from njord.security.audit import record_audit
 from njord.security.passwords import hash_password, verify_password
 from njord.security.ratelimit import RateLimited
-from njord.security.sessions import create_session, revoke_session, tidy_sessions
+from njord.security.sessions import (
+    create_session,
+    revoke_other_sessions,
+    revoke_session,
+    tidy_sessions,
+)
 
 router = APIRouter(prefix="/auth", tags=["auth"])
 _DUMMY_HASH = hash_password("not-a-real-password")  # equalises timing for unknown users
@@ -20,7 +27,6 @@ def _user_out(user: User, member: HouseholdMember) -> UserOut:
 
 @router.post("/login", response_model=SessionOut)
 def login(body: LoginIn, request: Request, response: Response, db: Session = Depends(get_db)):
-    settings = request.app.state.settings
     key = f"{request.client.host if request.client else '?'}|{body.username.lower()}"
     try:
         request.app.state.limiter.check(key)
@@ -35,13 +41,19 @@ def login(body: LoginIn, request: Request, response: Response, db: Session = Dep
         db.commit()
         raise HTTPException(status_code=401, detail="Incorrect username or password")
     request.app.state.limiter.reset(key)
+    record_audit(db, user.id, "auth.login", f"user:{user.id}")
+    return start_session(db, user, request, response)
+
+
+def start_session(db: Session, user: User, request: Request, response: Response) -> SessionOut:
+    """Sign `user` in: a new session cookie and CSRF token (used by sign-in and by setup)."""
+    settings = request.app.state.settings
     # A new session replaces the one the browser presented (no session fixation, no pile-up).
     presented = request.cookies.get(COOKIE)
     if presented:
         revoke_session(db, presented)
     token, csrf = create_session(db, user.id, settings.session_ttl_hours)
     tidy_sessions(db, user.id)
-    record_audit(db, user.id, "auth.login", f"user:{user.id}")
     db.commit()
     response.set_cookie(
         COOKIE,
@@ -73,3 +85,24 @@ def logout(
     record_audit(db, ctx.user.id, "auth.logout", f"user:{ctx.user.id}")
     db.commit()
     response.delete_cookie(COOKIE, path="/api")
+
+
+class PasswordIn(BaseModel):
+    current: str = Field(max_length=500)
+    new: str = Field(max_length=500)
+
+
+@router.put("/password", status_code=204)
+def change_password(
+    body: PasswordIn, ctx: AuthContext = Depends(csrf_protected), db: Session = Depends(get_db)
+):
+    """Your own password, with the current one. Every other session of yours ends."""
+    if not verify_password(body.current, ctx.user.password_hash):
+        record_audit(db, ctx.user.id, "auth.password_change_refused", f"user:{ctx.user.id}")
+        db.commit()
+        raise HTTPException(status_code=403, detail="The current password is not right")
+    check_sign_in(ctx.user.username, body.new)
+    ctx.user.password_hash = hash_password(body.new)
+    revoke_other_sessions(db, ctx.user.id, ctx.session.id)
+    record_audit(db, ctx.user.id, "auth.password_change", f"user:{ctx.user.id}")
+    db.commit()

@@ -1,6 +1,6 @@
 # Njord
 
-Private, self-hosted personal finance and net-worth tracking for a two-person UK household.
+Private, self-hosted personal finance and net-worth tracking for a UK household: one person or several.
 
 Website: [merk87.github.io/njord](https://merk87.github.io/njord/) (the landing page lives in [`site/`](site/README.md)). Live demo: [merk87.github.io/njord/demo](https://merk87.github.io/njord/demo/), a made-up household, read-only.
 
@@ -10,8 +10,8 @@ Njord runs on your own computer. It reads the statements you download from your 
 
 ## Who it is for
 
-- Two people (or one) in the UK who want a joint view of their money while keeping each person's share visible.
-- People who are comfortable running a Python and Node project from a terminal and keeping their own backups.
+- A household in the UK, one person or several, who want a joint view of their money while keeping each person's share visible.
+- People who are comfortable running Docker (or a Python and Node project) from a terminal and keeping their own backups.
 - Not for you if you want automatic bank sync, a mobile app, a company's books, or a hosted product with accounts and support.
 
 ## The file-first approach
@@ -34,13 +34,32 @@ There are no bank aggregators, open-banking links, screen scraping or stored ban
 - **Money rules.** All amounts are integer minor units with a currency code, never floating point. Historical reports use the exchange rate stored for that date, never today's.
 - **Housekeeping.** Month-end balances for manual accounts (Inbox, step 3), search across accounts, payees and pages, JSON and CSV export, encrypted backup and restore, light, dark or matching the device, an audit log. Every chart has a table view, and the whole app works from the keyboard and on a phone.
 
-## Requirements
+## Run it with Docker
+
+The quickest way. You need Docker with Compose.
+
+```bash
+git clone https://github.com/Merk87/njord.git && cd njord
+docker compose up -d                          # builds the image and starts Njord on http://localhost:8090
+docker compose run --rm njord create-user --username you --member "Your name"   # your sign-in (prompts for a password)
+docker compose run --rm njord seed-demo       # optional: the synthetic demo household (sign in as --member Alex)
+```
+
+- **Your data** lives in the `njord-data` volume: it survives `docker compose down` and rebuilds; `docker compose down -v` deletes it.
+- **First run:** while nobody can sign in, Njord prints a one-time setup code in its log (`docker compose logs njord`). The browser setup screens that use it are on their way; until then, create the first sign-in with `create-user` as above.
+- **Any command** runs the same way: `docker compose run --rm njord create-user …` for another person, `docker compose run --rm njord backup --out /data/backups/njord.njordbak`, then `docker compose cp njord:/data/backups ./backups` to take the backup off the container.
+- **Settings** go in a `.env` beside `compose.yaml`: `NJORD_PORT` (default 8090), `NJORD_FX_AUTO_FETCH` (off by default), `NJORD_REPORTING_CURRENCY`.
+- **Update:** `git pull && docker compose up -d --build`.
+
+The container runs as an unprivileged user with a read-only filesystem, no Linux capabilities and its port published on `127.0.0.1` only. It is for your own machine, not a server: read [`security/HARDENING.md`](security/HARDENING.md) before putting Njord anywhere else.
+
+## Requirements (to run it from source)
 
 - Python 3.15
 - Node.js 26 (the current LTS) with corepack, which installs the pnpm version the dashboard names in `apps/dashboard/package.json`: `npm install --global corepack@latest && corepack enable`
 - macOS or Linux (developed on macOS)
 
-## Install and run
+## Install and run from source
 
 ```bash
 git clone https://github.com/Merk87/njord.git && cd njord
@@ -56,7 +75,7 @@ apps/core/.venv/bin/python -m njord.cli seed-demo       # optional: a synthetic 
 scripts/serve.sh                # builds the dashboard and serves API + dashboard on http://localhost:8090
 ```
 
-`create-user` is run once per person; use the same `--member` name to link a login to an existing household member. Passwords and backup passphrases are always prompted for, never passed on the command line.
+`create-user` is run once per person who signs in; the household can have any number of people, and the same `--member` name links a sign-in to an existing person. Passwords and backup passphrases are always prompted for, never passed on the command line.
 
 ### Try it without your own data
 

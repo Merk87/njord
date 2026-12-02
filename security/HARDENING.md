@@ -16,12 +16,14 @@ Requirements for any deployment beyond one household member's own machine. Njord
 - Monitoring and security alerts.
 
 ## Containers (Docker Compose)
-- Non-root containers.
-- Drop Linux capabilities. No privileged containers.
-- No Docker socket exposure.
-- Read-only filesystems where practical.
-- Restricted container networking.
+`Dockerfile` and `compose.yaml` (December 2026) are for running Njord on your own machine and already do the first four:
+- Non-root containers. (Done: user `njord`, uid 10001.)
+- Drop Linux capabilities. No privileged containers. (Done: `cap_drop: [ALL]`, `no-new-privileges`.)
+- No Docker socket exposure. (Done: none mounted.)
+- Read-only filesystems where practical. (Done: read-only root, `/tmp` in memory, data in a named volume.)
+- Restricted container networking. (Local compose publishes on `127.0.0.1` only; a server needs more.)
 - Image and dependency vulnerability scanning.
+- Behind Docker's port mapping every request seems to come from the bridge address, so the sign-in rate limiter cannot tell clients apart; a reverse proxy that forwards the client address is required beyond localhost.
 
 ## Application
 - HTTPS (certificate approach decided in Phase 6).

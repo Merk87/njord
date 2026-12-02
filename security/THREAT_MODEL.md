@@ -70,3 +70,7 @@ Live integrations, email ingestion, multi-tenant use, public exposure.
 
 ## Review triggers
 Update this document before: adding any connector, adding file parsing beyond CSV, exposing any port beyond localhost, or deploying.
+
+## First run and the household
+
+While nobody can sign in, the server makes a one-time setup code at start and prints it in its own output (the terminal, or `docker compose logs njord`). `POST /api/setup` needs it to create the household and the first sign-in, so someone who can reach the port but not see the server's output cannot claim a new install. The code lives in memory, a restart makes a new one, wrong codes are rate-limited, and setup closes once a sign-in exists. After that, everyone signed in is equal: they can add people, give a person a sign-in and remove someone else's (which ends that person's sessions). There is no administrator and no password recovery from the app; a lost password is replaced with `create-user` from the command line.

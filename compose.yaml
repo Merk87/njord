@@ -1,0 +1,24 @@
+# Njord on this machine: `docker compose up -d`, then open http://localhost:8090 (or NJORD_PORT).
+# The first time, the setup code is in `docker compose logs njord`.
+services:
+  njord:
+    build: .
+    image: njord:local
+    ports:
+      - "127.0.0.1:${NJORD_PORT:-8090}:8090" # this machine only (NJORD_PORT to change it)
+    volumes:
+      - njord-data:/data # the database; it survives rebuilds and `docker compose down`
+    environment:
+      # Fetch exchange rates and share prices while running (off unless you set it in .env).
+      NJORD_FX_AUTO_FETCH: "${NJORD_FX_AUTO_FETCH:-false}"
+      NJORD_REPORTING_CURRENCY: "${NJORD_REPORTING_CURRENCY:-GBP}"
+    read_only: true
+    tmpfs:
+      - /tmp
+    cap_drop: [ALL]
+    security_opt:
+      - no-new-privileges:true
+    restart: unless-stopped
+
+volumes:
+  njord-data:

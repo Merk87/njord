@@ -243,11 +243,11 @@
     <div class="install">
       <div class="install__copy">
         <h2 id="i-title" class="h2">Run it on your computer</h2>
-        <p class="lede">You need Python 3.13, Node.js with pnpm, and macOS or Linux. The demo household is Alex and Sam, so create your sign-in as Alex to look around.</p>
+        <p class="lede">You need Docker, or Python 3.15 and Node.js 26 on macOS or Linux (the README has both ways). The demo household is Alex and Sam, so create your sign-in as Alex to look around.</p>
         <div class="fit">
           <div>
             <h3 class="heading">Made for</h3>
-            <p class="muted">One or two people in the UK who want a joint view of their money and are happy running a project from a terminal and keeping their own backups.</p>
+            <p class="muted">A household in the UK, one person or several, who want a joint view of their money and are happy running a project from a terminal and keeping their own backups.</p>
           </div>
           <div>
             <h3 class="heading">Not for you if</h3>
@@ -262,13 +262,9 @@
         </div>
 <pre id="install-code"><code>git clone https://github.com/Merk87/njord.git && cd njord
 
-python3.13 -m venv apps/core/.venv
-apps/core/.venv/bin/pip install -e 'apps/core[dev]'
-apps/core/.venv/bin/python -m njord.cli init-db
-apps/core/.venv/bin/python -m njord.cli create-user --username you --member Alex
-apps/core/.venv/bin/python -m njord.cli seed-demo
-
-scripts/serve.sh   # http://localhost:8090</code></pre>
+docker compose up -d   # http://localhost:8090
+docker compose run --rm njord create-user --username you --member Alex
+docker compose run --rm njord seed-demo</code></pre>
       </div>
     </div>
   </section>
