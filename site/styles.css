@@ -281,6 +281,44 @@ button { font: inherit; color: inherit; }
 .sq--a { background: var(--member-1); }
 .sq--b { background: var(--member-2); }
 
+/* The demo household, under the questions */
+.household { display: grid; grid-template-columns: auto 1fr; gap: 10px 24px; align-items: center; margin-top: var(--gap); padding: 18px 24px; border-radius: var(--r-tile); background: var(--surface2); }
+.household__who { display: grid; gap: 0; font-size: 14px; line-height: 1.4; }
+.household__banks { display: flex; flex-wrap: wrap; gap: 6px; justify-self: end; }
+.household__banks li { font-size: 13px; font-weight: 600; padding: 5px 11px; border-radius: 999px; background: var(--surface); color: var(--ink); box-shadow: var(--shadow-tile); }
+.household__note { grid-column: 1 / -1; max-width: 80ch; }
+
+/* Currencies */
+.fx { display: grid; grid-template-columns: repeat(12, 1fr); gap: var(--gap); }
+.fx__accounts { grid-column: span 7; grid-row: span 2; margin: 0; padding: 26px 28px; display: flex; flex-direction: column; gap: 16px; }
+.fx__head { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 12px 24px; }
+.fx__table { width: 100%; border-collapse: collapse; font-variant-numeric: tabular-nums; }
+.fx__table th, .fx__table td { text-align: left; vertical-align: top; padding: 14px 0; border-bottom: 1px solid var(--line); }
+.fx__table thead th { font-size: 13px; font-weight: 600; color: var(--muted); padding-top: 0; }
+.fx__table tbody th { font-weight: 600; font-size: 16px; }
+.fx__table tbody th span { display: block; font-weight: 400; font-size: 13px; color: var(--muted); }
+.fx__table tbody td:nth-child(2) { font-size: 13px; font-weight: 600; color: var(--muted); padding-top: 17px; }
+.fx__table th:last-child, .fx__table td:last-child { text-align: right; }
+.fx__amt b { display: block; font-size: 17px; font-weight: 600; letter-spacing: -0.005em; }
+.fx__amt small { display: block; font-size: 13px; color: var(--muted); margin-top: 1px; }
+.fx__table tfoot th, .fx__table tfoot td { border-bottom: 0; padding-bottom: 0; font-weight: 600; }
+.fx__table tfoot .fx__amt b { font-size: 22px; letter-spacing: -0.02em; }
+.fx__table tbody tr { transition: background-color var(--base) var(--ease); }
+.fx__table .is-native td:nth-child(2) { color: var(--accent); }
+.fx__table tfoot td { color: var(--ink); }
+.fx__accounts > .small { margin-top: auto; }
+
+.fx__history, .fx__goal { grid-column: span 5; padding: 24px 26px; display: flex; flex-direction: column; gap: 10px; }
+.fx__needs { display: grid; margin: 4px 0; }
+.fx__needs li { display: flex; justify-content: space-between; gap: 12px; padding: 10px 0; border-top: 1px solid var(--line); font-size: 15px; font-weight: 600; font-variant-numeric: tabular-nums; }
+.fx__needs li .muted { font-weight: 400; font-size: 14px; }
+.fx__btn { align-self: flex-start; display: inline-flex; align-items: center; height: 40px; padding: 0 16px; border-radius: var(--r-control); background: var(--accent); color: #fff; font-weight: 600; font-size: 15px; }
+:root[data-theme='dark'] .fx__btn { color: var(--page); }
+.fx__goal-figure { font-size: 15px; }
+.fx__goal-figure .figure { font-size: 28px; letter-spacing: -0.02em; }
+.fx__bar { height: 10px; border-radius: 999px; background: var(--surface2); overflow: hidden; }
+.fx__bar span { display: block; height: 100%; border-radius: 999px; background: var(--flow-saved); }
+
 /* Steps: a real sequence, drawn as one ribbon that narrows to a close */
 .steps { display: grid; grid-template-columns: repeat(4, 1fr); gap: var(--gap); counter-reset: none; }
 .step { position: relative; padding: 28px 24px 26px; background: var(--surface); border-radius: var(--r-tile); box-shadow: var(--shadow-tile); display: flex; flex-direction: column; gap: 10px; }
@@ -330,7 +368,13 @@ button { font: inherit; color: inherit; }
 .install__copy .lede { font-size: 17px; }
 .fit { display: grid; grid-template-columns: 1fr 1fr; gap: 20px; padding-top: 20px; border-top: 1px solid var(--line); }
 .fit .muted { font-size: 15px; margin-top: 4px; }
-.term { grid-column: 6 / span 7; overflow: hidden; }
+.setup { display: grid; gap: 8px; counter-reset: none; }
+.setup li { display: flex; align-items: center; gap: 12px; font-size: 15px; }
+.setup .figure { display: grid; place-items: center; flex: none; width: 28px; height: 28px; border-radius: 999px; background: var(--surface2); font-size: 13px; }
+.terms { grid-column: 6 / span 7; display: grid; gap: var(--gap); }
+.term { overflow: hidden; }
+.term__bar .heading { font-size: 14px; margin-right: 6px; }
+.term__note { padding: 0 20px 20px; max-width: 70ch; }
 .term__bar { display: flex; justify-content: space-between; align-items: center; padding: 12px 20px; background: var(--surface2); }
 .term pre { margin: 0; padding: 20px; overflow-x: auto; line-height: 1.7; font-size: 14px; }
 .term code { font-size: inherit; }
@@ -356,7 +400,9 @@ button { font: inherit; color: inherit; }
   .step::after { display: none; }
   .guards, .limits__list { grid-template-columns: repeat(2, 1fr); }
   .privacy__intro, .sent, .never { grid-column: 1 / -1; }
-  .install__copy, .term { grid-column: 1 / -1; }
+  .install__copy, .terms { grid-column: 1 / -1; }
+  .fx__accounts { grid-column: 1 / -1; grid-row: auto; }
+  .fx__history, .fx__goal { grid-column: span 6; }
 }
 
 /* Medium: 600 to 839 */
@@ -366,6 +412,9 @@ button { font: inherit; color: inherit; }
   .section__head .h2, .section__head .lede { grid-column: 1 / -1; }
   .hero__aside { grid-column: 1 / -1; }
   .q--worth, .q--inbox, .q--plan, .q--people { grid-column: 1 / -1; }
+  .fx__history, .fx__goal { grid-column: 1 / -1; }
+  .household { grid-template-columns: 1fr; }
+  .household__banks { justify-self: start; }
 }
 
 /* Compact: under 600 */
@@ -385,7 +434,11 @@ button { font: inherit; color: inherit; }
   .flow__groups .sw { width: 10px; height: 10px; border-radius: 3px; align-self: center; }
   .flow__groups .sub { grid-column: 2 / -1; font-size: 13px; color: var(--muted); }
   .flow__foot { flex-direction: column; align-items: flex-start; gap: 4px; }
-  .q { padding: 18px; }
+  .q, .fx__accounts, .fx__history, .fx__goal { padding: 18px; }
+  .household { padding: 16px 18px; border-radius: 20px; }
+  .fx__table tbody td:nth-child(2), .fx__table thead th:nth-child(2) { display: none; }
+  .fx__table tfoot td:nth-child(2) { display: none; }
+  .term__note { padding: 0 16px 16px; }
   .steps { grid-template-columns: 1fr; }
   .guards, .limits__list, .fit { grid-template-columns: 1fr; }
   .figure-display { font-size: 48px; }

@@ -1,4 +1,4 @@
-// The money flow chart for the landing page. Same anatomy as the app's FlowChart
+// The money flow chart for the landing page, plus the currency table. Same anatomy as the app's FlowChart
 // (docs/design/corriente.md): where money came from, the three groups, where it ended up.
 // Plain SVG, no dependencies. All figures are synthetic.
 ;(function () {
@@ -7,36 +7,39 @@
   var NS = 'http://www.w3.org/2000/svg'
   var reduceMotion = window.matchMedia('(prefers-reduced-motion: reduce)')
 
+  // November and October are the demo household's months, rounded to whole pounds; the 12 months
+  // are made up to match. Each source splits across the groups in the same shares.
   var SOURCES = [
     { id: 'alex', name: 'Alex salary' },
     { id: 'sam', name: 'Sam salary' },
-    { id: 'interest', name: 'Interest' },
+    { id: 'extra', name: 'Other income' },
   ]
   var GROUPS = [
-    { id: 'housing', name: 'Bills and mortgage', colour: '--flow-housing', dests: ['mortgage', 'bills'] },
-    { id: 'everyday', name: 'Everyday spending', colour: '--flow-everyday', dests: ['food', 'transport', 'other'] },
-    { id: 'saved', name: 'Saved and invested', colour: '--flow-saved', dests: ['pensions', 'joint', 'isas', 'kept'] },
+    { id: 'housing', name: 'Bills and housing', colour: '--flow-housing', dests: ['home', 'bills', 'tax', 'insurance'] },
+    { id: 'everyday', name: 'Everyday spending', colour: '--flow-everyday', dests: ['kids', 'food', 'transport', 'shopping', 'other'] },
+    { id: 'saved', name: 'Saved and invested', colour: '--flow-saved', dests: ['harbour', 'brightwave', 'left'] },
   ]
   var DESTS = {
-    mortgage: 'Mortgage', bills: 'Bills', food: 'Food', transport: 'Transport', other: 'Other',
-    pensions: 'Pensions', joint: 'Joint savings', isas: 'ISAs', kept: 'Kept in current',
+    home: 'Housing', bills: 'Bills', tax: 'Tax', insurance: 'Insurance',
+    kids: 'Kids', food: 'Food', transport: 'Transport', shopping: 'Shopping', other: 'Other',
+    harbour: 'Harbour Savings', brightwave: 'Brightwave Invest', left: 'Left in accounts',
   }
 
   var PERIODS = {
     nov: {
       title: 'Where November went',
-      in: { alex: { housing: 1500, everyday: 900, saved: 1500 }, sam: { housing: 1215, everyday: 792, saved: 1443 }, interest: { saved: 64 } },
-      out: { mortgage: 1565, bills: 1150, food: 612, transport: 301, other: 779, pensions: 830, joint: 781, isas: 752, kept: 644 },
+      in: { alex: { housing: 1258, everyday: 1115, saved: 1846 }, sam: { housing: 753, everyday: 667, saved: 1105 }, extra: { housing: 71, everyday: 64, saved: 105 } },
+      out: { home: 1615, bills: 233, tax: 176, insurance: 58, kids: 672, food: 551, transport: 201, shopping: 157, other: 265, harbour: 1850, brightwave: 500, left: 706 },
     },
     oct: {
       title: 'Where October went',
-      in: { alex: { housing: 1500, everyday: 1080, saved: 1320 }, sam: { housing: 1215, everyday: 940, saved: 1295 }, interest: { saved: 58 } },
-      out: { mortgage: 1565, bills: 1150, food: 688, transport: 342, other: 990, pensions: 830, joint: 650, isas: 600, kept: 593 },
+      in: { alex: { housing: 1238, everyday: 1072, saved: 1874 }, sam: { housing: 744, everyday: 644, saved: 1126 }, extra: { housing: 71, everyday: 61, saved: 107 } },
+      out: { home: 1615, bills: 204, tax: 176, insurance: 58, kids: 672, food: 676, transport: 156, shopping: 98, other: 175, harbour: 1850, brightwave: 500, left: 757 },
     },
     year: {
       title: 'Where the last 12 months went',
-      in: { alex: { housing: 18000, everyday: 12400, saved: 16400 }, sam: { housing: 14580, everyday: 10300, saved: 16520 }, interest: { saved: 1180 } },
-      out: { mortgage: 18780, bills: 13800, food: 7650, transport: 3720, other: 11330, pensions: 9960, joint: 9100, isas: 9200, kept: 5840 },
+      in: { alex: { housing: 14864, everyday: 13331, saved: 22455 }, sam: { housing: 8892, everyday: 7975, saved: 13433 }, extra: { housing: 845, everyday: 758, saved: 1277 } },
+      out: { home: 19380, bills: 2760, tax: 1760, insurance: 701, kids: 8064, food: 7410, transport: 2280, shopping: 1620, other: 2690, harbour: 22200, brightwave: 6000, left: 8965 },
     },
   }
 
@@ -400,14 +403,74 @@
   })
   syncThemeLabel()
 
-  var copy = document.getElementById('copy')
-  copy.addEventListener('click', function () {
-    var text = document.getElementById('install-code').innerText
-    navigator.clipboard.writeText(text).then(function () {
-      copy.textContent = 'Copied'
-      setTimeout(function () { copy.textContent = 'Copy' }, 1600)
-    }, function () {
-      copy.textContent = 'Select the text to copy'
+  document.querySelectorAll('[data-copy]').forEach(function (copy) {
+    copy.addEventListener('click', function () {
+      var text = document.getElementById(copy.dataset.copy).innerText
+      navigator.clipboard.writeText(text).then(function () {
+        copy.textContent = 'Copied'
+        setTimeout(function () { copy.textContent = 'Copy' }, 1600)
+      }, function () {
+        copy.textContent = 'Select the text to copy'
+      })
     })
   })
+
+  // ---- currencies: the same accounts in another general currency ----
+  // Amounts are whole minor units and rates are integers scaled by 10^8 (GBP for one unit, the
+  // rates stored for 30 November), as in Njord itself: no floating point touches the money.
+  var fxTable = document.getElementById('fx-table')
+  if (fxTable && typeof BigInt === 'function') {
+    var SCALE = { GBP: BigInt(100000000), USD: BigInt(81941101), EUR: BigInt(85174684) }
+    var formats = {}
+    var show = function (minor, ccy, digits) {
+      var key = ccy + digits
+      if (!formats[key]) formats[key] = new Intl.NumberFormat('en-GB', { style: 'currency', currency: ccy, currencyDisplay: 'narrowSymbol', minimumFractionDigits: digits, maximumFractionDigits: digits })
+      var neg = minor < 0
+      var abs = neg ? -minor : minor
+      if (!digits) abs += BigInt(50) // round to whole units, half up
+      var whole = abs / BigInt(100)
+      var cents = Number(abs % BigInt(100))
+      // A decimal string keeps the figure exact (Intl reads strings as decimals).
+      var text = formats[key].format(whole.toString() + (digits ? '.' + (cents < 10 ? '0' : '') + cents : ''))
+      return (neg ? '−' : '') + text
+    }
+    var convert = function (minor, from, to) {
+      if (from === to) return minor
+      var num = minor * SCALE[from]
+      var den = SCALE[to]
+      return (num * BigInt(2) + den) / (den * BigInt(2)) // round half up
+    }
+    var fxRows = fxTable.querySelectorAll('tbody tr')
+    var fxTotal = document.getElementById('fx-total')
+    var setGeneral = function (general) {
+      var total = BigInt(0)
+      fxRows.forEach(function (row) {
+        var minor = BigInt(row.dataset.minor)
+        var own = row.dataset.ccy
+        var shown = convert(minor, own, general)
+        total += shown
+        var cell = row.querySelector('.fx__amt')
+        cell.textContent = ''
+        var b = document.createElement('b')
+        b.textContent = show(shown, general, 2)
+        cell.appendChild(b)
+        if (own !== general) {
+          var sm = document.createElement('small')
+          sm.textContent = show(minor, own, 2)
+          cell.appendChild(sm)
+        }
+        row.classList.toggle('is-native', own !== general)
+      })
+      fxTotal.innerHTML = '<b></b>'
+      fxTotal.firstChild.textContent = show(total, general, 0)
+    }
+    document.querySelectorAll('[data-ccy]').forEach(function (btn) {
+      if (btn.tagName !== 'BUTTON') return
+      btn.addEventListener('click', function () {
+        document.querySelectorAll('button[data-ccy]').forEach(function (o) { o.setAttribute('aria-pressed', String(o === btn)) })
+        setGeneral(btn.dataset.ccy)
+      })
+    })
+    setGeneral('GBP')
+  }
 })()

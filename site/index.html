@@ -30,6 +30,7 @@
     </a>
     <nav class="pills" aria-label="Sections">
       <a href="#questions">What it shows</a>
+      <a href="#currencies">Currencies</a>
       <a href="#month">Closing a month</a>
       <a href="#privacy">Privacy</a>
       <a href="#install">Install</a>
@@ -54,7 +55,7 @@
     <div class="hero__intro">
       <h1 id="hero-title" class="display"><span id="flow-title">Where November went</span></h1>
       <div class="hero__aside">
-        <p class="lede">Njord is a money tracker for households that runs on your own computer. Give it the statements you already download and it shows what you own, what you owe, and where every pound went. It never logs in to your bank.</p>
+        <p class="lede">Njord is a money tracker for households that runs on your own computer. Give it the statements you already download and it shows what you own, what you owe, and where the money went. It never logs in to your bank.</p>
         <div class="actions">
           <a class="btn btn--accent btn--lg" href="#install">Run it on your computer</a>
           <a class="btn btn--quiet btn--lg" href="demo/">See it in action</a>
@@ -65,7 +66,7 @@
 
     <figure class="tile flow" id="flow" aria-labelledby="flow-caption">
       <div class="flow__head">
-        <figcaption id="flow-caption" class="flow__caption"><span id="flow-context">£7,414 came in.</span> Transfers between your own accounts are left out.</figcaption>
+        <figcaption id="flow-caption" class="flow__caption"><span id="flow-context">£6,984 came in.</span> Transfers between your own accounts are left out.</figcaption>
         <div class="seg" role="group" aria-label="Period">
           <button type="button" data-period="nov" aria-pressed="true">November</button>
           <button type="button" data-period="oct" aria-pressed="false">October</button>
@@ -78,7 +79,7 @@
       </div>
       <ul class="flow__groups" id="flow-groups" aria-label="Where it ended up"></ul>
       <div class="flow__foot">
-        <p class="muted small">A synthetic household: Alex and Sam. Point at a band to follow it.</p>
+        <p class="muted small">Alex and Sam, the made-up household in the demo. Point at a band to follow it.</p>
         <button type="button" class="link-btn" id="flow-table-toggle" aria-expanded="false" aria-controls="flow-table">View as table</button>
       </div>
       <div class="flow__table" id="flow-table" hidden></div>
@@ -96,43 +97,43 @@
       <article class="tile q q--worth">
         <h3 class="q__ask">Are we better or worse off?</h3>
         <p class="q__label">Net worth, 30 November</p>
-        <p class="figure-display">£494,079</p>
-        <p class="chips"><span class="chip chip--ok">+£1,168 since October</span><span class="chip">+£62,900 in 12 months</span></p>
+        <p class="figure-display">£524,090</p>
+        <p class="chips"><span class="chip chip--ok">+£4,212 since the end of October</span><span class="chip">+£98,310 in 12 months</span></p>
         <svg class="spark" viewBox="0 0 400 120" preserveAspectRatio="none" aria-hidden="true">
           <path class="spark__area" d="M0 108 L33 104 L66 101 L100 96 L133 97 L166 88 L200 84 L233 76 L266 71 L300 63 L333 52 L366 49 L400 40 L400 120 L0 120 Z"/>
           <path class="spark__line" d="M0 108 L33 104 L66 101 L100 96 L133 97 L166 88 L200 84 L233 76 L266 71 L300 63 L333 52 L366 49 L400 40"/>
         </svg>
         <dl class="trio">
-          <div><dt>Own</dt><dd class="figure">£689,765</dd></div>
-          <div><dt>Owe</dt><dd class="figure">£195,686</dd></div>
-          <div><dt>Ready money</dt><dd class="figure">£103,912</dd></div>
+          <div><dt>Own</dt><dd class="figure">£719,990</dd></div>
+          <div><dt>Owe</dt><dd class="figure">£195,900</dd></div>
+          <div><dt>Ready money</dt><dd class="figure">£124,120</dd></div>
         </dl>
       </article>
 
       <article class="tile q q--inbox">
         <h3 class="q__ask">Is everything in?</h3>
         <div class="ring-row">
-          <svg class="ring" viewBox="0 0 80 80" role="img" aria-label="4 of 7 accounts are up to date">
+          <svg class="ring" viewBox="0 0 80 80" role="img" aria-label="15 of 17 accounts are up to date">
             <circle cx="40" cy="40" r="32" class="ring__track"/>
-            <circle cx="40" cy="40" r="32" class="ring__fill" pathLength="7" stroke-dasharray="4 7" transform="rotate(-90 40 40)"/>
-            <text x="40" y="45" text-anchor="middle" class="ring__text">4/7</text>
+            <circle cx="40" cy="40" r="32" class="ring__fill" pathLength="17" stroke-dasharray="15 17" transform="rotate(-90 40 40)"/>
+            <text x="40" y="45" text-anchor="middle" class="ring__text">15/17</text>
           </svg>
           <div>
             <p class="heading">Close November</p>
-            <p class="muted small">4 of 7 accounts are up to date</p>
+            <p class="muted small">15 of 17 accounts are up to date</p>
           </div>
         </div>
         <ul class="todo">
-          <li><span class="dot dot--warn" aria-hidden="true"></span>Add the Sam Current statement</li>
-          <li><span class="dot dot--warn" aria-hidden="true"></span>Type 2 balances</li>
-          <li><span class="dot dot--warn" aria-hidden="true"></span>Name 1 payee</li>
+          <li><span class="dot dot--warn" aria-hidden="true"></span>Type the Alex Pension balance</li>
+          <li><span class="dot dot--warn" aria-hidden="true"></span>Type the Classic Car balance</li>
+          <li><span class="dot dot--warn" aria-hidden="true"></span>Name 3 payees</li>
         </ul>
       </article>
 
       <article class="tile q q--plan">
         <h3 class="q__ask">Will we be fine?</h3>
-        <p class="q__answer">Move <strong class="figure">£271</strong> to Joint Bills by 12 December.</p>
-        <svg class="plan" viewBox="0 0 240 150" role="img" aria-label="Without a transfer, Joint Bills drops below the £500 buffer on 12 December. Moving £271 keeps it above.">
+        <p class="q__answer">Move <strong class="figure">£140</strong> from Alex Current to Joint Bills by 11 December.</p>
+        <svg class="plan" viewBox="0 0 240 150" role="img" aria-label="Without a transfer, Joint Bills drops below the £500 buffer on 12 December. Moving £140 keeps it above.">
           <line x1="0" x2="240" y1="96" y2="96" class="plan__buffer"/>
           <text x="0" y="112" class="plan__label">£500 buffer</text>
           <line x1="150" x2="150" y1="8" y2="140" class="plan__tick"/>
@@ -140,7 +141,7 @@
           <path class="plan__line" d="M0 24 L60 24 L60 44 L110 44 L110 58 L150 58 L150 126 L240 126"/>
           <path class="plan__fixed" d="M150 58 L150 80 L240 80"/>
           <circle cx="150" cy="126" r="4" class="plan__dot"/>
-          <text x="236" y="72" text-anchor="end" class="plan__label plan__label--accent">£271 moved</text>
+          <text x="236" y="72" text-anchor="end" class="plan__label plan__label--accent">£140 moved</text>
           <text x="236" y="120" text-anchor="end" class="plan__label plan__label--warn">Without</text>
         </svg>
         <p class="muted small">From the bills and incomes Njord found in your current accounts. A projection, not a balance.</p>
@@ -149,13 +150,73 @@
       <article class="tile q q--people">
         <h3 class="q__ask">And whose is what?</h3>
         <p class="muted">Each person sees their own accounts plus their share of joint ones. Joint money is counted once, and the views are tested to add up exactly.</p>
-        <div class="split" role="img" aria-label="Alex £239,138, Sam £254,941">
-          <span style="flex:239138" class="split__a"></span><span style="flex:254941" class="split__b"></span>
+        <div class="split" role="img" aria-label="Alex £299,575, Sam £224,515">
+          <span style="flex:299575" class="split__a"></span><span style="flex:224515" class="split__b"></span>
         </div>
         <dl class="people">
-          <div><dt><span class="sq sq--a" aria-hidden="true"></span>Alex</dt><dd class="figure">£239,138</dd></div>
-          <div><dt><span class="sq sq--b" aria-hidden="true"></span>Sam</dt><dd class="figure">£254,941</dd></div>
+          <div><dt><span class="sq sq--a" aria-hidden="true"></span>Alex</dt><dd class="figure">£299,575</dd></div>
+          <div><dt><span class="sq sq--b" aria-hidden="true"></span>Sam</dt><dd class="figure">£224,515</dd></div>
         </dl>
+      </article>
+    </div>
+
+    <div class="household">
+      <p class="household__who"><span class="heading">The demo household</span><span class="muted">17 accounts across 5 institutions</span></p>
+      <ul class="household__banks" aria-label="Institutions">
+        <li>Northbank</li><li>Harbour Savings</li><li>Brightwave Invest</li><li>Home Lender</li><li>Pension Co</li>
+      </ul>
+      <p class="household__note small muted">Every figure on this page is made up and illustrative: Alex and Sam at the end of November. The demo is recorded again every week, so its numbers move on week by week.</p>
+    </div>
+  </section>
+
+  <!-- Currencies -->
+  <section class="wrap section" id="currencies" aria-labelledby="c-title">
+    <div class="section__head">
+      <h2 id="c-title" class="h2">Each account in its own currency, every total in one</h2>
+      <p class="lede lede--narrow">Pick the general currency at setup, GBP unless you say otherwise, and change it later in Settings. Accounts in another currency show the converted amount with the original underneath.</p>
+    </div>
+
+    <div class="fx">
+      <figure class="tile fx__accounts" aria-labelledby="fx-caption">
+        <div class="fx__head">
+          <figcaption id="fx-caption" class="heading">Four of Alex and Sam’s accounts</figcaption>
+          <div class="seg" role="group" aria-label="General currency">
+            <button type="button" data-ccy="GBP" aria-pressed="true">GBP</button>
+            <button type="button" data-ccy="EUR" aria-pressed="false">EUR</button>
+            <button type="button" data-ccy="USD" aria-pressed="false">USD</button>
+          </div>
+        </div>
+        <table class="fx__table" id="fx-table">
+          <caption class="visually-hidden">Balances on 30 November, shown in the general currency, with the original amount where the account is in another currency</caption>
+          <thead><tr><th scope="col">Account</th><th scope="col">Its currency</th><th scope="col">Balance</th></tr></thead>
+          <tbody>
+            <tr data-minor="2393467" data-ccy="GBP"><th scope="row">Joint Savings<span>Harbour Savings</span></th><td>GBP</td><td class="fx__amt"></td></tr>
+            <tr data-minor="816323" data-ccy="GBP"><th scope="row">Alex Current<span>Northbank</span></th><td>GBP</td><td class="fx__amt"></td></tr>
+            <tr data-minor="1966714" data-ccy="USD"><th scope="row">Sam USD Brokerage<span>Brightwave Invest</span></th><td>USD</td><td class="fx__amt"></td></tr>
+            <tr data-minor="442123" data-ccy="EUR"><th scope="row">Alex EUR Travel<span>Northbank</span></th><td>EUR</td><td class="fx__amt"></td></tr>
+          </tbody>
+          <tfoot><tr><th scope="row">Together</th><td></td><td class="fx__amt" id="fx-total"></td></tr></tfoot>
+        </table>
+        <p class="small muted" id="fx-rates">Converted at the rates stored for 30 November.</p>
+      </figure>
+
+      <article class="tile fx__history">
+        <p class="small muted">Settings, after changing GBP to EUR</p>
+        <h3 class="heading">Njord needs 2 sets of past rates</h3>
+        <ul class="fx__needs">
+          <li><span>GBP to EUR</span><span class="muted">Dec 2024 to Nov 2026</span></li>
+          <li><span>USD to EUR</span><span class="muted">Mar 2025 to Nov 2026</span></li>
+        </ul>
+        <p class="fx__btn" aria-hidden="true">Fetch the history</p>
+        <p class="small muted">It lists them first and asks for them only when you press the button. Or type them by hand.</p>
+      </article>
+
+      <article class="tile fx__goal">
+        <p class="small muted">A savings goal in euros</p>
+        <h3 class="heading">Lisbon, summer 2027</h3>
+        <p class="fx__goal-figure"><span class="figure">€4,421</span> <span class="muted">of €6,000</span></p>
+        <div class="fx__bar" role="img" aria-label="74% of the way there"><span style="width:74%"></span></div>
+        <p class="small muted">Saved in Alex EUR Travel, counted in euros and in the household total.</p>
       </article>
     </div>
   </section>
@@ -170,7 +231,7 @@
     <ol class="steps">
       <li class="step">
         <span class="step__n figure">1</span>
-        <h3 class="heading">Drop the files in</h3>
+        <h3 class="heading">Add statements</h3>
         <p class="muted">Any number of PDFs and CSVs at once. Njord recognises which bank and account each one is.</p>
         <ul class="files" aria-label="Formats it reads today">
           <li>Barclays CSV</li><li>Barclays statement PDF</li><li>Revolut PDF, GBP and USD</li><li>Yonder CSV</li><li>Mortgage summary PDF</li>
@@ -178,19 +239,19 @@
       </li>
       <li class="step">
         <span class="step__n figure">2</span>
-        <h3 class="heading">Check what each one adds</h3>
+        <h3 class="heading">Check what is new</h3>
         <p class="muted">Every import is previewed first and checked against the balances printed on the statement. Importing the same file twice changes nothing.</p>
       </li>
       <li class="step">
         <span class="step__n figure">3</span>
-        <h3 class="heading">Type the balances no file gives you</h3>
-        <p class="muted">Pensions, ISAs, the house. A dated balance is enough.</p>
+        <h3 class="heading">Type the rest</h3>
+        <p class="muted">The balances no file gives you: pensions, the house, the car. A dated balance is enough.</p>
       </li>
       <li class="step">
         <span class="step__n figure">4</span>
-        <h3 class="heading">Close November</h3>
-        <p class="muted">See the month in one line, then close it.</p>
-        <p class="month-line"><span class="figure">+£1,168</span> November left you better off. You saved 40% of what came in.</p>
+        <h3 class="heading">See November</h3>
+        <p class="muted">Net worth and what moved it, in one line.</p>
+        <p class="month-line"><span class="figure">+£4,212</span> November left you better off. 44% of what came in was saved or invested.</p>
       </li>
     </ol>
   </section>
@@ -198,18 +259,19 @@
   <!-- Screens -->
   <section class="section screens" aria-labelledby="s-title">
     <div class="wrap section__head">
-      <h2 id="s-title" class="h2">Nine pages, phone to desktop, light and dark</h2>
+      <h2 id="s-title" class="h2">Ten pages, phone to desktop, light and dark</h2>
     </div>
     <ul class="shots" tabindex="0" aria-label="Screens, scrolls sideways">
-      <li><img src="assets/screens/overview.png" alt="Overview: net worth, where November went, people, coming up and close the month" loading="lazy" width="720" height="446"><span>Overview</span></li>
-      <li><img src="assets/screens/money-flow.png" alt="Money flow: salaries flowing into bills, everyday spending and savings" loading="lazy" width="720" height="446"><span>Money flow</span></li>
-      <li><img src="assets/screens/inbox.png" alt="Inbox: closing the month in four steps" loading="lazy" width="720" height="446"><span>Inbox</span></li>
-      <li><img src="assets/screens/accounts.png" alt="Accounts grouped by type, with what needs a look" loading="lazy" width="720" height="446"><span>Accounts</span></li>
-      <li><img src="assets/screens/account.png" alt="Account detail with a mortgage repayment tab" loading="lazy" width="720" height="446"><span>Account detail</span></li>
-      <li><img src="assets/screens/transactions.png" alt="Transactions with categories and payees" loading="lazy" width="720" height="446"><span>Transactions</span></li>
-      <li><img src="assets/screens/cash-plan.png" alt="Cash plan: what to move between accounts and by when" loading="lazy" width="720" height="446"><span>Cash plan</span></li>
-      <li><img src="assets/screens/plan.png" alt="Plan: forecast and savings goals" loading="lazy" width="720" height="446"><span>Plan</span></li>
-      <li><img src="assets/screens/settings.png" alt="Settings: household, appearance, rates, data and security" loading="lazy" width="720" height="446"><span>Settings</span></li>
+      <li><img src="assets/screens/overview.png" alt="Overview: where November went, net worth, people, coming up and closing the month" loading="lazy" width="880" height="545"><span>Overview</span></li>
+      <li><img src="assets/screens/money-flow.png" alt="Money flow: salaries flowing into bills and housing, everyday spending, and saved and invested" loading="lazy" width="880" height="545"><span>Money flow</span></li>
+      <li><img src="assets/screens/inbox.png" alt="Inbox: closing November in four steps, at Type the rest" loading="lazy" width="880" height="545"><span>Inbox</span></li>
+      <li><img src="assets/screens/accounts.png" alt="Accounts: 17 accounts across 5 institutions, grouped into ready money, long term and owed" loading="lazy" width="880" height="545"><span>Accounts</span></li>
+      <li><img src="assets/screens/account.png" alt="Account detail: the mortgage, with its repayment projection and an overpayment to try" loading="lazy" width="880" height="545"><span>Account detail</span></li>
+      <li><img src="assets/screens/markets.png" alt="Markets: shares you own, RSUs still to vest and cash in other currencies, with what the exchange rate did" loading="lazy" width="880" height="545"><span>Markets</span></li>
+      <li><img src="assets/screens/transactions.png" alt="Transactions with categories and payees" loading="lazy" width="880" height="545"><span>Transactions</span></li>
+      <li><img src="assets/screens/cash-plan.png" alt="Cash plan: Joint Bills dips below its buffer, and what to move by when" loading="lazy" width="880" height="545"><span>Cash plan</span></li>
+      <li><img src="assets/screens/plan.png" alt="Plan: net worth forecast, goals and the assumptions behind them" loading="lazy" width="880" height="545"><span>Plan</span></li>
+      <li><img src="assets/screens/settings.png" alt="Settings: appearance and the general currency" loading="lazy" width="880" height="545"><span>Settings</span></li>
     </ul>
   </section>
 
@@ -218,21 +280,21 @@
     <div class="privacy tile tile--ink">
       <div class="privacy__intro">
         <h2 id="p-title" class="h2">Your money stays on your machine</h2>
-        <p>Everything lives in one SQLite file on your computer. The server only listens to your own computer. Njord makes two optional requests to the outside world, and this is all they carry.</p>
+        <p>Everything lives in one SQLite file on your computer, and by default the server only listens to that computer. Njord can ask two outside services for rates and prices. Nothing is sent unless you press “Refresh prices” in Markets, or “Fetch the history” after changing the general currency, and this is all those requests carry.</p>
       </div>
       <table class="sent">
         <caption class="visually-hidden">What leaves your computer</caption>
         <thead><tr><th scope="col">Asks</th><th scope="col">For</th><th scope="col">Sends</th></tr></thead>
         <tbody>
-          <tr><th scope="row">Frankfurter</th><td>European Central Bank exchange rates</td><td><code>GBP, USD, 2026-11-01 to 2026-11-30</code></td></tr>
+          <tr><th scope="row">Frankfurter</th><td>European Central Bank exchange rates</td><td><code>GBP, EUR, 2024-12-01 to 2026-11-30</code></td></tr>
           <tr><th scope="row">Yahoo Finance</th><td>Daily share closing prices</td><td><code>a ticker and a date range</code></td></tr>
         </tbody>
       </table>
-      <p class="never">Never sent: amounts, balances, account numbers, payees, descriptions or any bank login. Set <code>NJORD_FX_AUTO_FETCH=false</code>, type rates by hand and leave “Refresh prices” alone, and nothing is sent at all.</p>
+      <p class="never">Never sent: amounts, balances, account numbers, payees, descriptions or any bank login. Type the rates and prices by hand instead and nothing is sent at all.</p>
       <ul class="guards">
         <li><span class="heading">Passwords</span>Hashed with Argon2id. Sessions live in a strict, HTTP-only cookie.</li>
         <li><span class="heading">Backups</span>Encrypted with AES-256-GCM, and restored to a new file, never over the old one.</li>
-        <li><span class="heading">Money</span>Whole pence, never floating point, with the exchange rate stored for that day.</li>
+        <li><span class="heading">Money</span>Whole minor units (pence, cents), never floating point, with the exchange rate stored for each day.</li>
         <li><span class="heading">The server</span>Strict content security policy, CSRF checks and size limits. PDFs are treated as untrusted.</li>
       </ul>
     </div>
@@ -243,7 +305,13 @@
     <div class="install">
       <div class="install__copy">
         <h2 id="i-title" class="h2">Run it on your computer</h2>
-        <p class="lede">You need Docker, or Python 3.15 and Node.js 26 on macOS or Linux (the README has both ways). Then open it in your browser: four short steps set up your household, with any number of people.</p>
+        <p class="lede">You need Docker, or Python 3.15 and Node.js 26 on macOS or Linux (the README has both ways). Then open it in your browser and set up your household.</p>
+        <ol class="setup" aria-label="Setup asks for four things">
+          <li><span class="figure">1</span>The setup code printed in the log</li>
+          <li><span class="figure">2</span>The people, any number of them</li>
+          <li><span class="figure">3</span>Your sign-in</li>
+          <li><span class="figure">4</span>The general currency, which you can change later</li>
+        </ol>
         <div class="fit">
           <div>
             <h3 class="heading">Made for</h3>
@@ -251,19 +319,30 @@
           </div>
           <div>
             <h3 class="heading">Not for you if</h3>
-            <p class="muted">You want automatic bank sync, a phone app, a company's books, or a hosted product with support.</p>
+            <p class="muted">You want automatic bank sync, an app from an app store, a company's books, or a hosted product with support.</p>
           </div>
         </div>
       </div>
-      <div class="term tile">
-        <div class="term__bar">
-          <span class="small muted">Terminal</span>
-          <button type="button" class="link-btn" id="copy" data-done="Copied">Copy</button>
-        </div>
+      <div class="terms">
+        <div class="term tile">
+          <div class="term__bar">
+            <span class="small"><span class="heading">On this computer</span> <span class="muted">the default</span></span>
+            <button type="button" class="link-btn" data-copy="install-code">Copy</button>
+          </div>
 <pre id="install-code"><code>git clone https://github.com/Merk87/njord.git && cd njord
 
 docker compose up -d        # http://localhost:8090
 docker compose logs njord   # the setup code for your first visit</code></pre>
+        </div>
+        <div class="term tile">
+          <div class="term__bar">
+            <span class="small"><span class="heading">For every device at home</span> <span class="muted">optional</span></span>
+            <button type="button" class="link-btn" data-copy="home-code">Copy</button>
+          </div>
+<pre id="home-code"><code>NJORD_HOST=192.168.1.20 docker compose -f compose.yaml -f compose.home.yaml up -d
+# then open https://192.168.1.20 on any device at home</code></pre>
+          <p class="term__note small muted">One computer runs Njord; phones and laptops on the same Wi-Fi open it over HTTPS, with a local certificate from Caddy that each device trusts once. It is for your home network, never the internet.</p>
+        </div>
       </div>
     </div>
   </section>
@@ -273,8 +352,8 @@ docker compose logs njord   # the setup code for your first visit</code></pre>
     <ul class="limits__list">
       <li>It was built for one real household and has only run on one machine. It is early software with no support.</li>
       <li>The database file is not encrypted at rest. Use full-disk encryption.</li>
-      <li>It has had no independent security review and must not be exposed to the internet as it stands.</li>
-      <li>It is UK-focused: GBP by default, a 6 April tax year, UK statement formats.</li>
+      <li>It has had no independent security review and must not be exposed to the internet as it stands. The home network mode is for your own Wi-Fi only.</li>
+      <li>It is UK-focused: a 6 April tax year and UK statement formats. The general currency is GBP by default, but it is yours to choose and change.</li>
     </ul>
   </section>
 </main>
