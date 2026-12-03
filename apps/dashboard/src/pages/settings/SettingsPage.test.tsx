@@ -23,7 +23,9 @@ beforeEach(() => {
   vi.mocked(api.get).mockImplementation(async (path: string) => {
     if (path === '/meta') return meta
     if (path === '/members') return membersFixture
+    if (path === '/people') return [{ id: 1, name: 'Alex', sign_in: { id: 1, username: 'alex' }, accounts: 3, flows: 0 }, { id: 2, name: 'Sam', sign_in: null, accounts: 2, flows: 0 }]
     if (path.startsWith('/close/status')) return {}
+    if (path === '/settings/currency') return { currency: 'GBP', missing: [] }
     if (path === '/fx-rates') return [{ id: 1, as_of: '2026-01-01', base: 'USD', quote: 'GBP', rate: '0.80000000', source: 'manual' }]
     throw new Error(`unexpected ${path}`)
   })
@@ -36,7 +38,7 @@ describe('Settings', () => {
     const page = at()
     const nav = await screen.findByRole('navigation', { name: 'Settings' })
     expect(within(nav).getByRole('link', { name: 'Household and people' })).toHaveAttribute('aria-current', 'page')
-    expect(await screen.findByText('Alex')).toBeInTheDocument()
+    expect(await screen.findByText('Signs in as alex · owns or shares 3 accounts')).toBeInTheDocument()
     await userEvent.click(within(nav).getByRole('link', { name: 'Exchange rates' }))
     expect(page.location()).toBe('/settings/rates')
   })
@@ -57,7 +59,37 @@ describe('Settings', () => {
     expect(within(theme).getByRole('button', { name: 'Match this device' })).toHaveAttribute('aria-pressed', 'true')
     await userEvent.click(within(theme).getByRole('button', { name: 'Dark' }))
     expect(localStorage.getItem('njord-theme')).toBe('dark')
-    expect(screen.getByText(/GBP\. Every total is shown in it/)).toBeInTheDocument()
+    expect(screen.getByText(/Every total is shown in GBP/)).toBeInTheDocument()
+  })
+
+  it('changes the general currency after asking, then lists the rates it needs and fetches them on request', async () => {
+    vi.mocked(api.put).mockResolvedValueOnce({ currency: 'EUR', missing: [{ currency: 'GBP', needed_from: '2025-01-31', rates_from: null }] })
+    vi.mocked(api.post).mockResolvedValueOnce({ added: 480, errors: [] })
+    at('appearance')
+    const card = await screen.findByRole('region', { name: 'General currency' })
+    expect(await within(card).findByText(/Every total is shown in GBP/)).toBeInTheDocument()
+    await userEvent.selectOptions(within(card).getByLabelText('General currency'), 'EUR')
+    await userEvent.click(within(card).getByRole('button', { name: 'Change the general currency' }))
+    expect(within(card).getByText(/Show every total in EUR\?/)).toBeInTheDocument()
+    expect(api.put).not.toHaveBeenCalled()
+    await userEvent.click(within(card).getByRole('button', { name: 'Change to EUR' }))
+    expect(api.put).toHaveBeenCalledWith('/settings/currency', { currency: 'EUR' })
+    expect(await within(card).findByText(/GBP, needed from 31 Jan 2025/)).toBeInTheDocument()
+    await userEvent.click(within(card).getByRole('button', { name: 'Fetch the history' }))
+    expect(api.post).toHaveBeenCalledWith('/fx-rates/fetch')
+    expect(await within(card).findByRole('status')).toHaveTextContent('480 rates fetched.')
+  })
+
+  it('records rates into the general currency, whichever it is', async () => {
+    meta = { ...metaFixture, reporting_currency: 'EUR' }
+    vi.mocked(api.post).mockResolvedValueOnce({})
+    at('rates')
+    await screen.findByText('0.80000000')
+    expect(within(screen.getByLabelText('From currency')).queryByRole('option', { name: 'EUR' })).not.toBeInTheDocument()
+    await userEvent.selectOptions(screen.getByLabelText('From currency'), 'GBP')
+    await userEvent.type(screen.getByLabelText(/^Rate \(EUR per 1 unit\)/), '1.15')
+    await userEvent.click(screen.getByRole('button', { name: /save rate/i }))
+    await waitFor(() => expect(api.post).toHaveBeenCalledWith('/fx-rates', expect.objectContaining({ base: 'GBP', quote: 'EUR', rate: '1.15' })))
   })
 
   it('records an exchange rate and shows existing ones (moved)', async () => {
@@ -95,8 +127,10 @@ describe('Settings', () => {
     expect(await screen.findByText('Everything stays on this computer.')).toBeInTheDocument()
     expect(screen.getByRole('link', { name: /export json/i })).toHaveAttribute('href', '/api/export/json')
     expect(screen.getByRole('link', { name: /export csv/i })).toHaveAttribute('href', '/api/export/csv')
-    expect(screen.getByText(/njord\.cli backup/)).toBeInTheDocument()
-    expect(screen.getByRole('button', { name: /Copy: python -m njord\.cli backup/ })).toBeInTheDocument()
+    // The same commands as the README, for both ways of installing.
+    expect(screen.getByRole('button', { name: 'Copy: docker compose run --rm njord backup --out /data/backups/njord.njordbak' })).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'Copy: apps/core/.venv/bin/python -m njord.cli backup --out ~/njord-backup.njordbak' })).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: /Copy: apps\/core\/\.venv\/bin\/python -m njord\.cli restore --from/ })).toBeInTheDocument()
     expect(screen.queryByLabelText(/passphrase/i)).not.toBeInTheDocument()
   })
 
@@ -106,9 +140,9 @@ describe('Settings', () => {
     expect(await screen.findByText('Removing the demo household')).toBeInTheDocument()
   })
 
-  it('signs out (moved)', async () => {
+  it('signs out', async () => {
     at('security')
-    expect(await screen.findByText('Signed in as alex (Alex).')).toBeInTheDocument()
+    expect(await screen.findByText('Signed in as alex on this browser')).toBeInTheDocument()
     await userEvent.click(screen.getByRole('button', { name: /sign out/i }))
     expect(signOut).toHaveBeenCalled()
   })

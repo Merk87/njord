@@ -7,6 +7,7 @@ import { isoDate, longDate } from '../../lib/dates'
 import { formatMinor, plainAmount } from '../../lib/money'
 import { evenShares, parsePercent } from '../../lib/shares'
 import { useApi } from '../../lib/useApi'
+import { useHousehold } from '../../lib/household'
 import type { Account, Flow, Member } from '../../types'
 
 const EVERYONE = 'everyone'
@@ -100,12 +101,15 @@ function AddFlow({ accounts, members, onSubmit }: { accounts: Account[]; members
   const [target, setTarget] = useState('none')
   const [who, setWho] = useState(EVERYONE)
   const [error, setError] = useState<string | null>(null)
-  const gbp = accounts.filter((a) => a.kind === 'asset' && a.currency === 'GBP' && a.status === 'active')
+  const { currency: general } = useHousehold()
+  const places = accounts.filter((a) => a.kind === 'asset' && a.status === 'active')
+  // A flow is in the currency of the account it goes into; money in no account is in the general one.
+  const currency = places.find((a) => String(a.id) === target)?.currency ?? general
 
   async function submit(event: FormEvent) {
     event.preventDefault()
     if (!name.trim()) return setError('Give it a name')
-    if (!isValidAmount(amount, 'GBP')) return setError('Enter a valid amount in GBP')
+    if (!isValidAmount(amount, currency)) return setError(`Enter a valid amount in ${currency}`)
     let owners: { member_id: number; share_bp: number }[] | null = null
     if (target === 'none') {
       if (who === EVERYONE) {
@@ -117,7 +121,7 @@ function AddFlow({ accounts, members, onSubmit }: { accounts: Account[]; members
     }
     setError(null)
     const ok = await onSubmit({
-      name, direction, amount, currency: 'GBP', frequency, day: Number(day), start_date: start,
+      name, direction, amount, currency, frequency, day: Number(day), start_date: start,
       end_date: end || null, account_id: target === 'none' ? null : Number(target), owners,
     })
     if (ok) {
@@ -135,7 +139,7 @@ function AddFlow({ accounts, members, onSubmit }: { accounts: Account[]; members
           <option value="out">Money out</option>
         </Select>
       </Label>
-      <Label text="Amount (GBP)"><Input kind="money" value={amount} onChange={(e) => setAmount(e.target.value)} placeholder="650.00" /></Label>
+      <Label text={`Amount (${currency})`}><Input kind="money" currency={currency} value={amount} onChange={(e) => setAmount(e.target.value)} placeholder="650.00" /></Label>
       <Label text="Repeats">
         <Select value={frequency} onChange={(e) => setFrequency(e.target.value)}>
           <option value="monthly">Monthly</option>
@@ -149,7 +153,7 @@ function AddFlow({ accounts, members, onSubmit }: { accounts: Account[]; members
       <Label text="Where it goes">
         <Select value={target} onChange={(e) => setTarget(e.target.value)}>
           <option value="none">Not in any account (cash)</option>
-          {gbp.map((a) => <option key={a.id} value={a.id}>{`${a.name} (${a.institution})`}</option>)}
+          {places.map((a) => <option key={a.id} value={a.id}>{`${a.name} (${a.institution})`}</option>)}
         </Select>
       </Label>
       {target === 'none' && (

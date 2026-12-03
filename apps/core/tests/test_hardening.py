@@ -22,7 +22,14 @@ from njord.db import make_engine, session_scope
 from njord.models import Base, SessionToken, User
 from njord.security.ratelimit import LoginRateLimiter, RateLimited
 
-PUBLIC = {("GET", "/api/meta/health"), ("POST", "/api/auth/login")}
+PUBLIC = {
+    ("GET", "/api/meta/health"),
+    ("POST", "/api/auth/login"),
+    # First run, guarded by the one-time setup code and closed once a sign-in exists (test_setup).
+    ("GET", "/api/setup"),
+    ("POST", "/api/setup"),
+    ("POST", "/api/setup/check"),
+}
 SAFE_METHODS = {"GET", "HEAD", "OPTIONS"}
 
 

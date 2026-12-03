@@ -98,10 +98,13 @@ export interface SavingsAccount {
   maturing_soon: boolean; balance: { as_of: string; amount_minor: number } | null
   accrued_minor: number; estimated_minor: number | null; is_estimate: boolean
 }
+// A goal keeps the currency it was made in (goal_*); the rest is weighed in the general currency
+// (currency) at today's rate, or null when there is no rate yet (rate_missing).
 export interface Goal {
-  id: number; name: string; target_minor: number; target_date: string; account_id: number | null
-  account_name: string | null; current_minor: number; months: number; projected_minor: number
-  shortfall_minor: number; extra_monthly_minor: number; required_monthly_minor: number; on_track: boolean
+  id: number; name: string; target_date: string; account_id: number | null; account_name: string | null
+  goal_currency: string; goal_target_minor: number; currency: string; rate_missing: boolean
+  target_minor: number | null; current_minor: number | null; months: number; projected_minor: number | null
+  shortfall_minor: number | null; extra_monthly_minor: number | null; required_monthly_minor: number | null; on_track: boolean | null
 }
 
 export interface TxRow {
@@ -170,7 +173,7 @@ export interface PlannerItem {
 }
 export interface CashPlanData {
   as_of: string; start: string; end: string; source_account_id: number | null; shortfall_minor: number
-  income_minor: number; outgoings_minor: number; notes: string[]
+  income_minor: number; outgoings_minor: number; notes: string[]; currency: string // the general currency
   transfers: PlannerTransfer[]; accounts: PlannerAccount[]; items: PlannerItem[]
 }
 
@@ -191,28 +194,29 @@ export interface InboxResult { files: InboxFile[] }
 export interface Holding {
   account_id: number; account_name: string; ticker: string; kind: 'open_market' | 'rsu'; currency: string; shares: string
   upcoming: { on: string; shares: string; added: string; value_minor: number }[]
-  unvested_shares: string; unvested_value_minor: number; unvested_value_gbp_minor: number | null; grant_gain_minor: number | null
+  unvested_shares: string; unvested_value_minor: number; unvested_value_reporting_minor: number | null; grant_gain_minor: number | null
   lots: MarketLot[]
-  price: string; price_on: string; value_minor: number; value_gbp_minor: number | null
-  cost_minor: number | null; cost_gbp_minor: number | null; cost_estimated: boolean
-  gain_minor: number | null; gain_gbp_minor: number | null
-  series: { date: string; price: string; value_minor: number; value_gbp_minor: number | null }[]
+  price: string; price_on: string; value_minor: number; value_reporting_minor: number | null
+  cost_minor: number | null; cost_reporting_minor: number | null; cost_estimated: boolean
+  gain_minor: number | null; gain_reporting_minor: number | null
+  series: { date: string; price: string; value_minor: number; value_reporting_minor: number | null }[]
 }
 export interface MarketLot {
   id: number; on: string; shares: string; vested: boolean; price: string | null
   grant_date: string | null; grant_price: string | null; value_minor: number | null
 }
 export interface ForeignCash {
-  account_id: number; name: string; currency: string; native_minor: number; gbp_minor: number | null
+  account_id: number; name: string; currency: string; native_minor: number; reporting_minor: number | null
   rate: string | null; since: string; fx_effect_minor: number | null
-  series: { date: string; native_minor: number; rate: string | null; gbp_minor: number | null }[]
+  series: { date: string; native_minor: number; rate: string | null; reporting_minor: number | null }[]
 }
 export interface MarketPosition { id: number; account_id: number; account_name: string; ticker: string; kind: 'open_market' | 'rsu'; currency: string; as_of: string; shares: string; price: string | null; grant_date: string | null; grant_price: string | null }
 export interface MarketsSummary {
-  owned_gbp_minor: number; unvested_gbp_minor: number; foreign_gbp_minor: number; complete: boolean
-  owned_by_account: { account_id: number; owned_gbp_minor: number; complete: boolean }[]
+  owned_reporting_minor: number; unvested_reporting_minor: number; foreign_reporting_minor: number; complete: boolean
+  owned_by_account: { account_id: number; owned_reporting_minor: number; complete: boolean }[]
 }
-export interface MarketsData { as_of: string; summary: MarketsSummary; holdings: Holding[]; foreign: ForeignCash[]; positions: MarketPosition[] }
+// Every *_reporting_minor is in reporting_currency, the household's general currency.
+export interface MarketsData { as_of: string; reporting_currency: string; summary: MarketsSummary; holdings: Holding[]; foreign: ForeignCash[]; positions: MarketPosition[] }
 
 // ---- Money flow ----
 export interface FlowNode {
@@ -232,3 +236,12 @@ export interface FlowDetail {
   truncated: boolean
 }
 export interface FlowFocus extends FlowReport { node: FlowNode; breadcrumb: { id: string; label: string; value_minor?: number }[]; all_minor?: number }
+
+// Settings > Household and people: a person, their sign-in and what they own.
+export interface Person {
+  id: number
+  name: string
+  sign_in: { id: number; username: string } | null
+  accounts: number
+  flows: number
+}

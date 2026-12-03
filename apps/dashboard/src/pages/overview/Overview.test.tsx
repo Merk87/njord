@@ -48,7 +48,7 @@ const account = (id: number, name: string, extra = {}) => ({
   lowest_minor: 60000, lowest_before_minor: 60000, lowest_on: null, need_minor: 0, first_breach: null, closing_minor: 100000, events: [], ...extra,
 })
 const planner: CashPlanData = {
-  as_of: '2026-11-30', start: '2026-12-01', end: '2026-12-14', source_account_id: 1, shortfall_minor: 0, income_minor: 0, outgoings_minor: 0, notes: [], items: [],
+  as_of: '2026-11-30', currency: 'GBP', start: '2026-12-01', end: '2026-12-14', source_account_id: 1, shortfall_minor: 0, income_minor: 0, outgoings_minor: 0, notes: [], items: [],
   transfers: [{ from_account_id: 1, from_name: 'Alex Current', to_account_id: 3, to_name: 'Joint Bills', amount_minor: 22900, suggested_minor: 84000, by: '2026-12-10' }],
   accounts: [
     account(1, 'Alex Current'),
@@ -199,6 +199,13 @@ describe('Overview', () => {
     expect(rows[0]).toHaveAttribute('href', '/accounts/3')
     expect(within(tile).getByRole('link', { name: /Joint Savings/ })).toHaveTextContent('+£781')
     expect(within(tile).getByRole('link', { name: /Joint Savings/ })).toHaveTextContent(/Alex 50%, Sam 50%|AS/)
+  })
+
+  it('shows the original amount under the converted one in the biggest accounts', async () => {
+    renderAt(<Overview />)
+    await screen.findByText('£114,101')
+    const tile = await screen.findByRole('region', { name: /Biggest accounts/ })
+    expect(within(tile).getByRole('link', { name: /Sam USD/ })).toHaveTextContent('£1,500$2,000')
   })
 
   it('shows each person, and selecting one switches the page to them', async () => {

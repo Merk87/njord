@@ -15,7 +15,7 @@ import CashPlan from './CashPlan'
 const pounds = { currency: 'GBP', native_opening_minor: null, fx_rate: null, fx_as_of: null }
 const days = (values: number[]) => values.map((v, i) => ({ on: `2026-12-${String(i + 1).padStart(2, '0')}`, balance_minor: v }))
 const plan = {
-  as_of: '2026-11-30', start: '2026-12-01', end: '2026-12-31', source_account_id: 1, shortfall_minor: 0,
+  as_of: '2026-11-30', currency: 'GBP', start: '2026-12-01', end: '2026-12-31', source_account_id: 1, shortfall_minor: 0,
   income_minor: 1000000, outgoings_minor: 1200000, notes: ['Joint Bills: the latest balance is from 2026-11-20, so payments made since are not in it.'],
   transfers: [{ from_account_id: 1, from_name: 'Alex Current', to_account_id: 2, to_name: 'Joint Bills', amount_minor: 43000, suggested_minor: 84000, by: '2026-12-10' }],
   accounts: [
@@ -78,6 +78,14 @@ describe('Cash plan', () => {
     expect(todo).toHaveTextContent('Then Joint Bills stays above its £500 buffer until 31 December. Alex Current keeps at least £1,039.')
     expect(todo).toHaveTextContent('It needs £430; the suggestion is rounded up.')
     expect(todo).toHaveTextContent('latest balance is from 2026-11-20')
+  })
+
+  it('shows the plan in the general currency it names', async () => {
+    handlers['/planner'] = () => ({ ...plan, currency: 'EUR', accounts: plan.accounts.map((a) => ({ ...a, currency: 'EUR' })) })
+    renderAt(<CashPlan />, '/cash-plan')
+    const todo = await screen.findByRole('region', { name: 'What to do' })
+    expect(todo).toHaveTextContent('Move €840 from Alex Current to Joint Bills by 10 December.')
+    expect(todo).toHaveTextContent('above its €500 buffer')
   })
 
   it('hides the suggestion once moved, until the plan changes, and for the session on Not now', async () => {

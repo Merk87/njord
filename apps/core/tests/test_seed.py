@@ -312,6 +312,12 @@ def test_the_demo_fills_the_redesigned_screens(app, client):
     assert get("/markets")["holdings"]
     goals = get("/goals")
     assert len(goals) == 2 and {g["on_track"] for g in goals} == {True, False}
+    # One goal in another currency, weighed in the general one at today's rate.
+    holiday = next(g for g in goals if g["name"] == "Summer holiday")
+    assert (holiday["goal_currency"], holiday["currency"]) == ("EUR", "GBP")
+    assert (
+        holiday["rate_missing"] is False and holiday["target_minor"] < holiday["goal_target_minor"]
+    )
     close = get("/close/status")
     assert close["payees_need_category"] >= 2 and close["balances_missing"] == 2
     assert close["total"] == len(close["accounts"]) > 0

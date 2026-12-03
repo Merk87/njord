@@ -1,11 +1,11 @@
 import { useState } from 'react'
 import { api, errorText } from '../../api/client'
 import OwnerShares, { isCompleteOwnership, type ShareValues } from '../../components/OwnerShares'
-import { Badge, Button, Card, ConfirmDelete, ErrorText } from '../../components/ui'
+import { Badge, Button, Card, ConfirmDelete, ErrorText, Select } from '../../components/ui'
 import { now } from '../../lib/clock'
 import { isoDate, longDate } from '../../lib/dates'
 import { typeLabel } from '../../lib/labels'
-import { formatMinor } from '../../lib/money'
+import { CURRENCIES, formatMinor } from '../../lib/money'
 import { bpToPercent } from '../../lib/shares'
 import { useApi } from '../../lib/useApi'
 import type { Account, Member, SavingsAccount } from '../../types'
@@ -61,6 +61,7 @@ export function DetailsTab({ account, members, onChanged, onDeleted }: { account
             <Fact label="Currency" value={account.currency} />
             <Fact label="Counts as" value={account.kind === 'liability' ? 'Owed' : account.liquid ? 'Ready money' : 'Long term'} />
           </dl>
+          <CurrencyChange current={account.currency} onChange={(currency) => run(() => api.put(`/accounts/${account.id}/currency`, { currency }), `The account is now in ${currency}.`)} />
         </Card>
         <Card title="Owners and shares">
           <OwnerShares members={members} values={values} onChange={setShares} />
@@ -137,6 +138,28 @@ export function DetailsTab({ account, members, onChanged, onDeleted }: { account
         </Card>
       </div>
       {deleting && <DeleteDialog account={account} onClose={() => setDeleting(false)} onDeleted={() => { setDeleting(false); onDeleted() }} />}
+    </div>
+  )
+}
+
+// An account's currency changes only while it holds nothing; the server says why when it cannot.
+function CurrencyChange({ current, onChange }: { current: string; onChange: (currency: string) => Promise<boolean> }) {
+  const [currency, setCurrency] = useState(current)
+  return (
+    <div className="mt-4 border-t border-line pt-4">
+      <div className="flex flex-wrap items-center gap-2">
+        <Select aria-label="Currency of this account" value={currency} onChange={(e) => setCurrency(e.target.value)} className="w-28">
+          {CURRENCIES.map((c) => (
+            <option key={c} value={c}>
+              {c}
+            </option>
+          ))}
+        </Select>
+        <Button variant="ghost" disabled={currency === current} onClick={() => void onChange(currency)}>
+          Change currency
+        </Button>
+      </div>
+      <p className="mt-1 text-small text-muted">Only while the account holds no balances, payments, shares or rates. After that, add a new account in the other currency.</p>
     </div>
   )
 }

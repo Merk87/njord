@@ -1,0 +1,17 @@
+# Only what the image needs goes in. Private data never does: the database, statements, keys and
+# local settings stay on this machine.
+*
+!apps/dashboard/package.json
+!apps/dashboard/pnpm-lock.yaml
+!apps/dashboard/index.html
+!apps/dashboard/tsconfig.json
+!apps/dashboard/vite.config.ts
+!apps/dashboard/src/
+!apps/core/pyproject.toml
+!apps/core/alembic.ini
+!apps/core/njord/
+!apps/core/migrations/
+!docker/
+**/__pycache__
+**/*.test.ts
+**/*.test.tsx

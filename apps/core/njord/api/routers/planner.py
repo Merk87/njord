@@ -1,6 +1,6 @@
 from datetime import date
 
-from fastapi import APIRouter, Depends, Query
+from fastapi import APIRouter, Depends, Query, Request
 from fastapi.encoders import jsonable_encoder
 from pydantic import BaseModel, Field
 from sqlalchemy.orm import Session
@@ -11,6 +11,11 @@ from njord.planner import service
 from njord.security.audit import record_audit
 
 router = APIRouter(prefix="/planner", tags=["planner"])
+
+
+def _currency(request: Request) -> str:
+    """The plan is in the general currency."""
+    return request.app.state.settings.reporting_currency
 
 
 class BufferIn(BaseModel):
@@ -28,22 +33,24 @@ class ItemIn(BaseModel):
 
 @router.get("")
 def get_plan(
+    request: Request,
     as_of: date | None = None,
     days: int = Query(default=31, ge=7, le=92),
     _: AuthContext = Depends(auth),
     db: Session = Depends(get_db),
 ):
-    return jsonable_encoder(service.build(db, as_of or date.today(), days))
+    return jsonable_encoder(service.build(db, as_of or date.today(), days, _currency(request)))
 
 
 @router.put("/buffers/{account_id}")
 def put_buffer(
+    request: Request,
     account_id: int,
     body: BufferIn,
     ctx: AuthContext = Depends(csrf_protected),
     db: Session = Depends(get_db),
 ):
-    service.set_buffer(db, account_id, parse_amount(body.buffer, "GBP"))
+    service.set_buffer(db, account_id, parse_amount(body.buffer, _currency(request)))
     record_audit(db, ctx.user.id, "planner.buffer", f"account:{account_id}")
     db.commit()
     return {"account_id": account_id}
@@ -51,10 +58,13 @@ def put_buffer(
 
 @router.put("/items")
 def put_item(
-    body: ItemIn, ctx: AuthContext = Depends(csrf_protected), db: Session = Depends(get_db)
+    request: Request,
+    body: ItemIn,
+    ctx: AuthContext = Depends(csrf_protected),
+    db: Session = Depends(get_db),
 ):
     clear = body.amount is not None and not body.amount.strip()
-    amount = None if clear or body.amount is None else parse_amount(body.amount, "GBP")
+    amount = None if clear or body.amount is None else parse_amount(body.amount, _currency(request))
     service.set_item(
         db, body.account_id, body.key, body.ignored, amount, body.day, clear, body.label
     )

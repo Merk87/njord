@@ -77,6 +77,7 @@ def create_goal(
         body.target_date,
         body.account_id,
         parse_amount(body.current, currency),
+        currency,
     )
     record_audit(db, ctx.user.id, "goal.create", f"goal:{goal.id}")
     db.commit()

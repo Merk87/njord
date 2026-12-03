@@ -1,0 +1,13 @@
+# Njord on the home network: HTTPS with a certificate from Caddy's own local authority, so
+# passwords, the session and your figures are encrypted on the Wi-Fi. NJORD_HOST is this computer's
+# address on the network (an IP such as 192.168.1.20, or a name such as my-mac.local).
+{
+	admin off
+	skip_install_trust
+}
+
+{$NJORD_HOST} {
+	tls internal
+	header -Server
+	reverse_proxy njord:8090
+}

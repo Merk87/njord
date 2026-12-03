@@ -1,10 +1,9 @@
 from fastapi import APIRouter, Depends, Request
-from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from njord.api.deps import AuthContext, auth, get_db
-from njord.api.schemas import MemberOut, MetaOut
-from njord.models import AppMeta, HouseholdMember
+from njord.api.schemas import MetaOut
+from njord.models import AppMeta
 
 router = APIRouter(tags=["meta"])
 VERSION = "0.1.0"
@@ -23,11 +22,3 @@ def meta(request: Request, _: AuthContext = Depends(auth), db: Session = Depends
         reporting_currency=request.app.state.settings.reporting_currency,
         version=VERSION,
     )
-
-
-@router.get("/members", response_model=list[MemberOut])
-def members(_: AuthContext = Depends(auth), db: Session = Depends(get_db)):
-    return [
-        MemberOut(id=m.id, name=m.name)
-        for m in db.scalars(select(HouseholdMember).order_by(HouseholdMember.id))
-    ]

@@ -8,6 +8,7 @@ import { isoDate, longDate } from '../../lib/dates'
 import { formatMinor } from '../../lib/money'
 import { useApi } from '../../lib/useApi'
 import { useQueryState } from '../../lib/useUrlState'
+import { useHousehold } from '../../lib/household'
 import type { Account, MarketsData, Snapshot } from '../../types'
 
 const SOURCE: Record<string, string> = { manual: 'typed', import: 'import', statement: 'statement', estimate: 'estimate', market: 'market value', csv: 'import', seed: 'demo data' }
@@ -17,7 +18,8 @@ export const sourceWord = (s: string) => SOURCE[s] ?? s
 // from, adding one, and deleting one with a second click.
 export function BalancesTab({ account, onChanged }: { account: Account; onChanged: () => void }) {
   const history = useApi<Snapshot[]>(`/snapshots?account_id=${account.id}`)
-  const markets = useApi<MarketsData>(account.currency !== 'GBP' ? '/markets' : null)
+  const { currency } = useHousehold()
+  const markets = useApi<MarketsData>(account.currency !== currency ? '/markets' : null)
   const { get, set } = useQueryState()
   const [date, setDate] = useState(() => isoDate(now()))
   const [amount, setAmount] = useState('')
@@ -101,7 +103,7 @@ export function BalancesTab({ account, onChanged }: { account: Account; onChange
             </Button>
           </form>
         </Card>
-        {foreign && <ForeignCard f={foreign} />}
+        {foreign && <ForeignCard f={foreign} reporting={markets.data?.reporting_currency ?? currency} />}
       </div>
     </div>
   )

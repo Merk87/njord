@@ -28,12 +28,14 @@ class PositionIn(BaseModel):
 
 @router.get("")
 def get_markets(
+    request: Request,
     as_of: date | None = None,
     days: int = Query(default=90, ge=7, le=400),
     _: AuthContext = Depends(auth),
     db: Session = Depends(get_db),
 ):
-    return jsonable_encoder(tracker.build(db, as_of or date.today(), days))
+    reporting = request.app.state.settings.reporting_currency
+    return jsonable_encoder(tracker.build(db, as_of or date.today(), days, reporting))
 
 
 @router.post("/positions", status_code=201)

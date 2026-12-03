@@ -14,9 +14,9 @@ from njord.accounts.service import AccountError
 from njord.dates import last_day
 from njord.flows.service import all_flows, occurrences
 from njord.forecast.engine import extra_needed, simulate
-from njord.ledger.snapshots import NotFound
+from njord.ledger.snapshots import NotFound, fx_rate_as_of
 from njord.models import Account, ForecastAssumption, SavingsGoal, SavingsTerm
-from njord.money import PPM, div_half_even, format_ppm
+from njord.money import PPM, convert, div_half_even, format_ppm
 from njord.mortgage.engine import balance_on
 from njord.mortgage.service import build_view
 from njord.reporting.overview import AccountRow, build_overview
@@ -60,28 +60,31 @@ def _plan(s: Session, today: date, count: int, reporting_currency: str) -> Plan:
     warnings: list[str] = []
     current = f"{today.year:04d}-{today.month:02d}"
     for flow in all_flows(s):
+        amount = flow.amount_minor
         if flow.currency != reporting_currency:
+            # A projection: a flow in another currency counts at today's rate.
+            rate = fx_rate_as_of(s, flow.currency, reporting_currency, today)
+            if rate is None:
+                warnings.append(
+                    f"'{flow.name}' is in {flow.currency} and there is no "
+                    f"{flow.currency}/{reporting_currency} rate yet; it is not in the forecast"
+                )
+                continue
+            amount = convert(amount, flow.currency, reporting_currency, rate.rate_scaled)
+        if flow.account_id is not None and flow.account_id not in rows:
             warnings.append(
-                f"'{flow.name}' is in {flow.currency}, not {reporting_currency}; "
+                f"'{flow.name}' goes into an account that is closed or has no balance; "
                 "it is not in the forecast"
             )
             continue
-        if flow.account_id is not None:
-            row = rows.get(flow.account_id)
-            if row is None or row.currency != reporting_currency:
-                warnings.append(
-                    f"'{flow.name}' goes into an account that is closed, has no balance or is not "
-                    f"in {reporting_currency}; it is not in the forecast"
-                )
-                continue
         sign = 1 if flow.direction == "in" else -1
         series = contributions.setdefault(flow.account_id, [0] * count)
         for period, on in occurrences(flow, current, periods[-1]):
             if period == current:
                 if on > today:  # still to come this month: counted in the first projected month
-                    series[0] += sign * flow.amount_minor
+                    series[0] += sign * amount
             else:
-                series[periods.index(period)] += sign * flow.amount_minor
+                series[periods.index(period)] += sign * amount
     for row in rows.values():
         if row.gbp_balance is None:
             warnings.append(f"{row.name} has no usable balance or exchange rate and counts as zero")
@@ -274,6 +277,7 @@ def create_goal(
     target_date: date,
     account_id: int | None,
     current_minor: int,
+    currency: str = "GBP",
 ) -> SavingsGoal:
     if not name.strip():
         raise AccountError("a goal needs a name")
@@ -293,6 +297,7 @@ def create_goal(
         target_date=target_date,
         account_id=account_id,
         current_minor=current_minor,
+        currency=currency,
     )
     s.add(goal)
     s.flush()
@@ -319,8 +324,41 @@ def goal_statuses(s: Session, today: date, reporting_currency: str = "GBP") -> l
     for g in goals:
         months = max((g.target_date.year - today.year) * 12 + g.target_date.month - today.month, 1)
         months = min(months, MAX_MONTHS)
+        own = {
+            "id": g.id,
+            "name": g.name,
+            "goal_currency": g.currency,
+            "goal_target_minor": g.target_minor,
+            "target_date": g.target_date,
+            "currency": reporting_currency,
+        }
+        # A goal made in another currency is weighed in the general one at today's rate.
+        target, typed = g.target_minor, g.current_minor
+        if g.currency != reporting_currency:
+            rate = fx_rate_as_of(s, g.currency, reporting_currency, today)
+            if rate is None:
+                out.append(
+                    {
+                        **own,
+                        "account_id": g.account_id,
+                        "account_name": None,
+                        "rate_missing": True,
+                        "target_minor": None,
+                        "current_minor": None,
+                        "months": months,
+                        "projected_minor": None,
+                        "shortfall_minor": None,
+                        "extra_monthly_minor": None,
+                        "required_monthly_minor": None,
+                        "on_track": None,
+                        "is_projection": True,
+                    }
+                )
+                continue
+            target = convert(target, g.currency, reporting_currency, rate.rate_scaled)
+            typed = convert(typed, g.currency, reporting_currency, rate.rate_scaled)
         row = plan.rows.get(g.account_id) if g.account_id is not None else None
-        current = (row.gbp_balance or 0) if row is not None else g.current_minor
+        current = (row.gbp_balance or 0) if row is not None else typed
         growth = plan.growth.get(g.account_id, 0) if row is not None else 0
         base = (
             plan.contributions.get(g.account_id, [0] * months)[:months]
@@ -329,23 +367,22 @@ def goal_statuses(s: Session, today: date, reporting_currency: str = "GBP") -> l
         )
         path = simulate(current, growth, base)
         projected = path[-1] if path else current
-        extra = extra_needed(current, g.target_minor, growth, base)
-        required = extra_needed(current, g.target_minor, growth, [0] * months)
+        extra = extra_needed(current, target, growth, base)
+        required = extra_needed(current, target, growth, [0] * months)
         out.append(
             {
-                "id": g.id,
-                "name": g.name,
-                "target_minor": g.target_minor,
-                "target_date": g.target_date,
+                **own,
+                "rate_missing": False,
+                "target_minor": target,
                 "account_id": g.account_id,
                 "account_name": row.name if row else None,
                 "current_minor": current,
                 "months": months,
                 "projected_minor": projected,
-                "shortfall_minor": max(g.target_minor - projected, 0),
+                "shortfall_minor": max(target - projected, 0),
                 "extra_monthly_minor": extra,
                 "required_monthly_minor": required,
-                "on_track": projected >= g.target_minor,
+                "on_track": projected >= target,
                 "is_projection": True,
             }
         )

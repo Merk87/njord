@@ -70,3 +70,11 @@ Live integrations, email ingestion, multi-tenant use, public exposure.
 
 ## Review triggers
 Update this document before: adding any connector, adding file parsing beyond CSV, exposing any port beyond localhost, or deploying.
+
+## First run and the household
+
+While nobody can sign in, the server makes a one-time setup code at start and prints it in its own output (the terminal, or `docker compose logs njord`). `POST /api/setup` needs it to create the household and the first sign-in, so someone who can reach the port but not see the server's output cannot claim a new install. The code lives in memory, a restart makes a new one, wrong codes are rate-limited, and setup closes once a sign-in exists. After that, everyone signed in is equal: they can add people, give a person a sign-in, set a new password for someone who lost theirs and remove someone else's sign-in (both end that person's sessions). There is no administrator and no recovery by email; if nobody can sign in any more, a new sign-in is made with `create-user` on the server.
+
+## On the home network
+
+With `compose.home.yaml`, devices on the household's Wi-Fi reach Njord over HTTPS through Caddy, with a certificate from a local authority each device trusts once. Traffic on the Wi-Fi is encrypted; the cookie is `Secure`; Njord accepts only the configured host and takes each device's address from Caddy for the sign-in limits. Anyone on the network can reach the sign-in page, so passwords (12 characters or more), the rate limits and the setup code matter more than on a single computer. The ports must not be forwarded to the internet.

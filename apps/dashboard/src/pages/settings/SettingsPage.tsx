@@ -2,10 +2,9 @@ import clsx from 'clsx'
 import { useState, type FormEvent, type ReactNode } from 'react'
 import { useParams } from 'react-router'
 import { api, errorText } from '../../api/client'
-import { useAuth } from '../../auth'
 import { PageHeader } from '../../components/shell/PageHeader'
 import { RouterLink } from '../../components/shell/RouterLink'
-import { Button, Card, ConfirmDelete, ErrorText, Input, Label, MoneyRow, PersonMark, SegmentedControl, Select } from '../../components/ui'
+import { Button, Card, ConfirmDelete, ErrorText, Input, Label, MoneyRow, SegmentedControl, Select } from '../../components/ui'
 import { isDemo, NOTHING_SAVED } from '../../demo/mode'
 import { now } from '../../lib/clock'
 import { isoDate, longDate } from '../../lib/dates'
@@ -15,10 +14,13 @@ import { useApi } from '../../lib/useApi'
 import { isWide, useSizeClass } from '../../lib/useUrlState'
 import { useTheme, type ThemePreference } from '../../theme'
 import type { FxRate } from '../../types'
+import { GeneralCurrency } from './GeneralCurrency'
+import { HouseholdPeople } from './People'
+import { SignInSecurity } from './Security'
 
 export const SECTIONS = [
   { id: 'household', title: 'Household and people', hint: 'Who shares the money' },
-  { id: 'appearance', title: 'Appearance', hint: 'Light or dark, reporting currency' },
+  { id: 'appearance', title: 'Appearance and currency', hint: 'Light or dark, the general currency' },
   { id: 'rates', title: 'Exchange rates', hint: 'Rates for other currencies' },
   { id: 'data', title: 'Your data', hint: 'Downloads and backups' },
   { id: 'security', title: 'Sign-in and security', hint: 'Who is signed in, signing out' },
@@ -51,11 +53,11 @@ export default function SettingsPage() {
   }
 
   const body: Record<Section, ReactNode> = {
-    household: <Household />,
+    household: <HouseholdPeople />,
     appearance: <Appearance />,
     rates: <Rates />,
     data: <YourData />,
-    security: <Security />,
+    security: <SignInSecurity />,
   }
   return (
     <>
@@ -84,58 +86,36 @@ export default function SettingsPage() {
   )
 }
 
-function Household() {
-  const { members } = useHousehold()
-  const { state } = useAuth()
-  return (
-    <Card title="Household and people">
-      <ul className="divide-y divide-line">
-        {members.map((m) => (
-          <li key={m.id} className="flex items-center gap-3 py-2.5 text-sm">
-            <PersonMark people={members} id={m.id} name={m.name} size="md" />
-            <span className="text-ink">{m.name}</span>
-            {state.status === 'authed' && state.user.member_id === m.id && <span className="text-small text-muted">signed in as {state.user.username}</span>}
-          </li>
-        ))}
-      </ul>
-      <p className="mt-3 text-small text-muted">Each person has a colour and an initial everywhere their money appears. Sign-ins for a person are added with the command line (`python -m njord.cli create-user`).</p>
-    </Card>
-  )
-}
-
 function Appearance() {
   const { preference, setPreference } = useTheme()
-  const { currency } = useHousehold()
   return (
-    <Card title="Appearance">
-      <div className="space-y-4">
-        <div>
-          <p className="mb-2 text-sm text-ink">Theme</p>
-          <SegmentedControl<ThemePreference>
-            label="Theme"
-            options={[
-              { value: 'system', label: 'Match this device' },
-              { value: 'light', label: 'Light' },
-              { value: 'dark', label: 'Dark' },
-            ]}
-            value={preference}
-            onChange={setPreference}
-          />
-        </div>
-        <div>
-          <p className="text-sm text-ink">Reporting currency</p>
-          <p className="text-small text-muted">{currency}. Every total is shown in it; other currencies are converted at the rate of their own date. It is set when Njord is installed.</p>
-        </div>
-      </div>
-    </Card>
+    <div className="space-y-4">
+      <Card title="Appearance">
+        <p className="mb-2 text-sm text-ink">Theme</p>
+        <SegmentedControl<ThemePreference>
+          label="Theme"
+          options={[
+            { value: 'system', label: 'Match this device' },
+            { value: 'light', label: 'Light' },
+            { value: 'dark', label: 'Dark' },
+          ]}
+          value={preference}
+          onChange={setPreference}
+        />
+      </Card>
+      <GeneralCurrency />
+    </div>
   )
 }
 
 // Exchange rates.
 function Rates() {
   const rates = useApi<FxRate[]>('/fx-rates')
+  const { currency } = useHousehold() // rates are typed into the general currency
   const [date, setDate] = useState(() => isoDate(now()))
-  const [base, setBase] = useState('USD')
+  const [chosenBase, setBase] = useState<string | null>(null)
+  const others = CURRENCIES.filter((c) => c !== currency)
+  const base = chosenBase && chosenBase !== currency ? chosenBase : others.includes('USD') ? 'USD' : others[0]
   const [rate, setRate] = useState('')
   const [error, setError] = useState<string | null>(null)
 
@@ -143,7 +123,7 @@ function Rates() {
     event.preventDefault()
     setError(null)
     try {
-      await api.post('/fx-rates', { as_of: date, base, quote: 'GBP', rate })
+      await api.post('/fx-rates', { as_of: date, base, quote: currency, rate })
       setRate('')
       rates.reload()
     } catch (e) {
@@ -168,12 +148,12 @@ function Rates() {
         </Label>
         <Label text="From currency">
           <Select value={base} onChange={(e) => setBase(e.target.value)}>
-            {CURRENCIES.filter((c) => c !== 'GBP').map((c) => (
+            {others.map((c) => (
               <option key={c}>{c}</option>
             ))}
           </Select>
         </Label>
-        <Label text="Rate (GBP per 1 unit)">
+        <Label text={`Rate (${currency} per 1 unit)`}>
           <Input kind="fx" value={rate} onChange={(e) => setRate(e.target.value)} placeholder="0.79" required />
         </Label>
         <Button type="submit">Save rate</Button>
@@ -242,39 +222,39 @@ function YourData() {
           </a>
         </div>
       )}
+      {/* The README's commands, for both ways of installing: the browser cannot tell which. */}
       <div className="mt-5 space-y-2 text-sm text-muted">
-        <p>Encrypted backups are made from the command line so the passphrase never passes through the browser:</p>
-        <CopyLine text="python -m njord.cli backup --out ~/backups/njord.njordbak" />
-        <p>Restore to a new file with the command below. Backups are verified when restored.</p>
-        <CopyLine text="python -m njord.cli restore --from FILE --to NEW.db" />
+        <p>Encrypted backups are made from the command line so the passphrase never passes through the browser. With Docker:</p>
+        <CopyLine text="docker compose run --rm njord backup --out /data/backups/njord.njordbak" />
+        <p>Without Docker, from the folder Njord is in:</p>
+        <CopyLine text="apps/core/.venv/bin/python -m njord.cli backup --out ~/njord-backup.njordbak" />
+        <p>A restore always makes a new file and checks it first:</p>
+        <CopyLine text="apps/core/.venv/bin/python -m njord.cli restore --from FILE --to restored.db" />
       </div>
-      {meta?.is_demo && (
+      {isDemo() ? (
+        <div className="mt-5 rounded-control bg-surface-2 p-3 text-sm text-ink">
+          <p className="font-semibold">Use Njord with your own money</p>
+          <p className="mt-1 text-muted">It runs on your own computer. With Docker, from a copy of the project:</p>
+          <div className="mt-2">
+            <CopyLine text="docker compose up -d" />
+          </div>
+          <p className="mt-2 text-muted">
+            Then open http://localhost:8090 and follow the four setup steps.{' '}
+            <a href="https://github.com/Merk87/njord#readme" className="font-semibold text-ink underline underline-offset-2">
+              How to install it
+            </a>
+          </p>
+        </div>
+      ) : (
+        meta?.is_demo && (
         <div className="mt-5 rounded-control bg-surface-2 p-3 text-sm text-ink">
           <p className="font-semibold">Removing the demo household</p>
           <p className="mt-1 text-muted">The demo lives in its own database. To start with your own money, point Njord at a new database file (the NJORD_DB_PATH setting) and run:</p>
           <div className="mt-2">
-            <CopyLine text="python -m njord.cli init-db" />
+            <CopyLine text="apps/core/.venv/bin/python -m njord.cli init-db" />
           </div>
         </div>
-      )}
-    </Card>
-  )
-}
-
-function Security() {
-  const { state, signOut } = useAuth()
-  return (
-    <Card title="Sign-in and security">
-      {state.status === 'authed' && (
-        <p className="text-sm text-ink">
-          Signed in as {state.user.username} ({state.user.member_name}).
-        </p>
-      )}
-      <p className="mt-2 text-small text-muted">A session ends when you sign out or after a fixed number of hours. Njord cannot change a password yet; new sign-ins are made with the command line (`create-user`).</p>
-      {!isDemo() && (
-        <Button variant="ghost" className="mt-3" onClick={() => void signOut()}>
-          Sign out
-        </Button>
+        )
       )}
     </Card>
   )

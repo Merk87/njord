@@ -4,6 +4,7 @@ import { Card, EmptyState, ErrorState, MoneyRow, SkeletonRows } from '../../comp
 import { dayMonth, dayMonthLong } from '../../lib/dates'
 import { formatMinor, formatWhole } from '../../lib/money'
 import { useApi } from '../../lib/useApi'
+import { useHousehold } from '../../lib/household'
 import type { CashPlanData, PlannerAccount } from '../../types'
 
 // The account whose bills matter most in the next fortnight: the one the plan wants topped up,
@@ -25,7 +26,8 @@ export function ComingUpTile({ compact }: { compact?: boolean }) {
   const transfer = plan && account ? plan.transfers.find((t) => t.to_account_id === account.account_id) : undefined
   const href = account ? `/cash-plan?account=${account.account_id}` : '/cash-plan'
   const events = account ? account.events.filter((e) => e.kind === 'item') : []
-  const c = 'GBP'
+  const { currency } = useHousehold()
+  const c = plan?.currency ?? currency // the plan is in the general currency
   return (
     <Card
       title="Coming up"

@@ -78,7 +78,7 @@ def test_refreshing_values_the_holding_in_dollars_and_pounds(client, app):
         "2026-11-26",
     )
     assert holding["value_minor"] == 42_120 and holding["currency"] == "USD"
-    assert holding["value_gbp_minor"] == 32_011  # 421.20 USD x 0.76, half-even
+    assert holding["value_reporting_minor"] == 32_011  # 421.20 USD x 0.76, half-even
     assert [(p["date"], p["price"]) for p in holding["series"]] == [
         ("2026-10-30", "40"),
         ("2026-11-26", "42.12"),
@@ -141,11 +141,11 @@ def test_a_foreign_cash_account_is_tracked_day_by_day_with_the_effect_of_the_rat
         "USD",
         1_200_000,
     )
-    assert row["gbp_minor"] == 915_480 and row["rate"] == "0.7629"
+    assert row["reporting_minor"] == 915_480 and row["rate"] == "0.7629"
     by_day = {p["date"]: p for p in row["series"]}
     assert by_day["2026-11-10"]["native_minor"] == 0
     assert by_day["2026-11-20"]["native_minor"] == 1_200_000
-    assert by_day["2026-11-20"]["gbp_minor"] == 912_000  # at the 16 Nov rate, still in force
+    assert by_day["2026-11-20"]["reporting_minor"] == 912_000  # at the 16 Nov rate, still in force
     assert row["since"] == "2026-11-16"
     assert row["fx_effect_minor"] == 3_480  # 915,480 now against 912,000 at the 16 Nov rate
 
@@ -206,10 +206,10 @@ def test_cost_and_gain_use_the_price_paid_or_that_days_close_and_the_rate_of_tha
     client.post("/api/markets/refresh")
     h = client.get(f"/api/markets?as_of={TODAY}").json()["holdings"][0]
     assert (h["currency"], h["shares"]) == ("USD", "20")
-    assert h["value_minor"] == 84_240 and h["value_gbp_minor"] == 64_022  # 842.40 USD x 0.76
+    assert h["value_minor"] == 84_240 and h["value_reporting_minor"] == 64_022  # 842.40 USD x 0.76
     assert h["cost_minor"] == 30_000 + 42_120  # 300 paid, 421.20 at that day's close
-    assert h["cost_gbp_minor"] == 24_000 + 32_011  # each lot at the rate of its own day
-    assert h["gain_minor"] == 84_240 - 72_120 and h["gain_gbp_minor"] == 64_022 - 56_011
+    assert h["cost_reporting_minor"] == 24_000 + 32_011  # each lot at the rate of its own day
+    assert h["gain_minor"] == 84_240 - 72_120 and h["gain_reporting_minor"] == 64_022 - 56_011
     assert h["cost_estimated"] is True
 
 
@@ -320,7 +320,7 @@ def test_each_holding_lists_its_lots_with_status_and_value_so_nothing_needs_a_se
     assert (future["shares"], future["vested"], future["value_minor"]) == ("30", False, 126_360)
     sale = by_date["2026-10-01"]
     assert (sale["shares"], sale["value_minor"]) == ("-4", None)
-    assert h["unvested_value_gbp_minor"] == 96_034  # 30 x 42.12 x 0.76
+    assert h["unvested_value_reporting_minor"] == 96_034  # 30 x 42.12 x 0.76
 
 
 def test_the_page_summary_adds_what_is_owned_what_is_not_yet_and_the_foreign_cash(client, app):
@@ -335,11 +335,33 @@ def test_the_page_summary_adds_what_is_owned_what_is_not_yet_and_the_foreign_cas
     app.state.market_get = lambda url: chart({(2026, 11, 26): 42.12})
     client.post("/api/markets/refresh")
     summary = client.get(f"/api/markets?as_of={TODAY}").json()["summary"]
-    assert summary["owned_gbp_minor"] == 32_011  # 10 x 42.12 x 0.76
-    assert summary["unvested_gbp_minor"] == 96_034
-    assert summary["foreign_gbp_minor"] == 76_000
+    assert summary["owned_reporting_minor"] == 32_011  # 10 x 42.12 x 0.76
+    assert summary["unvested_reporting_minor"] == 96_034
+    assert summary["foreign_reporting_minor"] == 76_000
     assert summary["complete"] is True
     # What each account holds, added up here so the account page only shows it.
     assert summary["owned_by_account"] == [
-        {"account_id": acct["id"], "owned_gbp_minor": 32_011, "complete": True}
+        {"account_id": acct["id"], "owned_reporting_minor": 32_011, "complete": True}
     ]
+
+
+def test_markets_follow_the_general_currency(client):
+    pounds = make_account(client, "Pound current", "current")
+    client.post(
+        "/api/snapshots",
+        json={"account_id": pounds["id"], "as_of": "2026-11-30", "amount": "100.00"},
+    )
+    assert client.get(f"/api/markets?as_of={TODAY}").json()["foreign"] == []
+    client.post(
+        "/api/fx-rates", json={"as_of": "2026-11-30", "base": "GBP", "quote": "EUR", "rate": "1.15"}
+    )
+    client.put("/api/settings/currency", json={"currency": "EUR"})
+    m = client.get(f"/api/markets?as_of={TODAY}").json()
+    assert m["reporting_currency"] == "EUR"
+    row = m["foreign"][0]
+    assert (row["name"], row["currency"], row["reporting_minor"]) == (
+        "Pound current",
+        "GBP",
+        11_500,
+    )
+    assert m["summary"]["foreign_reporting_minor"] == 11_500

@@ -1,4 +1,5 @@
 from fastapi import APIRouter, Depends, HTTPException
+from pydantic import BaseModel, Field
 from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
@@ -116,6 +117,26 @@ def set_owners(
     record_audit(db, ctx.user.id, "account.owners", f"account:{account_id}")
     db.commit()
     return _out(db, db.get(Account, account_id))
+
+
+class CurrencyIn(BaseModel):
+    currency: str = Field(min_length=3, max_length=3)
+
+
+@router.put("/accounts/{account_id}/currency", response_model=AccountOut)
+def set_currency(
+    account_id: int,
+    body: CurrencyIn,
+    ctx: AuthContext = Depends(csrf_protected),
+    db: Session = Depends(get_db),
+):
+    try:
+        account = service.set_currency(db, account_id, body.currency.upper())
+    except service.AccountInUse as exc:
+        raise HTTPException(status_code=409, detail=str(exc)) from None
+    record_audit(db, ctx.user.id, "account.currency", f"account:{account_id}")
+    db.commit()
+    return _out(db, account)
 
 
 @router.post("/accounts/{account_id}/close", response_model=AccountOut)

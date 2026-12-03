@@ -9,6 +9,7 @@ import { Button, Card, EmptyState, ErrorState, ErrorText, Modal, Skeleton } from
 import { dayMonthLong } from '../../lib/dates'
 import { formatWhole } from '../../lib/money'
 import { useApi } from '../../lib/useApi'
+import { useHousehold } from '../../lib/household'
 import type { Account, MarketsData } from '../../types'
 
 // Accounts that can hold shares, as before the redesign: the first shares of a pension or an
@@ -45,6 +46,7 @@ function Section({ title, hint, children }: { title: string; hint: string; child
 // shows the same cards for that account alone.
 export default function MarketsPage() {
   const data = useApi<MarketsData>('/markets')
+  const { currency } = useHousehold()
   const accounts = useApi<Account[]>('/accounts')
   const [adding, setAdding] = useState(false)
   const [note, setNote] = useState<string | null>(null)
@@ -119,9 +121,9 @@ export default function MarketsPage() {
         {s && d && (d.holdings.length > 0 || d.foreign.length > 0) && (
           <section aria-label="Summary">
             <div className="grid gap-3 medium:grid-cols-3">
-              <Figure label="Shares you own" value={formatWhole(s.owned_gbp_minor, 'GBP')} hint="Counted in net worth" />
-              <Figure label="Still to vest" value={formatWhole(s.unvested_gbp_minor, 'GBP')} hint="RSUs not yet yours: not in net worth" />
-              <Figure label="Cash in other currencies" value={formatWhole(s.foreign_gbp_minor, 'GBP')} hint="Converted at today’s rate" />
+              <Figure label="Shares you own" value={formatWhole(s.owned_reporting_minor, d.reporting_currency)} hint="Counted in net worth" />
+              <Figure label="Still to vest" value={formatWhole(s.unvested_reporting_minor, d.reporting_currency)} hint="RSUs not yet yours: not in net worth" />
+              <Figure label="Cash in other currencies" value={formatWhole(s.foreign_reporting_minor, d.reporting_currency)} hint="Converted at today’s rate" />
             </div>
             {!s.complete && <p className="mt-2 text-small text-warn">Some figures are left out because an exchange rate is missing.</p>}
           </section>
@@ -139,7 +141,7 @@ export default function MarketsPage() {
           <Section title="RSUs" hint="Granted by an employer. Only vested shares are yours and count in net worth; later vests wait in the schedule.">
             <div className="grid gap-4 large:grid-cols-2">
               {rsus.map((h) => (
-                <HoldingCard key={`${h.account_id}-${h.ticker}-${h.kind}`} h={h} onDelete={(id) => void removeLot(id)} />
+                <HoldingCard key={`${h.account_id}-${h.ticker}-${h.kind}`} h={h} reporting={d?.reporting_currency ?? currency} onDelete={(id) => void removeLot(id)} />
               ))}
             </div>
           </Section>
@@ -148,7 +150,7 @@ export default function MarketsPage() {
           <Section title="Open market" hint="Shares you bought.">
             <div className="grid gap-4 large:grid-cols-2">
               {open.map((h) => (
-                <HoldingCard key={`${h.account_id}-${h.ticker}-${h.kind}`} h={h} onDelete={(id) => void removeLot(id)} />
+                <HoldingCard key={`${h.account_id}-${h.ticker}-${h.kind}`} h={h} reporting={d?.reporting_currency ?? currency} onDelete={(id) => void removeLot(id)} />
               ))}
             </div>
           </Section>
@@ -157,7 +159,7 @@ export default function MarketsPage() {
           <Section title="Cash in other currencies" hint="Balances in other currencies, with what the exchange rate did to them.">
             <div className="grid gap-4 large:grid-cols-2">
               {d.foreign.map((f) => (
-                <ForeignCard key={f.account_id} f={f} />
+                <ForeignCard key={f.account_id} f={f} reporting={d.reporting_currency} />
               ))}
             </div>
           </Section>

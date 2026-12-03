@@ -10,8 +10,6 @@ from njord.markets.service import SHARE_SCALE, _price_on, _shares_on
 from njord.models import Account, BalanceSnapshot, BankTransaction, Position, SecurityPrice
 from njord.money import RATE_SCALE, convert, div_half_even, exponent
 
-REPORTING = "GBP"
-
 
 def _text(scaled: int, scale: int) -> str:
     """A scaled integer as plain decimal text without trailing zeros: 42120000 -> "42.12"."""
@@ -20,14 +18,16 @@ def _text(scaled: int, scale: int) -> str:
     return f"{whole}.{digits}" if digits else str(whole)
 
 
-def _gbp(s: Session, minor: int, currency: str, on: date) -> tuple[int | None, int | None]:
-    """(value in pounds, the rate used) on a day; (None, None) when there is no rate."""
-    if currency == REPORTING:
+def _home(
+    s: Session, minor: int, currency: str, on: date, reporting: str
+) -> tuple[int | None, int | None]:
+    """(value in the general currency, the rate used) on a day; (None, None) without a rate."""
+    if currency == reporting:
         return minor, RATE_SCALE
-    rate = fx_rate_as_of(s, currency, REPORTING, on)
+    rate = fx_rate_as_of(s, currency, reporting, on)
     if rate is None:
         return None, None
-    return convert(minor, currency, REPORTING, rate.rate_scaled), rate.rate_scaled
+    return convert(minor, currency, reporting, rate.rate_scaled), rate.rate_scaled
 
 
 def _signed_text(scaled: int, scale: int) -> str:
@@ -93,17 +93,22 @@ def _grant_gain(held: list[Position], kind: str, last_close: int, exp: int) -> i
 
 
 def _cost(
-    s: Session, held: list[Position], today: date, prices: list[tuple[date, int]], quote: str
+    s: Session,
+    held: list[Position],
+    today: date,
+    prices: list[tuple[date, int]],
+    quote: str,
+    reporting: str,
 ):
     """Cost of the shares still held, by the average price paid (a sale takes its share of it).
 
-    A lot without a price uses that day's closing price and marks the cost as estimated. The
-    pound cost converts each lot at the rate of its own day. Returns (cost, cost in pounds or
-    None, estimated, complete).
+    A lot without a price uses that day's closing price and marks the cost as estimated. The cost
+    in the general currency converts each lot at the rate of its own day. Returns (cost, cost in
+    the general currency or None, estimated, complete).
     """
     exp = exponent(quote)
     cost = 0
-    gbp: int | None = 0
+    home: int | None = 0
     estimated = False
     held_shares = 0
     for lot in sorted(
@@ -118,21 +123,21 @@ def _cost(
                 return None, None, True, False
             minor = div_half_even(lot.shares_micro * unit, 10 ** (12 - exp))
             cost += minor
-            if gbp is not None:
-                at_home, _ = _gbp(s, minor, quote, lot.as_of)
-                gbp = None if at_home is None else gbp + at_home
+            if home is not None:
+                at_home, _ = _home(s, minor, quote, lot.as_of, reporting)
+                home = None if at_home is None else home + at_home
             held_shares += lot.shares_micro
         else:
             sold = -lot.shares_micro
             if held_shares:
                 cost -= div_half_even(cost * sold, held_shares)
-                if gbp is not None:
-                    gbp -= div_half_even(gbp * sold, held_shares)
+                if home is not None:
+                    home -= div_half_even(home * sold, held_shares)
             held_shares -= sold
-    return cost, gbp, estimated, True
+    return cost, home, estimated, True
 
 
-def _holdings(s: Session, today: date, days: int) -> list[dict]:
+def _holdings(s: Session, today: date, days: int, reporting: str) -> list[dict]:
     positions = list(s.scalars(select(Position)))
     groups: dict[tuple[int, str, str], list[Position]] = {}
     for p in positions:
@@ -155,7 +160,7 @@ def _holdings(s: Session, today: date, days: int) -> list[dict]:
         last_day, last_close = prices[-1]
         shares = _shares_on(held, today)
         value = div_half_even(shares * last_close, 10 ** (12 - exp))
-        value_gbp = _gbp(s, value, quote, today)[0]
+        value_home = _home(s, value, quote, today, reporting)[0]
         series = []
         for day, close in prices:
             if day < today - timedelta(days=days):
@@ -166,10 +171,10 @@ def _holdings(s: Session, today: date, days: int) -> list[dict]:
                     "date": day,
                     "price": _text(close, SHARE_SCALE),
                     "value_minor": minor,
-                    "value_gbp_minor": _gbp(s, minor, quote, day)[0],
+                    "value_reporting_minor": _home(s, minor, quote, day, reporting)[0],
                 }
             )
-        cost, cost_gbp, estimated, complete = _cost(s, held, today, prices, quote)
+        cost, cost_home, estimated, complete = _cost(s, held, today, prices, quote, reporting)
         upcoming = _upcoming(held, today, last_close, exp)
         out.append(
             {
@@ -184,8 +189,8 @@ def _holdings(s: Session, today: date, days: int) -> list[dict]:
                     SHARE_SCALE,
                 ),
                 "unvested_value_minor": sum(u["value_minor"] for u in upcoming),
-                "unvested_value_gbp_minor": _gbp(
-                    s, sum(u["value_minor"] for u in upcoming), quote, today
+                "unvested_value_reporting_minor": _home(
+                    s, sum(u["value_minor"] for u in upcoming), quote, today, reporting
                 )[0],
                 "grant_gain_minor": _grant_gain(held, kind, last_close, exp),
                 "currency": quote,
@@ -193,14 +198,14 @@ def _holdings(s: Session, today: date, days: int) -> list[dict]:
                 "price": _text(last_close, SHARE_SCALE),
                 "price_on": last_day,
                 "value_minor": value,
-                "value_gbp_minor": value_gbp,
+                "value_reporting_minor": value_home,
                 "cost_minor": cost if complete else None,
-                "cost_gbp_minor": cost_gbp if complete else None,
+                "cost_reporting_minor": cost_home if complete else None,
                 "cost_estimated": estimated,
                 "gain_minor": value - cost if complete and cost is not None else None,
-                "gain_gbp_minor": (
-                    value_gbp - cost_gbp
-                    if complete and cost_gbp is not None and value_gbp is not None
+                "gain_reporting_minor": (
+                    value_home - cost_home
+                    if complete and cost_home is not None and value_home is not None
                     else None
                 ),
                 "series": series,
@@ -236,11 +241,11 @@ def _balances(s: Session, account: Account, days: list[date]) -> list[int | None
     return out
 
 
-def _foreign(s: Session, today: date, days: int) -> list[dict]:
+def _foreign(s: Session, today: date, days: int, reporting: str) -> list[dict]:
     held = {p.account_id for p in s.scalars(select(Position))}
     window = [today - timedelta(days=n) for n in range(days, -1, -1)]
     out = []
-    for account in s.scalars(select(Account).where(Account.currency != REPORTING)):
+    for account in s.scalars(select(Account).where(Account.currency != reporting)):
         if account.id in held or account.status != "active":
             continue
         balances = _balances(s, account, window)
@@ -249,13 +254,13 @@ def _foreign(s: Session, today: date, days: int) -> list[dict]:
         series = []
         for day, native in zip(window, balances, strict=True):
             native = native or 0
-            gbp, rate = _gbp(s, native, account.currency, day)
+            home, rate = _home(s, native, account.currency, day, reporting)
             series.append(
                 {
                     "date": day,
                     "native_minor": native,
                     "rate": None if rate is None else _text(rate, RATE_SCALE),
-                    "gbp_minor": gbp,
+                    "reporting_minor": home,
                 }
             )
         now = series[-1]
@@ -265,11 +270,11 @@ def _foreign(s: Session, today: date, days: int) -> list[dict]:
                 since = after["date"]
         then = next(p for p in series if p["date"] == since)
         effect = None
-        if now["gbp_minor"] is not None and then["rate"] is not None:
-            rate_then = fx_rate_as_of(s, account.currency, REPORTING, since)
+        if now["reporting_minor"] is not None and then["rate"] is not None:
+            rate_then = fx_rate_as_of(s, account.currency, reporting, since)
             if rate_then is not None:
-                effect = now["gbp_minor"] - convert(
-                    now["native_minor"], account.currency, REPORTING, rate_then.rate_scaled
+                effect = now["reporting_minor"] - convert(
+                    now["native_minor"], account.currency, reporting, rate_then.rate_scaled
                 )
         out.append(
             {
@@ -277,14 +282,14 @@ def _foreign(s: Session, today: date, days: int) -> list[dict]:
                 "name": account.name,
                 "currency": account.currency,
                 "native_minor": now["native_minor"],
-                "gbp_minor": now["gbp_minor"],
+                "reporting_minor": now["reporting_minor"],
                 "rate": now["rate"],
                 "since": since,
                 "fx_effect_minor": effect,
                 "series": series,
             }
         )
-    return sorted(out, key=lambda f: -(f["gbp_minor"] or 0))
+    return sorted(out, key=lambda f: -(f["reporting_minor"] or 0))
 
 
 def _positions(s: Session) -> list[dict]:
@@ -318,23 +323,23 @@ def _positions(s: Session) -> list[dict]:
 
 def _summary(holdings: list[dict], foreign: list[dict]) -> dict:
     """What the page leads with, in pounds. `complete` is False when some figure had no rate."""
-    owned = [h["value_gbp_minor"] for h in holdings]
-    unvested = [h["unvested_value_gbp_minor"] for h in holdings if h["unvested_value_minor"]]
-    cash = [f["gbp_minor"] for f in foreign]
+    owned = [h["value_reporting_minor"] for h in holdings]
+    unvested = [h["unvested_value_reporting_minor"] for h in holdings if h["unvested_value_minor"]]
+    cash = [f["reporting_minor"] for f in foreign]
     everything = [*owned, *unvested, *cash]
     by_account: dict[int, list[int | None]] = {}
     for h in holdings:
-        by_account.setdefault(h["account_id"], []).append(h["value_gbp_minor"])
+        by_account.setdefault(h["account_id"], []).append(h["value_reporting_minor"])
     return {
-        "owned_gbp_minor": sum(v for v in owned if v is not None),
-        "unvested_gbp_minor": sum(v for v in unvested if v is not None),
-        "foreign_gbp_minor": sum(v for v in cash if v is not None),
+        "owned_reporting_minor": sum(v for v in owned if v is not None),
+        "unvested_reporting_minor": sum(v for v in unvested if v is not None),
+        "foreign_reporting_minor": sum(v for v in cash if v is not None),
         "complete": all(v is not None for v in everything),
         # What each account holds (vested, in pounds), for its own page.
         "owned_by_account": [
             {
                 "account_id": account_id,
-                "owned_gbp_minor": sum(v for v in values if v is not None),
+                "owned_reporting_minor": sum(v for v in values if v is not None),
                 "complete": all(v is not None for v in values),
             }
             for account_id, values in sorted(by_account.items())
@@ -342,11 +347,13 @@ def _summary(holdings: list[dict], foreign: list[dict]) -> dict:
     }
 
 
-def build(s: Session, today: date, days: int) -> dict:
-    holdings = _holdings(s, today, days)
-    foreign = _foreign(s, today, days)
+def build(s: Session, today: date, days: int, reporting: str = "GBP") -> dict:
+    """Holdings and foreign cash, each also in `reporting` (the general currency)."""
+    holdings = _holdings(s, today, days, reporting)
+    foreign = _foreign(s, today, days, reporting)
     return {
         "as_of": today,
+        "reporting_currency": reporting,
         "summary": _summary(holdings, foreign),
         "holdings": holdings,
         "foreign": foreign,

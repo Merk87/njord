@@ -20,7 +20,7 @@ from njord.security.passwords import hash_password
 from njord.seed import seed_demo
 
 REPOSITORY = Path(__file__).resolve().parents[3]
-USERNAME = "demo"
+USERNAME = "alex"  # what setup makes for Alex: the name in lower case
 
 
 class DemoRefused(Exception):

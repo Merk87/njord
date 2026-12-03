@@ -15,15 +15,17 @@ GET routes never change state. The one deliberate exception is the audit note wr
 
 ### Every state-changing route
 
-Generated from the routers by `apps/core/tests/test_csrf.py`, which reads the same list. The only state-changing route without the CSRF token is `POST /api/auth/login` (no session exists yet; protected by the Origin check, JSON-only bodies and the rate limiter).
+Generated from the routers by `apps/core/tests/test_csrf.py`, which reads the same list. Three state-changing routes have no CSRF token because no session exists yet: `POST /api/auth/login` (protected by the Origin check, JSON-only bodies and the rate limiter), and `POST /api/setup` and `POST /api/setup/check`, the first run. Setup also needs the one-time setup code the server prints in its own output while nobody can sign in (eight characters from 31, about 40 bits, compared in constant time; the check and the setup share a limit of 5 attempts per 5 minutes per address), and it closes for good once the first sign-in exists. `GET /api/setup` answers only whether setup is needed.
 
 | Method | Path | `csrf_protected` | Body |
 |---|---|---|---|
 | POST | `/api/accounts` | yes | JSON or none |
 | DELETE | `/api/accounts/{account_id}` | yes | JSON or none |
 | POST | `/api/accounts/{account_id}/close` | yes | JSON or none |
+| PUT | `/api/accounts/{account_id}/currency` | yes | JSON or none |
 | PUT | `/api/accounts/{account_id}/owners` | yes | JSON or none |
 | POST | `/api/auth/logout` | yes | JSON or none |
+| PUT | `/api/auth/password` | yes | JSON or none |
 | PUT | `/api/categories/rules` | yes | JSON or none |
 | PUT | `/api/categories/rules/bulk` | yes | JSON or none |
 | POST | `/api/checkin` | yes | JSON or none |
@@ -35,6 +37,7 @@ Generated from the routers by `apps/core/tests/test_csrf.py`, which reads the sa
 | PUT | `/api/forecast/assumptions/{account_id}` | yes | JSON or none |
 | POST | `/api/fx-rates` | yes | JSON or none |
 | DELETE | `/api/fx-rates/{rate_id}` | yes | JSON or none |
+| POST | `/api/fx-rates/fetch` | yes | JSON or none |
 | POST | `/api/goals` | yes | JSON or none |
 | DELETE | `/api/goals/{goal_id}` | yes | JSON or none |
 | POST | `/api/imports/snapshots/commit` | yes | multipart upload |
@@ -49,6 +52,9 @@ Generated from the routers by `apps/core/tests/test_csrf.py`, which reads the sa
 | POST | `/api/markets/positions` | yes | JSON or none |
 | DELETE | `/api/markets/positions/{position_id}` | yes | JSON or none |
 | POST | `/api/markets/refresh` | yes | JSON or none |
+| POST | `/api/members` | yes | JSON or none |
+| PUT | `/api/members/{member_id}` | yes | JSON or none |
+| DELETE | `/api/members/{member_id}` | yes | JSON or none |
 | PUT | `/api/mortgages/{account_id}` | yes | JSON or none |
 | POST | `/api/mortgages/{account_id}/import/commit` | yes | multipart upload |
 | POST | `/api/mortgages/{account_id}/import/preview` | yes | multipart upload |
@@ -59,10 +65,14 @@ Generated from the routers by `apps/core/tests/test_csrf.py`, which reads the sa
 | PUT | `/api/planner/buffers/{account_id}` | yes | JSON or none |
 | PUT | `/api/planner/items` | yes | JSON or none |
 | POST | `/api/savings/{account_id}/terms` | yes | JSON or none |
+| PUT | `/api/settings/currency` | yes | JSON or none |
 | DELETE | `/api/savings/{account_id}/terms/{term_id}` | yes | JSON or none |
 | POST | `/api/snapshots` | yes | JSON or none |
 | DELETE | `/api/snapshots/{snapshot_id}` | yes | JSON or none |
 | PUT | `/api/transactions/{transaction_id}` | yes | JSON or none |
+| POST | `/api/users` | yes | JSON or none |
+| DELETE | `/api/users/{user_id}` | yes | JSON or none |
+| PUT | `/api/users/{user_id}/password` | yes | JSON or none |
 
 ### Tests (`apps/core/tests/test_csrf.py`)
 

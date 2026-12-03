@@ -8,6 +8,7 @@ import { addMonths, dayMonth, dayMonthLong, isoDate, monthName, monthOf } from '
 import { formatMinor, formatWhole } from '../../lib/money'
 import { useApi } from '../../lib/useApi'
 import { useQueryState } from '../../lib/useUrlState'
+import { useHousehold } from '../../lib/household'
 import type { Account, AccountRow, CashPlanData, CategorySuggestions, Transaction } from '../../types'
 import { BalanceLine } from './BalanceLine'
 
@@ -143,6 +144,8 @@ function AccountSide({ account, row }: { account: Account; row: AccountRow | nul
   const plan = useApi<CashPlanData>(account.type === 'current' ? '/planner?days=14' : null)
   const p = plan.data && Array.isArray(plan.data.accounts) ? plan.data.accounts.find((a) => a.account_id === account.id) : undefined
   const transfer = plan.data?.transfers?.find((t) => t.to_account_id === account.id)
+  const { currency } = useHousehold()
+  const c = plan.data?.currency ?? currency // the plan is in the general currency
   return (
     <>
       {row && <BalanceLine row={row} buffer={p?.buffer_minor ?? null} />}
@@ -163,14 +166,14 @@ function AccountSide({ account, row }: { account: Account; row: AccountRow | nul
                 <li key={`${e.on}-${i}`} className="flex items-center gap-3 py-2 text-sm">
                   <span className="w-14 text-small text-muted">{dayMonth(e.on)}</span>
                   <span className="min-w-0 flex-1 truncate text-ink">{e.label}</span>
-                  <span className={clsx('figure', e.amount_minor > 0 ? 'text-ok' : 'text-ink')}>{formatMinor(e.amount_minor, 'GBP', { sign: e.amount_minor > 0 })}</span>
+                  <span className={clsx('figure', e.amount_minor > 0 ? 'text-ok' : 'text-ink')}>{formatMinor(e.amount_minor, c, { sign: e.amount_minor > 0 })}</span>
                 </li>
               ))}
             </ul>
           )}
           {p.first_breach && p.lowest_before_minor < p.buffer_minor && (
             <p className="mt-2 text-sm font-semibold text-danger">
-              Drops to {formatWhole(p.lowest_before_minor, 'GBP')} on {dayMonthLong(p.first_breach)}
+              Drops to {formatWhole(p.lowest_before_minor, c)} on {dayMonthLong(p.first_breach)}
             </p>
           )}
           {transfer && (
@@ -178,7 +181,7 @@ function AccountSide({ account, row }: { account: Account; row: AccountRow | nul
               href={`/cash-plan?account=${account.id}`}
               className="mt-3 flex min-h-11 items-center justify-center rounded-control bg-accent px-3.5 py-2 text-sm font-semibold text-page hover:opacity-90 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent"
             >
-              Move {formatWhole(transfer.suggested_minor, 'GBP')} from {transfer.from_name}
+              Move {formatWhole(transfer.suggested_minor, c)} from {transfer.from_name}
             </RouterLink>
           )}
         </Card>

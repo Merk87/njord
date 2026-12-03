@@ -3,6 +3,7 @@ import { api, errorText } from '../../api/client'
 import { Badge, Button, Card, ErrorText, Label, Select } from '../../components/ui'
 import { longDate } from '../../lib/dates'
 import { formatMinor } from '../../lib/money'
+import { useHousehold } from '../../lib/household'
 import type { Account, TxPreview } from '../../types'
 
 // One file of transactions for one chosen account, for
@@ -18,6 +19,8 @@ export function TransactionCsv({ accounts, onDone }: { accounts: Account[]; onDo
   const [busy, setBusy] = useState(false)
   const [fileAccount, setFileAccount] = useState('')
   const chosen = accountId || (accounts[0] ? String(accounts[0].id) : '')
+  const { currency: general } = useHousehold()
+  const accountCurrency = accounts.find((a) => String(a.id) === chosen)?.currency ?? general
   const fileParam = (fa: string) => (fa ? `&file_account=${encodeURIComponent(fa)}` : '')
 
   async function runPreview(f: File, account: string, fa = '') {
@@ -96,7 +99,7 @@ export function TransactionCsv({ accounts, onDone }: { accounts: Account[]; onDo
           {preview.warnings?.map((w) => <p key={w} role="alert" className="text-sm text-warn">{w}</p>)}
           {preview.statement && (
             <p className="text-sm text-muted">
-              {`Statement ${longDate(preview.statement.period_start)} to ${longDate(preview.statement.period_end)}: balance ${formatMinor(preview.statement.start_minor, 'GBP')} at the start, ${formatMinor(preview.statement.end_minor, 'GBP')} at the end. The end balance is recorded as the balance on ${longDate(preview.statement.period_end)}.`}
+              {`Statement ${longDate(preview.statement.period_start)} to ${longDate(preview.statement.period_end)}: balance ${formatMinor(preview.statement.start_minor, accountCurrency)} at the start, ${formatMinor(preview.statement.end_minor, accountCurrency)} at the end. The end balance is recorded as the balance on ${longDate(preview.statement.period_end)}.`}
             </p>
           )}
           <div className="max-h-72 overflow-auto">
@@ -108,7 +111,7 @@ export function TransactionCsv({ accounts, onDone }: { accounts: Account[]; onDo
                     <td className="py-1 pr-3 text-muted">{r.line}</td>
                     <td className="py-1 pr-3">{r.posted_on ? longDate(r.posted_on) : '–'}</td>
                     <td className="py-1 pr-3">{r.description || r.message}</td>
-                    <td className="py-1 pr-3">{r.amount_minor !== null ? formatMinor(r.amount_minor, accounts.find((a) => String(a.id) === chosen)?.currency ?? 'GBP') : '–'}</td>
+                    <td className="py-1 pr-3">{r.amount_minor !== null ? formatMinor(r.amount_minor, accountCurrency) : '–'}</td>
                     <td className="py-1 pr-3"><Badge tone={TONE[r.status]}>{r.status}</Badge>{r.message && r.description ? ` ${r.message}` : ''}</td>
                   </tr>
                 ))}

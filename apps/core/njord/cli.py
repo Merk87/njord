@@ -10,17 +10,16 @@ from alembic import command
 from alembic.config import Config
 from sqlalchemy import select
 
-from njord.accounts.service import create_member
+from njord.accounts.people import MIN_PASSWORD, add_person, add_sign_in, clean_name
+from njord.accounts.service import AccountError
 from njord.config import Settings
 from njord.db import engine_at, session_scope
 from njord.exportbackup import BackupError, backup_encrypted, restore_encrypted
 from njord.loader import LoadError, load_manifest
-from njord.models import HouseholdMember, User
-from njord.security.passwords import hash_password
+from njord.models import HouseholdMember
 from njord.seed import SeedRefused, seed_demo
 
 CORE = Path(__file__).resolve().parents[1]
-MIN_PASSWORD = 12
 
 
 def upgrade_schema(db_path: Path) -> None:
@@ -111,19 +110,15 @@ def main(argv: Sequence[str] | None = None, prompt: Callable[[str], str] = getpa
         password = _new_secret(prompt, "Password", MIN_PASSWORD)
         if password is None:
             return 1
-        with engine_at(db_path) as engine, session_scope(engine) as s:
-            if s.scalar(select(User).where(User.username == args.username)):
-                return _fail("that username already exists")
-            member = s.scalar(
-                select(HouseholdMember).where(HouseholdMember.name == args.member)
-            ) or create_member(s, args.member)
-            s.add(
-                User(
-                    username=args.username,
-                    password_hash=hash_password(password),
-                    member_id=member.id,
-                )
-            )
+        try:
+            with engine_at(db_path) as engine, session_scope(engine) as s:
+                # The same rules as the browser for names, usernames and passwords
+                member = s.scalar(
+                    select(HouseholdMember).where(HouseholdMember.name == clean_name(args.member))
+                ) or add_person(s, args.member)
+                add_sign_in(s, member.id, args.username, password)
+        except AccountError as exc:
+            return _fail(str(exc))
         print(f"user {args.username!r} created")
         return 0
 

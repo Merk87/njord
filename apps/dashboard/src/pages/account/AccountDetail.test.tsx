@@ -48,7 +48,7 @@ beforeEach(() => {
     '/markets': () => ({ as_of: '2026-11-28T16:30:00', summary: {}, holdings: [], foreign: [], positions: [] }),
     '/transactions': () => ({ total: 3, items: [tx(11, '2026-11-28', 'Corner Grocer', -5840, 'Food'), tx(12, '2026-11-25', 'PAYPAL *KX88', -2399, null), tx(13, '2026-11-14', 'From Sam Current', 110_000, 'Own transfer')] }),
     '/categories/suggestions': () => ({ categories: ['Food', 'Shopping'], payees: [] }),
-    '/planner': () => ({ as_of: '2026-11-30', start: '2026-12-01', end: '2026-12-14', source_account_id: 1, shortfall_minor: 0, income_minor: 0, outgoings_minor: 0, notes: [], items: [], transfers: [], accounts: [{ account_id: 1, name: 'Joint Bills', buffer_minor: 50_000, first_breach: null, lowest_before_minor: 60_000, events: [{ on: '2026-12-02', label: 'Council Tax', amount_minor: -16_800, kind: 'item' }] }] }),
+    '/planner': () => ({ as_of: '2026-11-30', currency: 'GBP', start: '2026-12-01', end: '2026-12-14', source_account_id: 1, shortfall_minor: 0, income_minor: 0, outgoings_minor: 0, notes: [], items: [], transfers: [], accounts: [{ account_id: 1, name: 'Joint Bills', buffer_minor: 50_000, first_breach: null, lowest_before_minor: 60_000, events: [{ on: '2026-12-02', label: 'Council Tax', amount_minor: -16_800, kind: 'item' }] }] }),
     '/mortgages/7': () => mortgage,
     '/savings': () => [{ account_id: 40, name: 'Joint Savings', type: 'savings', currency: 'GBP', terms: [{ id: 8, effective_from: '2026-01-01', rate: '4.10', fixed_until: '2027-03-03' }], current: { effective_from: '2026-01-01', rate: '4.10', fixed_until: '2027-03-03', days_left: 92 }, maturing_soon: false, balance: null, accrued_minor: 0, estimated_minor: null, is_estimate: false }],
     '/accounts/1/usage': () => ({ snapshots: 3, transactions: 40, positions: 0, flows: 0 }),
@@ -166,7 +166,19 @@ describe('Account detail', () => {
     expect(api.delete).toHaveBeenCalledWith('/snapshots/1')
   })
 
-  it('saves new owner shares and shows a refusal from the server (moved from Accounts)', async () => {
+  it('changes the currency of an account that holds nothing yet, and says why one that does cannot', async () => {
+    renderAt(<AccountDetail />, '/accounts/1?tab=details', '/accounts/:id')
+    const card = await screen.findByRole('region', { name: 'About this account' })
+    await userEvent.selectOptions(within(card).getByLabelText('Currency of this account'), 'EUR')
+    await userEvent.click(within(card).getByRole('button', { name: 'Change currency' }))
+    expect(api.put).toHaveBeenCalledWith('/accounts/1/currency', { currency: 'EUR' })
+    vi.mocked(api.put).mockRejectedValueOnce(new ApiError(409, 'Alex Current already holds balances in GBP: add a new account in the other currency instead'))
+    await userEvent.selectOptions(within(card).getByLabelText('Currency of this account'), 'USD')
+    await userEvent.click(within(card).getByRole('button', { name: 'Change currency' }))
+    expect(await screen.findByText(/already holds balances in GBP/)).toBeInTheDocument()
+  })
+
+  it('saves new owner shares and shows a refusal from the server', async () => {
     vi.mocked(api.put).mockRejectedValueOnce(new ApiError(422, 'shares must total 100%'))
     renderAt(<AccountDetail />, '/accounts/1?tab=details', '/accounts/:id')
     const card = await screen.findByRole('region', { name: 'Owners and shares' })

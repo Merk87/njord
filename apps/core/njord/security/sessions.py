@@ -65,3 +65,11 @@ def tidy_sessions(s: Session, user_id: int, now: datetime | None = None) -> None
 def revoke_session(s: Session, token: str) -> None:
     s.execute(delete(SessionToken).where(SessionToken.token_hash == _hash(token)))
     s.flush()
+
+
+def revoke_other_sessions(s: Session, user_id: int, keep_id: int) -> None:
+    """End every session of this user except the one making the request."""
+    s.execute(
+        delete(SessionToken).where(SessionToken.user_id == user_id, SessionToken.id != keep_id)
+    )
+    s.flush()

@@ -23,6 +23,9 @@ from njord.models import Base
 
 UNSAFE = {"POST", "PUT", "PATCH", "DELETE"}
 LOGIN = ("POST", "/api/auth/login")
+# First run: nobody can sign in yet, so setup is guarded by its one-time code instead (test_setup).
+SETUP = {("POST", "/api/setup"), ("POST", "/api/setup/check")}
+NO_SESSION_WRITES = {LOGIN, *SETUP}
 
 
 def _calls(dependant):
@@ -45,7 +48,7 @@ def write_routes():
     out = []
     for route in api_routes():
         for method in sorted(route.methods & UNSAFE):
-            if (method, "/api" + route.path) != LOGIN:
+            if (method, "/api" + route.path) not in NO_SESSION_WRITES:
                 out.append((method, "/api" + route.path, route))
     return out
 
@@ -93,7 +96,7 @@ def test_get_routes_never_depend_on_a_write_and_the_only_public_ones_are_known()
         calls = _calls(route.dependant)
         if "GET" in route.methods and auth not in calls and csrf_protected not in calls:
             public.append("/api" + route.path)
-    assert public == ["/api/meta/health"]
+    assert sorted(public) == ["/api/meta/health", "/api/setup"]  # setup says only yes or no
 
 
 @pytest.mark.parametrize(("method", "path", "route"), WRITES, ids=IDS)

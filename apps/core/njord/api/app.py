@@ -19,19 +19,22 @@ from njord.api.routers import (
     flow,
     flows,
     forecast,
+    household_settings,
     imports,
     inbox,
     ledger,
     markets,
     meta,
     mortgages,
+    people,
     planner,
     savings,
     search,
+    setup,
     transactions,
 )
 from njord.config import Settings, get_settings
-from njord.db import make_engine
+from njord.db import make_engine, session_scope
 from njord.fx import schedule as fx_schedule
 from njord.fx.fetch import Getter, http_get
 from njord.imports.snapshot_csv import ImportBlocked, ImportFormatError
@@ -44,6 +47,7 @@ from njord.security.bodylimit import BodyLimitMiddleware
 from njord.security.headers import security_headers
 from njord.security.origin import SameOriginWritesMiddleware
 from njord.security.ratelimit import LoginRateLimiter
+from njord.setup import new_setup_code, setup_needed, stored_currency
 
 
 class SpaFiles(StaticFiles):
@@ -75,6 +79,21 @@ def create_app(
 
     @asynccontextmanager
     async def lifespan(_app: FastAPI) -> AsyncIterator[None]:
+        # While nobody can sign in, a one-time code lets the browser set Njord up. It is printed
+        # here, in the server's own output, so only whoever runs the server can see it.
+        with session_scope(_app.state.engine) as s:
+            # The reporting currency chosen at setup outlives NJORD_REPORTING_CURRENCY.
+            chosen = stored_currency(s)
+            if chosen:
+                _app.state.settings.reporting_currency = chosen
+            if setup_needed(s):
+                _app.state.setup_code = new_setup_code()
+                print(f"Not set up yet. Setup code: {_app.state.setup_code}", flush=True)
+                print(
+                    "It works once and stops when setup is done "
+                    "(or create a sign-in with the create-user command).",
+                    flush=True,
+                )
         stop = None
         if settings.fx_auto_fetch:
             stop = fx_schedule.start(
@@ -99,6 +118,8 @@ def create_app(
     app.state.market_get = market_get
     app.state.limiter = LoginRateLimiter(max_attempts=5, window_seconds=300)
     app.state.ip_limiter = LoginRateLimiter(max_attempts=30, window_seconds=300)
+    app.state.setup_code = None  # set at start while nobody can sign in (see njord.setup)
+    app.state.setup_limiter = LoginRateLimiter(max_attempts=5, window_seconds=300)
 
     # Middleware added last is outermost: headers wrap everything, including a refused Host.
     app.add_middleware(
@@ -146,6 +167,7 @@ def create_app(
         inbox,
         export,
         mortgages,
+        people,
         flow,
         flows,
         forecast,
@@ -157,6 +179,8 @@ def create_app(
         markets,
         close,
         search,
+        household_settings,
+        setup,
     ):
         app.include_router(module.router, prefix="/api")
     if settings.static_dir is not None:

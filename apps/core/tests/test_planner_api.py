@@ -365,3 +365,51 @@ def test_each_account_has_its_balance_for_every_day_with_and_without_the_transfe
     for before, after in zip(joint["daily_before"], joint["daily"], strict=True):
         if before["on"] >= min(moved):
             assert after["balance_minor"] - before["balance_minor"] == sum(moved.values())
+
+
+def test_the_plan_is_in_the_general_currency_and_converts_the_rest(client):
+    pay, joint, partner = household(client)
+    assert plan(client)["currency"] == "GBP"
+    euro = make_account(client, "Euro current", "current", currency="EUR")
+    snapshot(client, euro, "900.00")
+    client.post(
+        "/api/fx-rates", json={"as_of": TODAY, "base": "GBP", "quote": "EUR", "rate": "1.15"}
+    )
+    client.put("/api/settings/currency", json={"currency": "EUR"})
+    p = plan(client)
+    assert p["currency"] == "EUR"
+    rows = {a["account_id"]: a for a in p["accounts"]}
+    assert rows[euro["id"]]["opening_minor"] == 90_000  # already in euros
+    assert rows[pay["id"]]["opening_minor"] == 115_000  # £1,000 at 1.15
+    assert rows[pay["id"]]["native_opening_minor"] == 100_000
+    # A buffer is typed in the plan's currency.
+    r = client.put(f"/api/planner/buffers/{euro['id']}", json={"buffer": "250.00"})
+    assert r.status_code == 200
+    assert {a["account_id"]: a for a in plan(client)["accounts"]}[euro["id"]][
+        "buffer_minor"
+    ] == 25_000
+
+
+def test_a_scheduled_payment_in_another_currency_is_named_in_the_notes(client):
+    household(client)
+    euro = make_account(client, "Euro current", "current", currency="EUR")
+    snapshot(client, euro, "900.00")
+    client.post(
+        "/api/fx-rates", json={"as_of": TODAY, "base": "EUR", "quote": "GBP", "rate": "0.85"}
+    )
+    r = client.post(
+        "/api/flows",
+        json={
+            "name": "Phone in Spain",
+            "direction": "out",
+            "amount": "20.00",
+            "currency": "EUR",
+            "frequency": "monthly",
+            "day": 5,
+            "start_date": "2026-01-05",
+            "account_id": euro["id"],
+        },
+    )
+    assert r.status_code == 201, r.text
+    notes = plan(client)["notes"]
+    assert any("Phone in Spain" in n and "EUR" in n for n in notes)

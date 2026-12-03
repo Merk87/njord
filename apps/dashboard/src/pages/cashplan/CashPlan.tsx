@@ -8,6 +8,7 @@ import { dayMonthLong, longDate } from '../../lib/dates'
 import { formatMinor, formatWhole, plainAmount } from '../../lib/money'
 import { useApi } from '../../lib/useApi'
 import { useSizeClass, useUrlState } from '../../lib/useUrlState'
+import { useHousehold } from '../../lib/household'
 import type { CashPlanData, PlannerAccount, PlannerItem, PlannerTransfer } from '../../types'
 import { DAYS, DayByDay, type Days } from './DayByDay'
 
@@ -39,6 +40,8 @@ export default function CashPlan() {
   const [days, setDays] = useUrlState<Days>('days', '30', { values: DAYS })
   const plan = useApi<CashPlanData>(`/planner?days=${days}`)
   const p = plan.data && Array.isArray(plan.data.accounts) ? plan.data : null
+  const { currency } = useHousehold()
+  const c = p?.currency ?? currency // the plan is in the general currency
   const target = p?.transfers[0]?.to_account_id ?? p?.accounts.find(dips)?.account_id ?? p?.accounts[0]?.account_id
   const [accountParam, setAccount] = useUrlState('account', String(target ?? ''))
   const account = p?.accounts.find((a) => String(a.account_id) === accountParam) ?? p?.accounts.find((a) => a.account_id === target) ?? p?.accounts[0]
@@ -121,16 +124,16 @@ export default function CashPlan() {
     <Card title="What to do">
       {p.shortfall_minor > 0 && (
         <p role="alert" className="mb-2 text-sm font-semibold text-danger">
-          No current account can cover this without dropping below its own buffer. Even after the moves the paying account ends up {formatMinor(p.shortfall_minor, 'GBP')} under its buffer before the next income.
+          No current account can cover this without dropping below its own buffer. Even after the moves the paying account ends up {formatMinor(p.shortfall_minor, c)} under its buffer before the next income.
         </p>
       )}
       {transfer && !hidden ? (
         <>
           <p className="text-question text-ink">
-            Move {formatWhole(transfer.suggested_minor, 'GBP')} from {transfer.from_name} to {transfer.to_name} by {dayMonthLong(transfer.by)}.
+            Move {formatWhole(transfer.suggested_minor, c)} from {transfer.from_name} to {transfer.to_name} by {dayMonthLong(transfer.by)}.
           </p>
           <p className="mt-2 text-sm text-muted">
-            Then {account.name} stays above its {formatWhole(account.buffer_minor, 'GBP')} buffer until {dayMonthLong(p.end)}.{from ? ` ${from.name} keeps at least ${formatWhole(from.lowest_minor, 'GBP')}.` : ''} It needs {formatWhole(transfer.amount_minor, 'GBP')}; the suggestion is rounded up.
+            Then {account.name} stays above its {formatWhole(account.buffer_minor, c)} buffer until {dayMonthLong(p.end)}.{from ? ` ${from.name} keeps at least ${formatWhole(from.lowest_minor, c)}.` : ''} It needs {formatWhole(transfer.amount_minor, c)}; the suggestion is rounded up.
           </p>
           <div className="mt-3 flex flex-wrap gap-2">
             <Button
@@ -158,7 +161,7 @@ export default function CashPlan() {
       ) : dips(account) ? (
         <p className="text-sm text-ink">{account.name} dips below its buffer and no other account has room to cover it.</p>
       ) : (
-        <p className="text-sm text-ink">Nothing to move: {account.name} stays above its {formatWhole(account.buffer_minor, 'GBP')} buffer until {dayMonthLong(p.end)}.</p>
+        <p className="text-sm text-ink">Nothing to move: {account.name} stays above its {formatWhole(account.buffer_minor, c)} buffer until {dayMonthLong(p.end)}.</p>
       )}
       {account.native_opening_minor !== null && account.fx_rate && account.fx_as_of && (
         <p className="mt-2 text-small text-muted">{`Held in ${account.currency} ${formatMinor(account.native_opening_minor, account.currency)}, converted at ${account.fx_rate.replace(/0+$/, '').replace(/\.$/, '')} (${longDate(account.fx_as_of)}). Everything here is in pounds.`}</p>
@@ -168,7 +171,7 @@ export default function CashPlan() {
           {n}
         </p>
       ))}
-      <p className="mt-3 text-small text-muted">{`Expected in over ${days} days: ${formatMinor(p.income_minor, 'GBP')}. Expected out: ${formatMinor(p.outgoings_minor, 'GBP')}.`}</p>
+      <p className="mt-3 text-small text-muted">{`Expected in over ${days} days: ${formatMinor(p.income_minor, c)}. Expected out: ${formatMinor(p.outgoings_minor, c)}.`}</p>
     </Card>
   )
 
@@ -181,7 +184,7 @@ export default function CashPlan() {
       ) : (
         <ul className="divide-y divide-line">
           {items.map((i) => (
-            <ItemRow key={`${i.account_id}-${i.key}`} item={i} onSave={(body) => save(() => api.put('/planner/items', body))} />
+            <ItemRow key={`${i.account_id}-${i.key}`} item={i} c={c} onSave={(body) => save(() => api.put('/planner/items', body))} />
           ))}
         </ul>
       )}
@@ -193,7 +196,7 @@ export default function CashPlan() {
       <p className="mb-2 text-small text-muted">The least each account should keep. The plan suggests a move when an account would go below it. Saved when you leave the field.</p>
       <ul className="divide-y divide-line">
         {p.accounts.map((a) => (
-          <BufferRow key={a.account_id} a={a} onSave={(buffer) => save(() => api.put(`/planner/buffers/${a.account_id}`, { buffer }))} />
+          <BufferRow key={a.account_id} a={a} c={c} onSave={(buffer) => save(() => api.put(`/planner/buffers/${a.account_id}`, { buffer }))} />
         ))}
       </ul>
     </Card>
@@ -207,7 +210,7 @@ export default function CashPlan() {
         <div className="space-y-4">
           {whatToDo}
           {chips}
-          {account && (showChart ? <DayByDay a={account} days={days} onDays={setDays} moved={!!transfer} /> : (
+          {account && (showChart ? <DayByDay a={account} c={c} days={days} onDays={setDays} moved={!!transfer} /> : (
             <Button variant="ghost" className="w-full" onClick={() => setShowChart(true)}>
               See day by day
             </Button>
@@ -219,7 +222,7 @@ export default function CashPlan() {
         <div className="space-y-4">
           {chips}
           <div className="grid grid-cols-12 gap-4">
-            <div className="col-span-12 large:col-span-8">{account && <DayByDay a={account} days={days} onDays={setDays} moved={!!transfer} />}</div>
+            <div className="col-span-12 large:col-span-8">{account && <DayByDay a={account} c={c} days={days} onDays={setDays} moved={!!transfer} />}</div>
             <div className="col-span-12 large:col-span-4">{whatToDo}</div>
             <div className="col-span-12 large:col-span-8">{payments}</div>
             <div className="col-span-12 large:col-span-4">{buffers}</div>
@@ -230,8 +233,8 @@ export default function CashPlan() {
   )
 }
 
-function BufferRow({ a, onSave }: { a: PlannerAccount; onSave: (buffer: string) => Promise<boolean> }) {
-  const [buffer, setBuffer] = useState(plainAmount(a.buffer_minor, 'GBP'))
+function BufferRow({ a, c, onSave }: { a: PlannerAccount; c: string; onSave: (buffer: string) => Promise<boolean> }) {
+  const [buffer, setBuffer] = useState(plainAmount(a.buffer_minor, c))
   return (
     <li className="flex items-center justify-between gap-3 py-2">
       <span className="text-sm text-ink">{a.name}</span>
@@ -239,10 +242,11 @@ function BufferRow({ a, onSave }: { a: PlannerAccount; onSave: (buffer: string) 
         aria-label={`Buffer for ${a.name}`}
         className="w-28 text-right"
         kind="money"
+        currency={c}
         value={buffer}
         onChange={(e) => setBuffer(e.target.value)}
         onBlur={() => {
-          if (buffer.trim() && buffer !== plainAmount(a.buffer_minor, 'GBP')) void onSave(buffer)
+          if (buffer.trim() && buffer !== plainAmount(a.buffer_minor, c)) void onSave(buffer)
         }}
       />
     </li>
@@ -251,8 +255,8 @@ function BufferRow({ a, onSave }: { a: PlannerAccount; onSave: (buffer: string) 
 
 // One expected payment: whether it counts, its own name with the
 // bank's wording underneath, and the amount to expect.
-function ItemRow({ item, onSave }: { item: PlannerItem; onSave: (body: Record<string, unknown>) => Promise<boolean> }) {
-  const [amount, setAmount] = useState(plainAmount(item.amount_minor, 'GBP'))
+function ItemRow({ item, c, onSave }: { item: PlannerItem; c: string; onSave: (body: Record<string, unknown>) => Promise<boolean> }) {
+  const [amount, setAmount] = useState(plainAmount(item.amount_minor, c))
   const [naming, setNaming] = useState(false)
   const [name, setName] = useState(item.label)
   const oneOff = item.months <= 1
@@ -290,8 +294,8 @@ function ItemRow({ item, onSave }: { item: PlannerItem; onSave: (body: Record<st
         )}
       </div>
       <span className="flex items-center gap-1">
-        <Input aria-label={`Amount for ${item.label}`} className="w-28 text-right" kind="money" value={amount} onChange={(e) => setAmount(e.target.value)} />
-        <Button variant="ghost" disabled={amount === plainAmount(item.amount_minor, 'GBP')} onClick={() => void onSave({ account_id: item.account_id, key: item.key, amount })}>
+        <Input aria-label={`Amount for ${item.label}`} className="w-28 text-right" kind="money" currency={c} value={amount} onChange={(e) => setAmount(e.target.value)} />
+        <Button variant="ghost" disabled={amount === plainAmount(item.amount_minor, c)} onClick={() => void onSave({ account_id: item.account_id, key: item.key, amount })}>
           Save
         </Button>
       </span>

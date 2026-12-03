@@ -79,7 +79,8 @@ def _chunks(start: date, end: date):
         start = stop + timedelta(days=1)
 
 
-def _first_needed(s: Session, currency: str) -> date | None:
+def first_needed(s: Session, currency: str) -> date | None:
+    """The first date a figure in `currency` needs a rate: a balance, a payment or a share lot."""
     ids = select(Account.id).where(Account.currency == currency)
     firsts = [
         s.scalar(
@@ -95,18 +96,38 @@ def _first_needed(s: Session, currency: str) -> date | None:
     return min(known) if known else None
 
 
-def refresh(s: Session, today: date, get: Getter, reporting: str) -> Refresh:
-    """Fetch the missing days of every foreign currency into `reporting`. Safe to repeat."""
-    result = Refresh()
-    # Currencies of accounts, and of the shares held (a pound account can hold dollar shares).
-    foreign = sorted(
+def foreign_currencies(s: Session, reporting: str) -> list[str]:
+    """Currencies of accounts, and of the shares held (a pound account can hold dollar shares)."""
+    return sorted(
         {a.currency for a in s.scalars(select(Account)) if a.currency != reporting}
         | {c for c in s.scalars(select(SecurityPrice.currency).distinct()) if c != reporting}
     )
-    for currency in foreign:
+
+
+def missing_rates(s: Session, reporting: str) -> list[dict]:
+    """Each foreign currency with no rate into `reporting` from the date it is first needed:
+    what changing the general currency asks for, typed by hand or fetched on request."""
+    out = []
+    for currency in foreign_currencies(s, reporting):
+        first = first_needed(s, currency)
+        if first is None:
+            continue
+        pair = ((FxRate.base == currency) & (FxRate.quote == reporting)) | (
+            (FxRate.base == reporting) & (FxRate.quote == currency)
+        )
+        earliest = s.scalar(select(func.min(FxRate.as_of)).where(pair))
+        if earliest is None or earliest - first > timedelta(days=GAP_SLACK_DAYS):
+            out.append({"currency": currency, "needed_from": first, "rates_from": earliest})
+    return out
+
+
+def refresh(s: Session, today: date, get: Getter, reporting: str) -> Refresh:
+    """Fetch the missing days of every foreign currency into `reporting`. Safe to repeat."""
+    result = Refresh()
+    for currency in foreign_currencies(s, reporting):
         if not _CODE.fullmatch(currency):
             continue
-        first = _first_needed(s, currency)
+        first = first_needed(s, currency)
         if first is None:
             continue
         pair = f"{currency}/{reporting}"

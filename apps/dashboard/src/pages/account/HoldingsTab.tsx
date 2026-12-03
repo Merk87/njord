@@ -6,6 +6,7 @@ import { Button, Card, EmptyState, ErrorState, ErrorText, Modal, Skeleton } from
 import { dayMonthLong } from '../../lib/dates'
 import { formatWhole } from '../../lib/money'
 import { useApi } from '../../lib/useApi'
+import { useHousehold } from '../../lib/household'
 import type { Account, AccountRow, MarketsData } from '../../types'
 import { BalanceLine } from './BalanceLine'
 
@@ -14,6 +15,7 @@ import { BalanceLine } from './BalanceLine'
 // prices, and its value over a year.
 export function HoldingsTab({ account, row, onChanged }: { account: Account; row: AccountRow | null; onChanged: () => void }) {
   const data = useApi<MarketsData>('/markets')
+  const { currency } = useHousehold()
   const [adding, setAdding] = useState(false)
   const [note, setNote] = useState<string | null>(null)
   const [problems, setProblems] = useState<string[]>([])
@@ -82,13 +84,13 @@ export function HoldingsTab({ account, row, onChanged }: { account: Account; row
           </Card>
         )}
         {holdings.map((h) => (
-          <HoldingCard key={`${h.ticker}-${h.kind}`} h={h} onDelete={(id) => void removeLot(id)} />
+          <HoldingCard key={`${h.ticker}-${h.kind}`} h={h} reporting={d?.reporting_currency ?? currency} onDelete={(id) => void removeLot(id)} />
         ))}
       </div>
       <div className="col-span-12 space-y-4 large:col-span-4">
         {holdings.length > 0 && (
           <Card title="Held here">
-            <p className="figure text-title text-ink">{formatWhole(held?.owned_gbp_minor ?? 0, 'GBP')}</p>
+            <p className="figure text-title text-ink">{formatWhole(held?.owned_reporting_minor ?? 0, d?.reporting_currency ?? currency)}</p>
             {held && !held.complete && <p className="text-small text-warn">Some shares have no exchange rate yet and are not counted.</p>}
             <p className="text-small text-muted">Vested shares at today’s price; shares still to vest are not counted.</p>
           </Card>

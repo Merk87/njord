@@ -1,6 +1,6 @@
 from datetime import date
 
-from fastapi import APIRouter, Depends
+from fastapi import APIRouter, Depends, Request
 from pydantic import BaseModel, Field
 from sqlalchemy import select
 from sqlalchemy.orm import Session
@@ -19,7 +19,8 @@ class FlowIn(BaseModel):
     name: str = Field(min_length=1, max_length=120)
     direction: str = Field(max_length=8)
     amount: str = Field(max_length=40)
-    currency: str = Field(default="GBP", min_length=3, max_length=3)
+    # None takes the general currency.
+    currency: str | None = Field(default=None, min_length=3, max_length=3)
     frequency: str = Field(default="monthly", max_length=12)
     day: int = 1
     start_date: date
@@ -82,12 +83,15 @@ def list_flows(_: AuthContext = Depends(auth), db: Session = Depends(get_db)):
 
 @router.post("", status_code=201)
 def create_flow(
-    body: FlowIn, ctx: AuthContext = Depends(csrf_protected), db: Session = Depends(get_db)
+    request: Request,
+    body: FlowIn,
+    ctx: AuthContext = Depends(csrf_protected),
+    db: Session = Depends(get_db),
 ):
     owners = {o.member_id: o.share_bp for o in body.owners} if body.owners else None
     if body.owners and len(owners) != len(body.owners):
         raise service.FlowError("a member appears twice in the shares")
-    currency = body.currency.upper()
+    currency = (body.currency or request.app.state.settings.reporting_currency).upper()
     flow = service.create_flow(
         db,
         name=body.name,
