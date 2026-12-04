@@ -16,6 +16,7 @@ import { useTheme, type ThemePreference } from '../../theme'
 import type { FxRate } from '../../types'
 import { isHost } from '../../lib/host'
 import { Devices } from './Devices'
+import { Fetching } from './Fetching'
 import { GeneralCurrency } from './GeneralCurrency'
 import { HouseholdPeople } from './People'
 import { SignInSecurity } from './Security'
@@ -63,7 +64,12 @@ export default function SettingsPage() {
     household: <HouseholdPeople />,
     devices: <Devices />,
     appearance: <Appearance />,
-    rates: <Rates />,
+    rates: (
+      <div className="space-y-4">
+        <Rates />
+        <Fetching />
+      </div>
+    ),
     data: <YourData />,
     security: <SignInSecurity />,
   }

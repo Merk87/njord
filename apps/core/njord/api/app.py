@@ -97,20 +97,14 @@ def create_app(
                         "(or create a sign-in with the create-user command).",
                         flush=True,
                     )
-        stop = None
-        if settings.fx_auto_fetch:
-            stop = fx_schedule.start(
-                _app.state.engine,
-                settings.reporting_currency,
-                settings.fx_refresh_hours,
-                fx_get,
-                lambda url: _app.state.market_get(url),
-            )
+        with session_scope(_app.state.engine) as s:
+            automatic = fx_schedule.automatic_fetching(s, settings.fx_auto_fetch)
+        if automatic:
+            _app.state.auto_fetch.start()
         try:
             yield
         finally:
-            if stop is not None:
-                stop()
+            _app.state.auto_fetch.stop()
             if engine is None:  # the app made its own engine: close its connections
                 _app.state.engine.dispose()
 
@@ -134,6 +128,15 @@ def create_app(
         max_upload_bytes=settings.max_upload_bytes,
     )
     # One live list for both checks: sharing at home adds this computer's address while it is on.
+    # The background refresh of rates and prices: started at start-up when the household (or the
+    # server's setting) wants it, and by the Settings switch at any time.
+    app.state.auto_fetch = fx_schedule.AutoFetch(
+        app.state.engine,
+        lambda: app.state.settings.reporting_currency,
+        settings.fx_refresh_hours,
+        lambda url: app.state.fx_get(url),
+        lambda url: app.state.market_get(url),
+    )
     app.state.host_policy = HostPolicy(settings.allowed_hosts)
     app.state.listeners = None  # the desktop app attaches Listeners (njord/sharing/listeners.py)
     app.add_middleware(SameOriginWritesMiddleware, policy=app.state.host_policy)

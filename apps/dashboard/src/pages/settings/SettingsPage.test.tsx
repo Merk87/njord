@@ -26,6 +26,7 @@ beforeEach(() => {
     if (path === '/people') return [{ id: 1, name: 'Alex', sign_in: { id: 1, username: 'alex' }, accounts: 3, flows: 0 }, { id: 2, name: 'Sam', sign_in: null, accounts: 2, flows: 0 }]
     if (path.startsWith('/close/status')) return {}
     if (path === '/settings/currency') return { currency: 'GBP', missing: [] }
+    if (path === '/settings/fetching') return { automatic: false }
     if (path === '/fx-rates') return [{ id: 1, as_of: '2026-01-01', base: 'USD', quote: 'GBP', rate: '0.80000000', source: 'manual' }]
     throw new Error(`unexpected ${path}`)
   })
@@ -78,6 +79,17 @@ describe('Settings', () => {
     await userEvent.click(within(card).getByRole('button', { name: 'Fetch the history' }))
     expect(api.post).toHaveBeenCalledWith('/fx-rates/fetch')
     expect(await within(card).findByRole('status')).toHaveTextContent('480 rates fetched.')
+  })
+
+  it('fetches rates and share prices automatically only when switched on, and says what that sends', async () => {
+    vi.mocked(api.put).mockResolvedValueOnce({ automatic: true })
+    at('rates')
+    const group = await screen.findByRole('group', { name: 'Fetch rates and share prices' })
+    expect(within(group).getByRole('button', { name: 'Only when I ask' })).toHaveAttribute('aria-pressed', 'true')
+    expect(screen.getByText(/Share prices send your tickers to Yahoo/)).toBeInTheDocument()
+    await userEvent.click(within(group).getByRole('button', { name: 'Automatically' }))
+    expect(api.put).toHaveBeenCalledWith('/settings/fetching', { automatic: true })
+    await waitFor(() => expect(within(group).getByRole('button', { name: 'Automatically' })).toHaveAttribute('aria-pressed', 'true'))
   })
 
   it('records rates into the general currency, whichever it is', async () => {
