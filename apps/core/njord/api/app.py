@@ -133,7 +133,9 @@ def create_app(
     @app.middleware("http")
     async def add_security_headers(request: Request, call_next):
         response = await call_next(request)
-        for name, value in security_headers(request.url.path, settings.cookie_secure).items():
+        for name, value in security_headers(
+            request.url.path, settings.cookie_secure, request.headers.get("host", "")
+        ).items():
             response.headers[name] = value
         return response
 

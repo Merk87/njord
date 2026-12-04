@@ -48,7 +48,7 @@ docker compose logs njord     # the one-time setup code for your first visit
 Open http://localhost:8090 and follow the four steps: the setup code, the people in your household (any number), your sign-in, and the reporting currency. Everyone else's sign-ins are given later in Settings > Household and people.
 
 - **Your data** lives in the `njord-data` volume: it survives `docker compose down` and rebuilds; `docker compose down -v` deletes it.
-- **First run:** while nobody can sign in, Njord prints a one-time setup code in its log; it works once and only until setup is done. Prefer the terminal? `docker compose run --rm njord create-user --username you --member "Your name"` makes a sign-in instead. The reporting currency is chosen once, at setup (`NJORD_REPORTING_CURRENCY` is only its default).
+- **First run:** while nobody can sign in, Njord prints a one-time setup code in its log; it works once and only until setup is done. Prefer the terminal? `docker compose run --rm njord create-user --username you --member "Your name"` makes a sign-in instead. The general currency is chosen at setup (`NJORD_REPORTING_CURRENCY` is only its default) and can be changed later in Settings.
 - **Any command** runs the same way: `docker compose run --rm njord create-user …` for another person, `docker compose run --rm njord backup --out /data/backups/njord.njordbak`, then `docker compose cp njord:/data/backups ./backups` to take the backup off the container.
 - **Settings** go in a `.env` beside `compose.yaml`: `NJORD_PORT` (default 8090), `NJORD_FX_AUTO_FETCH` (off by default), `NJORD_REPORTING_CURRENCY`.
 - **Update:** `git pull && docker compose up -d --build`.
@@ -57,22 +57,33 @@ The container runs as an unprivileged user with a read-only filesystem, no Linux
 
 ### Open it from other devices at home
 
-One computer runs Njord; phones and laptops on the same Wi-Fi open it in their browser. `compose.home.yaml` puts [Caddy](https://caddyserver.com/) in front of Njord with HTTPS from its own local certificate authority, so passwords, the session and your figures are encrypted on the network. Njord itself is then reachable only through Caddy.
+One computer runs Njord; phones and laptops on the same Wi-Fi open it in their browser over HTTPS, so passwords, the session and your figures are encrypted on the network. `compose.home.yaml` puts [Caddy](https://caddyserver.com/) in front of Njord, which is then reachable only through Caddy. The settings go in `.env` beside `compose.yaml` (Git ignores it).
 
-```bash
-# NJORD_HOST: this computer's address on your network, e.g. 192.168.1.20 or my-mac.local
-NJORD_HOST=192.168.1.20 docker compose -f compose.yaml -f compose.home.yaml up -d
-```
+**With a name you own (recommended): no warning and nothing to install on any device.** You need a domain whose DNS is at Cloudflare (the free plan is enough).
 
-To use it every time, put `NJORD_HOST=192.168.1.20` and `COMPOSE_FILE=compose.yaml:compose.home.yaml` in `.env` and run `docker compose up -d`. Then open `https://192.168.1.20` on any device at home.
+1. In Cloudflare, add a DNS record: type `A`, name `njord` (for `njord.example.com`), content this computer's address on your network (on a Mac: `ipconfig getifaddr en0`), proxy status **DNS only** (grey cloud). Give the computer a fixed address on your router (a DHCP reservation) so the record stays right.
+2. Create an API token: My Profile › API Tokens › Create Token › "Edit zone DNS", with Zone Resources set to that one domain.
+3. Put this in `.env`:
+   ```bash
+   COMPOSE_FILE=compose.yaml:compose.home.yaml
+   NJORD_HOST=njord.example.com
+   NJORD_TLS=cloudflare
+   CLOUDFLARE_API_TOKEN=the-token
+   ```
+4. With Docker Desktop (macOS, Windows), turn on Settings › Advanced › "Allow privileged port mapping" once (it asks for your password). Without it, ports 80 and 443 answer only on this computer.
+5. Run `docker compose up -d --build`, then open `https://njord.example.com` on any device at home, this computer included. The first start takes a minute while Caddy gets the certificate (`docker compose logs caddy` says "certificate obtained successfully").
 
-**Trust the certificate once per device.** Browsers warn about it until each device trusts Njord's local authority. Copy it out with `docker compose cp caddy:/data/caddy/pki/authorities/local/root.crt ./njord-home-ca.crt`, then install `njord-home-ca.crt`: on macOS in Keychain Access (set it to Always Trust); on iPhone or iPad open the file, install the profile in Settings, then turn it on in Settings > General > About > Certificate Trust Settings; on Android in Settings > Security > Encryption and credentials > Install a certificate > CA certificate; on Windows double-click it and install it in "Trusted Root Certification Authorities". The authority lives in the `caddy-data` volume and lasts ten years; keep the volume, or every device has to trust a new one.
+What it costs: Caddy gets the certificate from Let's Encrypt and renews it about every 60 days, proving the name by writing a TXT record through Cloudflare's API. Only the name travels, never your figures. The name appears in public certificate-transparency logs, and the `A` record publishes a private address that is useless outside your home. Keep `.env` private: the token can change that domain's DNS. If the name does not resolve at home, your router may block private addresses in DNS answers ("DNS rebinding protection"): allow the domain there.
+
+**Without a domain: a local certificate.** Put `COMPOSE_FILE=compose.yaml:compose.home.yaml` and `NJORD_HOST=` this computer's address (e.g. `192.168.1.20`, which is only an example) in `.env`, leave `NJORD_TLS` out (it defaults to `internal`), turn on Docker Desktop's privileged port mapping as in step 4 above, and run `docker compose up -d --build`. Browsers warn about this certificate until each device trusts Caddy's local authority once. Copy it out with `docker compose cp caddy:/data/caddy/pki/authorities/local/root.crt ./njord-home-ca.crt`, then install `njord-home-ca.crt`: on macOS in Keychain Access (set it to Always Trust); on iPhone or iPad open the file, install the profile in Settings, then turn it on in Settings > General > About > Certificate Trust Settings; on Android in Settings > Security > Encryption and credentials > Install a certificate > CA certificate; on Windows double-click it and install it in "Trusted Root Certification Authorities". The authority lives in the `caddy-data` volume and lasts ten years; keep the volume, or every device has to trust a new one.
 
 Good to know:
-- Give the computer a fixed address on your router (a DHCP reservation), or use its `.local` name, so the address in `NJORD_HOST` keeps working.
 - The setup code still guards the first run: someone on the Wi-Fi cannot claim Njord without the code from this computer's terminal.
-- Ports 80 and 443 are published on every network interface (`NJORD_HOME_BIND` narrows it to one address, `NJORD_HTTPS_PORT` and `NJORD_HTTP_PORT` move them). Do not forward them on your router: this is for your home network, not the internet.
+- Ports 80 and 443 are published on every network interface (`NJORD_HTTPS_PORT` and `NJORD_HTTP_PORT` move them). Do not forward them on your router: this is for your home network, not the internet.
+- On a laptop, set `NJORD_HOME_BIND` to its home address (the one in the DNS record): the ports are then published on that address only, so on any other network (a café, an office) nothing listens. A firewall rule in front of the domain cannot do this, because the traffic never leaves your network, and behind Docker Desktop Njord cannot filter by device address either (every device arrives from Docker's own gateway).
 - With Docker Desktop (macOS, Windows) every device may appear to Njord with the same address, so the sign-in limits count them together.
+- If other devices cannot connect, check Docker Desktop's "Allow privileged port mapping" first: without it Docker accepts ports 80 and 443 only from this computer and turns everyone else away (its log says "rejected connection … on fallback listener for loopback"). After turning it on, run `docker compose up -d --force-recreate caddy`. On macOS, Docker also needs System Settings › Privacy & Security › Local Network.
+- `https://localhost` works on this computer too, with a local certificate, unless `NJORD_HOME_BIND` limits the ports to the home address.
 
 ## Requirements (to run it from source)
 
@@ -159,10 +170,11 @@ The full model and the audit findings are in [`security/THREAT_MODEL.md`](securi
 
 ### External services
 
-Both are optional. `NJORD_FX_AUTO_FETCH=false` stops the automatic fetch; then nothing is sent unless you press "Refresh prices" in Markets or "Fetch the history" after changing the general currency, or run `fetch-fx`. Type rates and prices by hand instead.
+All are optional. `NJORD_FX_AUTO_FETCH=false` stops the automatic fetch; then nothing is sent unless you press "Refresh prices" in Markets or "Fetch the history" after changing the general currency, or run `fetch-fx`. Type rates and prices by hand instead.
 
 1. **Frankfurter** (`api.frankfurter.dev`) republishes European Central Bank reference rates, with no key. Sent: a currency pair and a date range.
 2. **Yahoo Finance's unofficial chart endpoint** (`query1.finance.yahoo.com`) for daily share closing prices, with no key. Sent: a ticker and a date range. It is **not an official API**: it can change, break or be withdrawn without notice, and Yahoo's terms may restrict its use. `njord/markets/prices.py` is the only file that knows its shape, so it can be swapped for a keyed provider.
+3. **Let's Encrypt and Cloudflare's API**, only in the home-network mode with your own domain (`NJORD_TLS=cloudflare`). Caddy, not Njord, asks for the certificate and renews it about every 60 days. Sent: the name (e.g. `njord.example.com`) and a TXT record proving you own it.
 
 ## Development
 
