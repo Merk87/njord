@@ -219,3 +219,18 @@ def test_sharing_says_why_when_its_port_is_taken(app, tmp_path):
         r = c.put("/api/host/sharing", headers=HOST, json={"on": True})
         assert r.status_code == 409 and "8443" in r.json()["detail"]
         assert c.get("/api/host/sharing", headers=HOST).status_code == 200  # still running
+
+
+def test_android_is_not_offered_browser_pairing_after_spike_b(tmp_path):
+    """Spike B (2026-12-04): Android's Chrome honoured neither the address nor the name constraint
+    of a user-installed authority, so trusting Njord's there could vouch for any site."""
+    from njord.sharing.pairing import SUPPORTED_PLATFORMS
+
+    assert "android" not in SUPPORTED_PLATFORMS
+    window = PairingWindow()
+    code = window.open()
+    ca = load_or_make_authority(tmp_path, "mac", NOW)
+    c = TestClient(make_pairing_app(window, ca, open_url="https://192.168.1.20:8443"))
+    page = c.get(f"/pair/{code}", headers={"User-Agent": ANDROID}).text
+    assert "njord.crt" not in page.split("Another kind of device?")[0]
+    assert "Njord app" in page

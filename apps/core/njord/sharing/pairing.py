@@ -29,9 +29,10 @@ from njord.setup import code_matches, new_setup_code
 from njord.sharing.certs import Authority, spki_pin
 
 CODE_MINUTES = 10
-# Every platform, until spike B shows one ignores the authority's name constraints (then it is
-# dropped here, and its users wait for the mobile app).
-SUPPORTED_PLATFORMS = frozenset({"iphone", "android", "mac", "windows"})
+# Platforms that honour the authority's name constraints (spike B, 2026-12-04). Android's Chrome
+# honoured neither the address nor the name constraint of a user-installed authority, so Android
+# is not offered browser pairing: its users wait for the Njord app, which pins the certificate.
+SUPPORTED_PLATFORMS = frozenset({"iphone", "mac", "windows"})
 CSP = (
     "default-src 'self'; img-src 'self'; base-uri 'none'; form-action 'none'; "
     "frame-ancestors 'none'"
