@@ -43,7 +43,8 @@ jobs:
           node-version: '26'
       - name: pnpm
         run: |
-          npm install --global corepack@latest
+          # --force: the Windows image ships a yarn shim that corepack's would otherwise collide with.
+          npm install --global --force corepack@latest
           corepack enable
       - name: Build the app (dashboard, bundled Python 3.15, Tauri)
         run: scripts/desktop/build.sh

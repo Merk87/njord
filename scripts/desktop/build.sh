@@ -10,8 +10,8 @@ case "$(uname -s)" in
   *) echo "build.sh: build the desktop app on macOS or Windows" >&2; exit 1 ;;
 esac
 RES="$ROOT/apps/desktop/resources"
-pnpm --dir "$ROOT/apps/dashboard" install --frozen-lockfile
-pnpm --dir "$ROOT/apps/dashboard" build
+# pnpm runs inside each app's folder, so corepack uses the version that app pins.
+(cd "$ROOT/apps/dashboard" && pnpm install --frozen-lockfile && pnpm build)
 rm -rf "$RES/dashboard"; mkdir -p "$RES"; cp -R "$ROOT/apps/dashboard/dist" "$RES/dashboard"
 "$ROOT/scripts/desktop/bundle_python.sh" "$TARGET" "$RES"
 cd "$ROOT/apps/desktop"
