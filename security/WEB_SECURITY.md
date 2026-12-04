@@ -17,6 +17,8 @@ GET routes never change state. The one deliberate exception is the audit note wr
 
 Generated from the routers by `apps/core/tests/test_csrf.py`, which reads the same list. Three state-changing routes have no CSRF token because no session exists yet: `POST /api/auth/login` (protected by the Origin check, JSON-only bodies and the rate limiter), and `POST /api/setup` and `POST /api/setup/check`, the first run. Setup also needs the one-time setup code the server prints in its own output while nobody can sign in (eight characters from 31, about 40 bits, compared in constant time; the check and the setup share a limit of 5 attempts per 5 minutes per address), and it closes for good once the first sign-in exists. `GET /api/setup` answers only whether setup is needed.
 
+The desktop app's own window is the other exception. Routes under `/api/host/` need no session and no CSRF token: they require the app's token in an `X-Njord-Host` header and a request from loopback (`host_only`), and answer 404 otherwise. A cross-site page cannot set that header without a CORS preflight, which Njord never allows, and the Origin check still applies. `apps/core/tests/test_host.py` checks that every route under that prefix depends on `host_only`. The pairing page for adding a device is a separate listener with GET routes only, plain HTML with no script and `Content-Security-Policy: default-src 'self'`.
+
 | Method | Path | `csrf_protected` | Body |
 |---|---|---|---|
 | POST | `/api/accounts` | yes | JSON or none |
@@ -66,6 +68,7 @@ Generated from the routers by `apps/core/tests/test_csrf.py`, which reads the sa
 | PUT | `/api/planner/items` | yes | JSON or none |
 | POST | `/api/savings/{account_id}/terms` | yes | JSON or none |
 | PUT | `/api/settings/currency` | yes | JSON or none |
+| PUT | `/api/settings/fetching` | yes | JSON or none |
 | DELETE | `/api/savings/{account_id}/terms/{term_id}` | yes | JSON or none |
 | POST | `/api/snapshots` | yes | JSON or none |
 | DELETE | `/api/snapshots/{snapshot_id}` | yes | JSON or none |

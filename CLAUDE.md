@@ -42,4 +42,4 @@ See `docs/decisions/`. Summary:
 
 ## Where things live (as they are created)
 
-- `apps/core/` backend, `apps/dashboard/` frontend, `docs/` documentation, `security/` threat model and hardening.
+- `apps/core/` backend, `apps/dashboard/` frontend, `apps/desktop/` the desktop app (Tauri, bundling the backend), `docs/` documentation, `security/` threat model and hardening.

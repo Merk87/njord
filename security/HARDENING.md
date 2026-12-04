@@ -28,6 +28,14 @@ Requirements for any deployment beyond one household member's own machine. Njord
 ### Home network mode (`compose.home.yaml`)
 For one household's own Wi-Fi, not the internet: Caddy terminates HTTPS and forwards to Njord, which publishes no port of its own. The certificate is either a real Let's Encrypt one for a name the household owns (`NJORD_TLS=cloudflare`: a DNS-01 challenge through Cloudflare's API, so nothing is opened to the internet; the API token lives only in `.env`, scoped to "Edit zone DNS" on that one zone) or one from Caddy's local authority (`NJORD_TLS=internal`, the default, which each device trusts once). `localhost` always gets a local certificate, for the computer that runs it. Caddy is built with the `caddy-dns/cloudflare` module (Apache-2.0) and its binary carries no file capabilities. Njord runs with `NJORD_COOKIE_SECURE=true` (Secure cookie, HSTS except for `localhost`, which browsers would otherwise pin to HTTPS for a year), `NJORD_ALLOWED_HOSTS` set to `NJORD_HOST`, and takes the client address from Caddy (`FORWARDED_ALLOW_IPS`), so sign-in limits see each device. Caddy runs as an unprivileged user (`docker/caddy.Dockerfile`) with no capabilities, `no-new-privileges` and a read-only filesystem; ports 80 and 443 are allowed by the container's own `net.ipv4.ip_unprivileged_port_start`. Its admin API is off. On a laptop, `NJORD_HOME_BIND` publishes the ports on the home address only, so on another network nothing listens (behind Docker Desktop every client arrives from its gateway address, so filtering by client address is not possible). Do not forward its ports on the router; for access from outside the home, use the Host section above (VPN, no public exposure).
 
+### Desktop app (`apps/desktop`)
+- The backend listens on `127.0.0.1` only, on a free port, and exits as soon as its stdin closes: quitting the app, or a crash, leaves nothing listening (checked by hand with `kill -9`).
+- Port 8443 (HTTPS) is open only while sharing is on and the computer is on its home network; port 8444 (plain HTTP) only while "Add a device" is open, ten minutes at most.
+- The window loads only Njord's own address (navigation elsewhere is refused) and has no Tauri IPC permission at all; the page calls the backend over HTTP.
+- The bundled Python never writes into the signed, read-only app bundle (`PYTHONDONTWRITEBYTECODE`); the setup code is never printed to the backend's output.
+- Automatic fetching of rates and prices is off until someone turns it on in Settings.
+- Unsigned until signing is decided (macOS: right-click › Open; Windows: SmartScreen › Run anyway).
+
 ## Application
 - HTTPS (certificate approach decided in Phase 6).
 - MFA and device approval for sign-in.

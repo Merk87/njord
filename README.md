@@ -75,7 +75,7 @@ One computer runs Njord; phones and laptops on the same Wi-Fi open it in their b
 
 What it costs: Caddy gets the certificate from Let's Encrypt and renews it about every 60 days, proving the name by writing a TXT record through Cloudflare's API. Only the name travels, never your figures. The name appears in public certificate-transparency logs, and the `A` record publishes a private address that is useless outside your home. Keep `.env` private: the token can change that domain's DNS. If the name does not resolve at home, your router may block private addresses in DNS answers ("DNS rebinding protection"): allow the domain there.
 
-**Without a domain: a local certificate.** Put `COMPOSE_FILE=compose.yaml:compose.home.yaml` and `NJORD_HOST=` this computer's address (e.g. `192.168.1.20`, which is only an example) in `.env`, leave `NJORD_TLS` out (it defaults to `internal`), turn on Docker Desktop's privileged port mapping as in step 4 above, and run `docker compose up -d --build`. Browsers warn about this certificate until each device trusts Caddy's local authority once. Copy it out with `docker compose cp caddy:/data/caddy/pki/authorities/local/root.crt ./njord-home-ca.crt`, then install `njord-home-ca.crt`: on macOS in Keychain Access (set it to Always Trust); on iPhone or iPad open the file, install the profile in Settings, then turn it on in Settings > General > About > Certificate Trust Settings; on Android in Settings > Security > Encryption and credentials > Install a certificate > CA certificate; on Windows double-click it and install it in "Trusted Root Certification Authorities". The authority lives in the `caddy-data` volume and lasts ten years; keep the volume, or every device has to trust a new one.
+**Without a domain: a local certificate.** Put `COMPOSE_FILE=compose.yaml:compose.home.yaml` and `NJORD_HOST=` this computer's address (e.g. `192.168.1.20`, which is only an example) in `.env`, leave `NJORD_TLS` out (it defaults to `internal`), turn on Docker Desktop's privileged port mapping as in step 4 above, and run `docker compose up -d --build`. Browsers warn about this certificate until each device trusts Caddy's local authority once. Unlike the desktop app's, Caddy's authority is not limited to home addresses, so prefer a name you own. Copy it out with `docker compose cp caddy:/data/caddy/pki/authorities/local/root.crt ./njord-home-ca.crt`, then install `njord-home-ca.crt`: on macOS in Keychain Access (set it to Always Trust); on iPhone or iPad open the file, install the profile in Settings, then turn it on in Settings > General > About > Certificate Trust Settings; on Android in Settings > Security > Encryption and credentials > Install a certificate > CA certificate; on Windows double-click it and install it in "Trusted Root Certification Authorities". The authority lives in the `caddy-data` volume and lasts ten years; keep the volume, or every device has to trust a new one.
 
 Good to know:
 - The setup code still guards the first run: someone on the Wi-Fi cannot claim Njord without the code from this computer's terminal.
@@ -84,6 +84,18 @@ Good to know:
 - With Docker Desktop (macOS, Windows) every device may appear to Njord with the same address, so the sign-in limits count them together.
 - If other devices cannot connect, check Docker Desktop's "Allow privileged port mapping" first: without it Docker accepts ports 80 and 443 only from this computer and turns everyone else away (its log says "rejected connection … on fallback listener for loopback"). After turning it on, run `docker compose up -d --force-recreate caddy`. On macOS, Docker also needs System Settings › Privacy & Security › Local Network.
 - `https://localhost` works on this computer too, with a local certificate, unless `NJORD_HOME_BIND` limits the ports to the home address.
+
+## The desktop app (in progress)
+
+Njord is becoming an app for macOS and Windows: install it on one computer, set the household up in its window (no terminal, no setup code to find), and add the phones and computers at home. It is not published yet; build it from source on a Mac or a Windows PC (Git Bash):
+
+```bash
+scripts/desktop/build.sh   # macOS: Njord.app; Windows: the installer. Unsigned for now.
+```
+
+It carries its own Python 3.15 and the dashboard, runs Njord on this computer only (`127.0.0.1`), and keeps running in the menu bar or tray when its window is closed. Its data lives in `~/Library/Application Support/com.github.merk87.njord` (macOS) or `%APPDATA%\com.github.merk87.njord` (Windows). Exchange rates and share prices are fetched only when you ask, unless you switch that on in Settings › Exchange rates.
+
+**Phones and other devices** (Settings). Turn on sharing and Njord also listens with HTTPS on this computer's home address (port 8443), and only on the network where you turned it on: away from home (a laptop in a café) nothing listens. **Add a device** shows a QR code. The phone opens a page on the home network (port 8444, open for ten minutes) that installs Njord's own certificate once, with the steps for iPhone, Android, Mac and Windows, then opens Njord, where each person signs in as usual. That certificate can only vouch for home addresses (`192.168.x.x`, `10.x.x.x`, `172.16-31.x.x` and `.local` names), never for another website. On macOS, allow Njord under Privacy & Security › Local Network when asked; on Windows, allow it on private networks. A household member who loses their password gets a new one from the app's sign-in screen, on that computer only.
 
 ## Requirements (to run it from source)
 
@@ -170,7 +182,7 @@ The full model and the audit findings are in [`security/THREAT_MODEL.md`](securi
 
 ### External services
 
-All are optional. `NJORD_FX_AUTO_FETCH=false` stops the automatic fetch; then nothing is sent unless you press "Refresh prices" in Markets or "Fetch the history" after changing the general currency, or run `fetch-fx`. Type rates and prices by hand instead.
+All are optional. `NJORD_FX_AUTO_FETCH=false`, or Settings › Exchange rates › Only when I ask, stops the automatic fetch; then nothing is sent unless you press "Refresh prices" in Markets or "Fetch the history" after changing the general currency, or run `fetch-fx`. Type rates and prices by hand instead.
 
 1. **Frankfurter** (`api.frankfurter.dev`) republishes European Central Bank reference rates, with no key. Sent: a currency pair and a date range.
 2. **Yahoo Finance's unofficial chart endpoint** (`query1.finance.yahoo.com`) for daily share closing prices, with no key. Sent: a ticker and a date range. It is **not an official API**: it can change, break or be withdrawn without notice, and Yahoo's terms may restrict its use. `njord/markets/prices.py` is the only file that knows its shape, so it can be swapped for a keyed provider.
