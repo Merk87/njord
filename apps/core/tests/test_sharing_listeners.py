@@ -190,3 +190,54 @@ def test_the_real_listener_serves_https_and_stops(app, tmp_path):
     assert b"200" in asyncio.run(run())
     with socket.socket() as s:
         assert s.connect_ex(("127.0.0.1", port)) != 0  # nothing listens any more
+
+
+def test_a_port_already_in_use_is_an_error_not_the_end_of_njord(app, tmp_path):
+    """uvicorn exits the process when it cannot bind; sharing must turn that into an error."""
+    ca = load_or_make_authority(tmp_path, "mac", NOW)
+    cert, key = issue_server_cert(ca, "127.0.0.1", "mac.local", datetime.now(UTC))
+    (tmp_path / "s.pem").write_bytes(cert)
+    (tmp_path / "s.key").write_bytes(key)
+
+    async def run():
+        with socket.socket() as held:
+            held.bind(("127.0.0.1", 0))
+            held.listen()
+            port = held.getsockname()[1]
+            try:
+                await start_uvicorn(app, "127.0.0.1", port, tmp_path / "s.pem", tmp_path / "s.key")
+            except OSError:
+                await asyncio.sleep(0)  # the loop is still alive
+                return "refused"
+        return "started"
+
+    assert asyncio.run(run()) == "refused"
+
+
+def test_the_watch_fails_closed_and_carries_on_after_an_error(app, tmp_path):
+    lis, fake, box = listeners(app, tmp_path, HOME)
+    with session_scope(app.state.engine) as s:
+        turn_on(s, HOME)
+    apply(app, lis)
+    assert fake.running
+
+    def broken():
+        raise RuntimeError("anything at all")
+
+    box["net"] = None
+    lis._network = broken
+    with session_scope(app.state.engine) as s:
+        status = asyncio.run(lis.check(s))
+    assert status.state == "paused" and fake.running == []
+    lis._network = lambda: HOME
+    with session_scope(app.state.engine) as s:
+        assert asyncio.run(lis.check(s)).state == "on"
+
+
+def test_the_local_name_is_plain_ascii_for_any_computer_name(monkeypatch):
+    from njord.sharing import listeners as module
+
+    monkeypatch.setattr(module.socket, "gethostname", lambda: "Víctor's MacBook")
+    name = module.local_name()
+    assert name.isascii() and name.endswith(".local")
+    x509.DNSName(name)  # a certificate can carry it

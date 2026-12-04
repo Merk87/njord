@@ -25,6 +25,7 @@ fn open(app: &AppHandle, path: &str) {
 pub fn build(app: &AppHandle) -> tauri::Result<()> {
     let launch = app.autolaunch();
     let open_item = MenuItem::with_id(app, "open", "Open Njord", true, None::<&str>)?;
+    let add = MenuItem::with_id(app, "add", "Add a device…", true, None::<&str>)?;
     let devices = MenuItem::with_id(app, "devices", "Phones and other devices…", true, None::<&str>)?;
     let at_login = CheckMenuItem::with_id(
         app,
@@ -36,12 +37,13 @@ pub fn build(app: &AppHandle) -> tauri::Result<()> {
     )?;
     let quit = MenuItem::with_id(app, "quit", "Quit Njord", true, None::<&str>)?;
     let separator = PredefinedMenuItem::separator(app)?;
-    let menu = Menu::with_items(app, &[&open_item, &devices, &separator, &at_login, &quit])?;
+    let menu = Menu::with_items(app, &[&open_item, &add, &devices, &separator, &at_login, &quit])?;
     let mut tray = TrayIconBuilder::with_id("njord")
         .tooltip("Njord")
         .menu(&menu)
         .on_menu_event(move |app, event| match event.id().as_ref() {
             "open" => open(app, ""),
+            "add" => open(app, "/settings/devices?add=1"),
             "devices" => open(app, "/settings/devices"),
             "login" => {
                 let launch = app.autolaunch();

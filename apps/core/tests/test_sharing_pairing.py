@@ -200,3 +200,22 @@ def test_reset_makes_a_new_authority_and_turns_sharing_off(app, tmp_path):
         c.put("/api/host/sharing", headers=HOST, json={"on": True})
         assert Path(tmp_path / "sharing" / "ca.pem").read_bytes() != before
     assert "sharing.reset" in audit_actions(app)
+
+
+def test_the_page_links_use_the_stored_code_not_the_request_text(tmp_path):
+    c, code, _, _ = pairing(tmp_path)
+    page = c.get(f'/pair/{code}"<>', headers={"User-Agent": ANDROID}).text
+    assert '"<>' not in page and f"/pair/{code}/njord.crt" in page
+
+
+def test_sharing_says_why_when_its_port_is_taken(app, tmp_path):
+    host(app, tmp_path)
+
+    async def taken(*_):
+        raise OSError("address already in use")
+
+    app.state.listeners._start = taken
+    with TestClient(app, client=("127.0.0.1", 5000)) as c:
+        r = c.put("/api/host/sharing", headers=HOST, json={"on": True})
+        assert r.status_code == 409 and "8443" in r.json()["detail"]
+        assert c.get("/api/host/sharing", headers=HOST).status_code == 200  # still running

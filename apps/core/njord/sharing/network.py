@@ -31,9 +31,20 @@ def _nudge(gateway: str) -> None:
         s.sendto(b"", (gateway, 9))
 
 
+def decode_output(raw: bytes, system: str) -> str:
+    """Windows writes these commands in the console's code page (cp850 in Spain, say), not UTF-8;
+    never refuse their output over a character."""
+    if system == "Windows":
+        try:
+            return raw.decode("oem", errors="replace")
+        except LookupError:  # the "oem" codec exists only on Windows
+            pass
+    return raw.decode("utf-8", errors="replace")
+
+
 def _run(args: list[str]) -> str:
-    done = subprocess.run(args, capture_output=True, text=True, timeout=5, check=False)
-    return done.stdout
+    done = subprocess.run(args, capture_output=True, timeout=5, check=False)
+    return decode_output(done.stdout, platform.system())
 
 
 def parse_macos_default_route(text: str) -> tuple[str, str]:
@@ -51,27 +62,46 @@ def parse_macos_ifconfig(text: str) -> tuple[str, int]:
     return found.group(1), bin(int(found.group(2), 16)).count("1")
 
 
+def _is_ipv4(token: str) -> bool:
+    try:
+        ipaddress.IPv4Address(token)
+    except ValueError:
+        return False
+    return True
+
+
 def parse_windows_routes(text: str) -> tuple[str, str, int]:
-    """(gateway, this computer's address, prefix) from `route print -4`."""
-    rows = [line.split() for line in text.splitlines()]
-    routes = [r for r in rows if len(r) == 5 and r[0][0].isdigit()]
-    default = next((r for r in routes if r[0] == "0.0.0.0" and r[1] == "0.0.0.0"), None)
+    """(gateway, this computer's address, prefix) from `route print -4`, in any language: a row is
+    destination, mask, gateway (an address, or "On-link" in the system's language), interface,
+    metric."""
+    routes = []
+    for line in text.splitlines():
+        t = line.split()
+        if (
+            len(t) >= 5
+            and _is_ipv4(t[0])
+            and _is_ipv4(t[1])
+            and _is_ipv4(t[-2])
+            and t[-1].isdigit()
+        ):
+            gateway = t[2] if len(t) == 5 and _is_ipv4(t[2]) else None
+            routes.append((t[0], t[1], gateway, t[-2]))
+    default = next((r for r in routes if r[0] == r[1] == "0.0.0.0" and r[2]), None)
     if default is None:
         raise ValueError("no default route")
     gateway, address = default[2], default[3]
-    on_link = [
-        r
-        for r in routes
-        if r[2] == "On-link"
-        and r[3] == address
-        and r[1] not in ("255.255.255.255",)
-        and ipaddress.ip_address(address) in ipaddress.ip_network(f"{r[0]}/{r[1]}", strict=False)
-        and r[0] != "0.0.0.0"
+    prefixes = [
+        ipaddress.ip_network(f"{dest}/{mask}", strict=False).prefixlen
+        for dest, mask, via, iface in routes
+        if via is None
+        and iface == address
+        and dest != "0.0.0.0"
+        and mask != "255.255.255.255"
+        and ipaddress.ip_address(address) in ipaddress.ip_network(f"{dest}/{mask}", strict=False)
     ]
-    if not on_link:
+    if not prefixes:
         raise ValueError("no network for the default route")
-    prefix = max(ipaddress.ip_network(f"{r[0]}/{r[1]}", strict=False).prefixlen for r in on_link)
-    return gateway, address, prefix
+    return gateway, address, max(prefixes)
 
 
 def _normal_mac(raw: str) -> str:

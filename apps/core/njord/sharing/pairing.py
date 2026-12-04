@@ -51,6 +51,10 @@ class PairingWindow:
         self.expires_at = self._now() + timedelta(minutes=CODE_MINUTES)
         return self._code
 
+    @property
+    def code(self) -> str | None:
+        return self._code
+
     def valid(self, code: str) -> bool:
         if self._code is None or self.expires_at is None or self._now() >= self.expires_at:
             return False
@@ -238,7 +242,7 @@ def make_pairing_app(
         if (refused := gate(request)) is not None:
             return refused
         platform = platform_of(request.headers.get("user-agent", ""))
-        code = request.path_params["code"]
+        code = window.code or ""  # the stored code, never the text of the request
         body = _page(platform, code, open_url, set(platforms), mark)
         return HTMLResponse(body, headers=headers)
 

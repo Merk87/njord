@@ -30,16 +30,13 @@ fn main() {
             let resources = app.path().resource_dir()?;
             let port = sidecar::free_port()?;
             let token = sidecar::new_token()?;
-            let origin = format!("http://127.0.0.1:{port}");
             let window = WebviewWindowBuilder::new(app, "main", WebviewUrl::App("index.html".into()))
                 .title("Njord")
                 .inner_size(1280.0, 860.0)
                 .min_inner_size(400.0, 600.0)
                 .initialization_script(&sidecar::host_script(port, &token))
                 // Only Njord itself, or the start-up page, opens in this window.
-                .on_navigation(move |url| {
-                    url.scheme() == "tauri" || url.as_str().starts_with(&format!("{origin}/"))
-                })
+                .on_navigation(move |url| sidecar::allowed_in_window(url.as_str(), port))
                 .build()?;
             tray::build(&handle)?;
             app.manage(Backend(Mutex::new(None)));

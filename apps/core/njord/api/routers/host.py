@@ -87,7 +87,7 @@ async def sharing(request: Request, db: Session = Depends(get_db)):
             "address_changed": False,
             "fingerprint": None,
         }
-    status = await listeners.apply(db)
+    status = await listeners.check(db)  # never fails: a problem shows as paused
     db.commit()
     return asdict(status)
 
@@ -111,7 +111,14 @@ async def set_sharing(body: SharingIn, request: Request, db: Session = Depends(g
         request.app.state.pairing_window.close()
     record_audit(db, None, "sharing.on" if body.on else "sharing.off", "")
     db.commit()
-    status = await listeners.apply(db)
+    try:
+        status = await listeners.apply(db)
+    except OSError:
+        raise HTTPException(
+            status_code=409,
+            detail=f"Port {listeners.port} is already used by another program on this computer: "
+            "Njord cannot share until it is free.",
+        ) from None
     return asdict(status)
 
 
@@ -137,7 +144,15 @@ async def open_pairing(request: Request, db: Session = Depends(get_db)):
         limiter=request.app.state.pairing_limiter,
         mark=status.fingerprint or "",
     )
-    await listeners.open_pairing(page, seconds=CODE_MINUTES * 60)
+    try:
+        await listeners.open_pairing(page, seconds=CODE_MINUTES * 60)
+    except OSError:
+        window.close()
+        raise HTTPException(
+            status_code=409,
+            detail=f"Port {PAIRING_PORT} is already used by another program on this computer: "
+            "close it and try again.",
+        ) from None
     url = f"http://{status.address}:{PAIRING_PORT}/pair/{code}"
     pin = "sha256/" + spki_pin(ca.cert_pem)
     payload = f"{url}#pin={pin}"

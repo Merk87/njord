@@ -93,3 +93,16 @@ def test_an_expired_router_entry_is_refreshed_with_a_nudge_and_read_again():
     net = current_network(run=run, system="Darwin", nudge=nudged.append, wait=0)
     assert nudged == ["192.168.1.1"]
     assert net == HomeNetwork(address="192.168.1.20", prefix=24, gateway_mac=ROUTER)
+
+
+def test_windows_in_another_language_is_read_too():
+    assert parse_windows_routes(text("windows_route_es.txt")) == ("192.168.1.1", "192.168.1.20", 24)
+    assert parse_arp(text("windows_arp_es.txt"), "192.168.1.1") == ROUTER
+
+
+def test_console_output_in_the_windows_code_page_is_decoded_not_refused():
+    from njord.sharing.network import decode_output
+
+    raw = "Dirección física  dinámico 192.168.1.1".encode("cp850")
+    out = decode_output(raw, "Windows")
+    assert "192.168.1.1" in out

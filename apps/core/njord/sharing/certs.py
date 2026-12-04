@@ -21,6 +21,8 @@ from cryptography.x509.oid import ExtendedKeyUsageOID, NameOID
 HOME_NETWORKS = ("10.0.0.0/8", "172.16.0.0/12", "192.168.0.0/16")
 AUTHORITY_DAYS = 3650
 SERVER_DAYS = 397  # the longest any platform accepts for a server certificate
+# Dated an hour back: a phone whose clock runs a little behind must not see "not yet valid".
+BACKDATE = timedelta(hours=1)
 CA_CERT, CA_KEY = "ca.pem", "ca.key"
 
 
@@ -48,8 +50,8 @@ def _make_authority(name: str, now: datetime) -> Authority:
         .issuer_name(subject)
         .public_key(key.public_key())
         .serial_number(x509.random_serial_number())
-        .not_valid_before(now)
-        .not_valid_after(now + timedelta(days=AUTHORITY_DAYS))
+        .not_valid_before(now - BACKDATE)
+        .not_valid_after(now - BACKDATE + timedelta(days=AUTHORITY_DAYS))
         .add_extension(x509.BasicConstraints(ca=True, path_length=0), critical=True)
         .add_extension(
             x509.KeyUsage(True, False, False, False, False, True, True, False, False), critical=True
@@ -98,8 +100,8 @@ def issue_server_cert(
         .issuer_name(ca_cert.subject)
         .public_key(key.public_key())
         .serial_number(x509.random_serial_number())
-        .not_valid_before(now)
-        .not_valid_after(now + timedelta(days=SERVER_DAYS))
+        .not_valid_before(now - BACKDATE)
+        .not_valid_after(now - BACKDATE + timedelta(days=SERVER_DAYS))
         .add_extension(x509.SubjectAlternativeName(names), critical=False)
         .add_extension(x509.BasicConstraints(ca=False, path_length=None), critical=True)
         .add_extension(

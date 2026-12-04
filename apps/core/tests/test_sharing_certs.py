@@ -104,3 +104,12 @@ def test_spki_pin_and_fingerprint_are_stable(tmp_path):
     assert len(words) == 9 and words[4] == "-"
     assert all(c in "0123456789ABCDEF" for c in words.replace("-", ""))
     assert words == fingerprint(ca.cert_pem)
+
+
+def test_certificates_start_an_hour_early_for_devices_whose_clock_is_behind(tmp_path):
+    ca_pem = load_or_make_authority(tmp_path, "Mac", NOW).cert_pem
+    assert cert(ca_pem).not_valid_before_utc == NOW - timedelta(hours=1)
+    ca = load_or_make_authority(tmp_path, "Mac", NOW)
+    leaf = cert(issue_server_cert(ca, "192.168.1.20", "mac.local", NOW)[0])
+    assert leaf.not_valid_before_utc == NOW - timedelta(hours=1)
+    assert leaf.not_valid_after_utc - leaf.not_valid_before_utc <= timedelta(days=397)

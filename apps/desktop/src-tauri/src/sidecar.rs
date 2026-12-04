@@ -40,6 +40,15 @@ pub fn host_script(port: u16, token: &str) -> String {
     )
 }
 
+/// What the window may load: its start-up page (served as `tauri://localhost` on macOS and
+/// `http://tauri.localhost` on Windows) and Njord itself; nothing else, so no other site ever sees
+/// the token.
+pub fn allowed_in_window(url: &str, port: u16) -> bool {
+    url.starts_with("tauri://localhost/")
+        || url.starts_with("http://tauri.localhost/")
+        || url.starts_with(&format!("http://127.0.0.1:{port}/"))
+}
+
 /// Start the bundled backend on `port` and wait until it answers.
 pub fn start(resources: &Path, data: &Path, port: u16, token: &str) -> io::Result<Sidecar> {
     let python = if cfg!(windows) {
@@ -128,6 +137,17 @@ mod tests {
         assert_eq!(a.len(), 64);
         assert!(a.chars().all(|c| c.is_ascii_hexdigit()));
         assert_ne!(a, new_token().unwrap());
+    }
+
+    #[test]
+    fn the_window_loads_the_start_page_and_njord_and_nothing_else() {
+        assert!(allowed_in_window("tauri://localhost/index.html", 51234)); // macOS
+        assert!(allowed_in_window("http://tauri.localhost/index.html", 51234)); // Windows
+        assert!(allowed_in_window("http://127.0.0.1:51234/settings/devices", 51234));
+        assert!(!allowed_in_window("http://127.0.0.1:51234.example.com/", 51234));
+        assert!(!allowed_in_window("http://127.0.0.1:9999/", 51234));
+        assert!(!allowed_in_window("https://github.com/Merk87/njord", 51234));
+        assert!(!allowed_in_window("http://tauri.localhost.example.com/", 51234));
     }
 
     #[test]

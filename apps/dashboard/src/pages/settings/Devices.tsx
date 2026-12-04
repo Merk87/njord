@@ -1,4 +1,5 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
+import { useSearchParams } from 'react-router'
 import { api, errorText } from '../../api/client'
 import { Button, Card, ErrorText, Modal, SkeletonRows } from '../../components/ui'
 import { isDemo } from '../../demo/mode'
@@ -81,6 +82,9 @@ export function Devices() {
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState<string | null>(null)
   const sharing = shown ?? (res.data && typeof res.data.state === 'string' ? res.data : null)
+  // "Add a device…" in the menu bar or tray opens this page with ?add=1.
+  const [params] = useSearchParams()
+  const askedToAdd = useRef(params.get('add') === '1')
 
   async function act(run: () => Promise<void>) {
     setBusy(true)
@@ -102,6 +106,13 @@ export function Devices() {
     res.reload()
     setShown(null)
   }
+  useEffect(() => {
+    if (askedToAdd.current && sharing?.state === 'on') {
+      askedToAdd.current = false
+      void add()
+    }
+  })
+
   const reset = () =>
     act(async () => {
       await api.post('/host/sharing/reset')

@@ -111,3 +111,12 @@ def test_the_host_router_is_part_of_the_api():
         i.name for i in pkgutil.iter_modules(importlib.import_module("njord.api.routers").__path__)
     }
     assert "host" in names
+
+
+def test_a_session_started_over_https_gets_a_secure_cookie(app):
+    over_https = TestClient(app, base_url="https://localhost")
+    r = over_https.post("/api/auth/login", json={"username": "alex", "password": PASSWORD})
+    assert "secure" in r.headers["set-cookie"].lower()
+    plain = TestClient(app)
+    r = plain.post("/api/auth/login", json={"username": "alex", "password": PASSWORD})
+    assert "secure" not in r.headers["set-cookie"].lower()

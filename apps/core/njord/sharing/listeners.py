@@ -6,6 +6,7 @@ reissued for the new address and the allowed host moves with it.
 """
 
 import asyncio
+import logging
 import os
 import socket
 from collections.abc import Awaitable, Callable
@@ -22,6 +23,8 @@ from starlette.types import ASGIApp
 from njord.sharing.certs import fingerprint, issue_server_cert, load_or_make_authority
 from njord.sharing.network import HomeNetwork, current_network, same_home
 from njord.sharing.state import sharing_settings
+
+log = logging.getLogger("njord.sharing")
 
 SHARING_PORT = 8443
 PAIRING_PORT = 8444
@@ -70,7 +73,14 @@ async def start_uvicorn(
         server_header=False,
     )
     server = uvicorn.Server(config)
-    task = asyncio.create_task(server.serve())
+
+    async def serve() -> None:
+        try:
+            await server.serve()
+        except SystemExit:  # uvicorn ends the whole process when it cannot bind: not here
+            raise OSError(f"could not listen on {address}:{port}") from None
+
+    task = asyncio.create_task(serve())
     while not server.started:
         if task.done():
             task.result()  # raises what stopped it (the port is taken, say)
@@ -81,7 +91,9 @@ async def start_uvicorn(
 
 def local_name() -> str:
     base = socket.gethostname().split(".")[0].lower()
-    clean = "".join(c if c.isalnum() or c == "-" else "-" for c in base).strip("-")
+    # ASCII only: a certificate's DNS name cannot carry "í" or "æ".
+    clean = "".join(c if (c.isascii() and c.isalnum()) or c == "-" else "-" for c in base)
+    clean = clean.strip("-")
     return f"{clean or 'njord'}.local"
 
 
@@ -149,6 +161,7 @@ class Listeners:
             self._running = None
         if self._address is not None:
             self.app.state.host_policy.discard(self._address)
+            self._address = None
 
     async def apply(self, s: Session) -> SharingStatus:
         """Bring the listener in line with the switch and the network now."""
@@ -185,11 +198,21 @@ class Listeners:
             )
             return self._status
 
+    async def check(self, s: Session) -> SharingStatus:
+        """`apply`, failing closed: whatever goes wrong, nothing is left listening."""
+        try:
+            return await self.apply(s)
+        except Exception as exc:  # noqa: BLE001 - any failure must stop sharing, not the watch
+            log.warning("sharing check failed (%s): not listening", type(exc).__name__)
+            await self.stop_all()
+            self._status = SharingStatus("paused")
+            return self._status
+
     async def run_watch(self, get_session: Callable, every: float = 30) -> None:
         """Check the switch and the network every `every` seconds, for as long as the app runs."""
         while True:
             with get_session() as s:
-                await self.apply(s)
+                await self.check(s)
             await asyncio.sleep(every)
 
     async def stop_all(self) -> None:
