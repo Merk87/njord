@@ -6,7 +6,6 @@ from fastapi.responses import JSONResponse
 from fastapi.staticfiles import StaticFiles
 from sqlalchemy import Engine
 from starlette.exceptions import HTTPException
-from starlette.middleware.trustedhost import TrustedHostMiddleware
 
 from njord.accounts.service import AccountError
 from njord.api.routers import (
@@ -46,6 +45,7 @@ from njord.money import MoneyError
 from njord.reporting.views import UnknownView
 from njord.security.bodylimit import BodyLimitMiddleware
 from njord.security.headers import security_headers
+from njord.security.hosts import HostPolicy, TrustedHostsMiddleware
 from njord.security.origin import SameOriginWritesMiddleware
 from njord.security.ratelimit import LoginRateLimiter
 from njord.setup import new_setup_code, setup_needed, stored_currency
@@ -129,8 +129,11 @@ def create_app(
         max_json_bytes=settings.max_json_bytes,
         max_upload_bytes=settings.max_upload_bytes,
     )
-    app.add_middleware(SameOriginWritesMiddleware, allowed_hosts=settings.allowed_hosts)
-    app.add_middleware(TrustedHostMiddleware, allowed_hosts=settings.allowed_hosts)
+    # One live list for both checks: sharing at home adds this computer's address while it is on.
+    app.state.host_policy = HostPolicy(settings.allowed_hosts)
+    app.state.listeners = None  # the desktop app attaches Listeners (njord/sharing/listeners.py)
+    app.add_middleware(SameOriginWritesMiddleware, policy=app.state.host_policy)
+    app.add_middleware(TrustedHostsMiddleware, policy=app.state.host_policy)
 
     @app.middleware("http")
     async def add_security_headers(request: Request, call_next):

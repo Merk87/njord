@@ -11,13 +11,15 @@ from urllib.parse import urlsplit
 
 from starlette.types import ASGIApp, Receive, Scope, Send
 
+from njord.security.hosts import HostPolicy
+
 SAFE_METHODS = {"GET", "HEAD", "OPTIONS"}
 
 
 class SameOriginWritesMiddleware:
-    def __init__(self, app: ASGIApp, allowed_hosts: list[str]) -> None:
+    def __init__(self, app: ASGIApp, policy: HostPolicy) -> None:
         self.app = app
-        self.allowed = {h.lower() for h in allowed_hosts}
+        self.policy = policy
 
     async def __call__(self, scope: Scope, receive: Receive, send: Send) -> None:
         if scope["type"] == "http" and scope["method"] not in SAFE_METHODS:
@@ -39,7 +41,5 @@ class SameOriginWritesMiddleware:
         await self.app(scope, receive, send)
 
     def _ok(self, origin: str) -> bool:
-        if "*" in self.allowed:
-            return True
         host = urlsplit(origin).hostname  # "null" and junk give None: refused
-        return host is not None and host.lower() in self.allowed
+        return host is not None and self.policy.allows(host)
