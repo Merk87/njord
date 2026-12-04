@@ -7,6 +7,7 @@ from alembic.config import Config
 from sqlalchemy import inspect
 from sqlalchemy.exc import IntegrityError
 
+from njord.cli import MIGRATIONS
 from njord.db import engine_at
 from njord.models import (
     Account,
@@ -17,8 +18,6 @@ from njord.models import (
     HouseholdMember,
     Institution,
 )
-
-CORE = Path(__file__).resolve().parents[1]
 
 
 def _account(session) -> Account:
@@ -93,8 +92,8 @@ def test_fx_rate_must_be_positive(session):
 
 
 def _alembic_config(db_path: Path) -> Config:
-    cfg = Config(str(CORE / "alembic.ini"))
-    cfg.set_main_option("script_location", str(CORE / "migrations"))
+    cfg = Config()
+    cfg.set_main_option("script_location", str(MIGRATIONS))
     cfg.set_main_option("sqlalchemy.url", f"sqlite:///{db_path}")
     return cfg
 

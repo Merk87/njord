@@ -23,10 +23,9 @@ ENV PYTHONDONTWRITEBYTECODE=1 \
 RUN useradd --system --uid 10001 --home-dir /nonexistent --shell /usr/sbin/nologin njord \
     && mkdir /data && chown njord /data
 WORKDIR /app
-# The backend is installed from its source folder so the migrations sit beside it.
-COPY apps/core/pyproject.toml apps/core/alembic.ini /app/core/
+# The backend, installed from its source folder (the migrations live inside the package).
+COPY apps/core/pyproject.toml /app/core/
 COPY apps/core/njord /app/core/njord
-COPY apps/core/migrations /app/core/migrations
 RUN pip install --editable /app/core
 COPY --from=dashboard /build/dist /app/dashboard
 COPY docker/entrypoint.sh /app/entrypoint.sh

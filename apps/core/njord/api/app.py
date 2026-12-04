@@ -90,12 +90,13 @@ def create_app(
                 _app.state.settings.reporting_currency = chosen
             if setup_needed(s):
                 _app.state.setup_code = new_setup_code()
-                print(f"Not set up yet. Setup code: {_app.state.setup_code}", flush=True)
-                print(
-                    "It works once and stops when setup is done "
-                    "(or create a sign-in with the create-user command).",
-                    flush=True,
-                )
+                if settings.announce_setup_code:
+                    print(f"Not set up yet. Setup code: {_app.state.setup_code}", flush=True)
+                    print(
+                        "It works once and stops when setup is done "
+                        "(or create a sign-in with the create-user command).",
+                        flush=True,
+                    )
         stop = None
         if settings.fx_auto_fetch:
             stop = fx_schedule.start(

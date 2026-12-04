@@ -8,9 +8,7 @@
 !apps/dashboard/vite.config.ts
 !apps/dashboard/src/
 !apps/core/pyproject.toml
-!apps/core/alembic.ini
 !apps/core/njord/
-!apps/core/migrations/
 !docker/
 **/__pycache__
 **/*.test.ts

@@ -36,6 +36,10 @@ dev = [
 [tool.setuptools.packages.find]
 include = ["njord*"]
 
+[tool.setuptools.package-data]
+# The Alembic migrations travel inside the package (init-db needs them wherever Njord is installed).
+njord = ["migrations/*.py", "migrations/*.mako", "migrations/versions/*.py"]
+
 [tool.pytest.ini_options]
 testpaths = ["tests"]
 addopts = "-q"

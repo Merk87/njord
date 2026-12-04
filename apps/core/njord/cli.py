@@ -19,13 +19,15 @@ from njord.loader import LoadError, load_manifest
 from njord.models import HouseholdMember
 from njord.seed import SeedRefused, seed_demo
 
-CORE = Path(__file__).resolve().parents[1]
+# Inside the package, so an installed Njord (the desktop app's) carries them; pyproject.toml lists
+# them as package data.
+MIGRATIONS = Path(__file__).resolve().parent / "migrations"
 
 
 def upgrade_schema(db_path: Path) -> None:
     """Create the schema, or bring it up to date, with the Alembic migrations."""
-    cfg = Config(str(CORE / "alembic.ini"))
-    cfg.set_main_option("script_location", str(CORE / "migrations"))
+    cfg = Config()
+    cfg.set_main_option("script_location", str(MIGRATIONS))
     cfg.set_main_option("sqlalchemy.url", f"sqlite:///{db_path}")
     command.upgrade(cfg, "head")
 
