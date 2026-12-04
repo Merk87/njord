@@ -126,6 +126,19 @@ def set_password(s: Session, user_id: int, password: str, by_user_id: int) -> No
     s.flush()
 
 
+def reset_password_on_this_computer(s: Session, user_id: int, password: str) -> None:
+    """A new password set from the desktop app's own window, for someone who lost theirs while
+    nobody else can sign in. Same rules as any password; every session of theirs ends."""
+    user = s.get(User, user_id)
+    if user is None:
+        raise AccountError("no such sign-in")
+    check_sign_in(user.username, password)
+    user.password_hash = hash_password(password)
+    for token in s.scalars(select(SessionToken).where(SessionToken.user_id == user_id)):
+        s.delete(token)
+    s.flush()
+
+
 def list_people(s: Session) -> list[dict]:
     """Everyone, in order, with their sign-in and how much they own (for Settings)."""
     users = {u.member_id: u for u in s.scalars(select(User).order_by(User.id))}

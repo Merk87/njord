@@ -16,7 +16,7 @@ from fastapi.testclient import TestClient
 from sqlalchemy import select, text
 
 from njord.api.app import create_app
-from njord.api.deps import auth, csrf_protected
+from njord.api.deps import auth, csrf_protected, host_only
 from njord.config import Settings
 from njord.db import make_engine, session_scope
 from njord.models import Base, SessionToken, User
@@ -30,6 +30,8 @@ PUBLIC = {
     ("POST", "/api/setup"),
     ("POST", "/api/setup/check"),
 }
+# The desktop app's own window: no session, its token from loopback instead (test_host).
+HOST_ONLY_PREFIX = "/api/host/"
 SAFE_METHODS = {"GET", "HEAD", "OPTIONS"}
 
 
@@ -61,6 +63,9 @@ def test_every_api_route_requires_a_session_and_every_write_requires_csrf():
             path = "/api" + route.path
             where = f"{method} {path}"
             if (method, path) in PUBLIC:
+                continue
+            if path.startswith(HOST_ONLY_PREFIX):
+                assert host_only in calls, f"{where} is not host-only"
                 continue
             assert auth in calls or csrf_protected in calls, f"{where} has no auth"
             if method not in SAFE_METHODS:

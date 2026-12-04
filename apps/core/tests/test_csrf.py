@@ -17,7 +17,7 @@ from fastapi.routing import APIRoute
 from fastapi.testclient import TestClient
 from sqlalchemy import select, text
 
-from njord.api.deps import auth, csrf_protected
+from njord.api.deps import auth, csrf_protected, host_only
 from njord.db import session_scope
 from njord.models import Base
 
@@ -25,7 +25,9 @@ UNSAFE = {"POST", "PUT", "PATCH", "DELETE"}
 LOGIN = ("POST", "/api/auth/login")
 # First run: nobody can sign in yet, so setup is guarded by its one-time code instead (test_setup).
 SETUP = {("POST", "/api/setup"), ("POST", "/api/setup/check")}
-NO_SESSION_WRITES = {LOGIN, *SETUP}
+# The desktop app's own window: guarded by its token and loopback instead (test_host).
+HOST_WRITES = {("PUT", "/api/host/sign-ins/{user_id}/password")}
+NO_SESSION_WRITES = {LOGIN, *SETUP, *HOST_WRITES}
 
 
 def _calls(dependant):
@@ -94,7 +96,8 @@ def test_get_routes_never_depend_on_a_write_and_the_only_public_ones_are_known()
     public = []
     for route in api_routes():
         calls = _calls(route.dependant)
-        if "GET" in route.methods and auth not in calls and csrf_protected not in calls:
+        guarded = auth in calls or csrf_protected in calls or host_only in calls
+        if "GET" in route.methods and not guarded:
             public.append("/api" + route.path)
     assert sorted(public) == ["/api/meta/health", "/api/setup"]  # setup says only yes or no
 

@@ -19,6 +19,7 @@ from njord.api.routers import (
     flow,
     flows,
     forecast,
+    host,
     household_settings,
     imports,
     inbox,
@@ -120,6 +121,7 @@ def create_app(
     app.state.ip_limiter = LoginRateLimiter(max_attempts=30, window_seconds=300)
     app.state.setup_code = None  # set at start while nobody can sign in (see njord.setup)
     app.state.setup_limiter = LoginRateLimiter(max_attempts=5, window_seconds=300)
+    app.state.host_limiter = LoginRateLimiter(max_attempts=5, window_seconds=300)
 
     # Middleware added last is outermost: headers wrap everything, including a refused Host.
     app.add_middleware(
@@ -182,6 +184,7 @@ def create_app(
         close,
         search,
         household_settings,
+        host,
         setup,
     ):
         app.include_router(module.router, prefix="/api")
