@@ -45,6 +45,8 @@ PATTERNS: list[tuple[str, re.Pattern[str]]] = [
     ),
 ]
 EMAIL = re.compile(r"[A-Za-z0-9._%+-]+@([A-Za-z0-9-]+(?:\.[A-Za-z0-9-]+)*\.[A-Za-z]{2,})")
+# `icon@2x.png`: the scale suffix of an image file, not an address.
+IMAGE_SCALE = re.compile(r"\d+x\.(?:png|jpe?g|webp|gif|svg|ico|icns)", re.IGNORECASE)
 SAFE_EMAIL_DOMAINS = {
     "example.com",
     "example.org",
@@ -124,7 +126,8 @@ def private_terms(root: Path) -> list[str]:
 def line_findings(line: str, terms: Sequence[str] = ()) -> list[str]:
     """Reasons this one line looks sensitive. Never returns the matched text."""
     reasons = [reason for reason, pattern in PATTERNS if pattern.search(line)]
-    if any(m.group(1).lower() not in SAFE_EMAIL_DOMAINS for m in EMAIL.finditer(line)):
+    emails = [m for m in EMAIL.finditer(line) if not IMAGE_SCALE.fullmatch(m.group(1))]
+    if any(m.group(1).lower() not in SAFE_EMAIL_DOMAINS for m in emails):
         reasons.append("email address")
     for m in SORT_CODE.finditer(line):
         code = m.group(0)

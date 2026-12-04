@@ -64,6 +64,31 @@ describe('Setting Njord up', () => {
     expect(api.post).toHaveBeenLastCalledWith('/setup/check', { code: '7KQ4-M2XQ' })
   })
 
+  it('in the desktop app, takes the code from the computer itself and skips the code step', async () => {
+    window.__NJORD_HOST__ = { token: 'app-token' }
+    vi.mocked(api.get).mockImplementation(async (path: string) => {
+      if (path === '/host/setup-code') return { code: '7KQ4-M2XP' }
+      throw new Error(`unexpected ${path}`)
+    })
+    try {
+      const { onDone } = open()
+      expect(await screen.findByRole('heading', { name: 'Who shares the money?' })).toBeInTheDocument()
+      expect(screen.getByText('This computer set Njord up for you.')).toBeInTheDocument()
+      expect(screen.queryByLabelText('Setup code')).not.toBeInTheDocument()
+      await throughHousehold(['Priya'])
+      await userEvent.type(screen.getByLabelText('Password'), PASSWORD)
+      await userEvent.type(screen.getByLabelText('Type the password again'), PASSWORD)
+      await userEvent.click(screen.getByRole('button', { name: 'Create my sign-in' }))
+      await screen.findByRole('heading', { name: 'Finishing touches' })
+      await userEvent.click(screen.getByRole('button', { name: 'Finish setup' }))
+      await waitFor(() => expect(onDone).toHaveBeenCalled())
+      const setup = vi.mocked(api.post).mock.calls.find((c) => c[0] === '/setup')
+      expect(setup?.[1]).toMatchObject({ code: '7KQ4-M2XP' })
+    } finally {
+      delete window.__NJORD_HOST__
+    }
+  })
+
   it('takes any number of people, never an empty row, and shows how they will appear', async () => {
     open()
     await throughCode()

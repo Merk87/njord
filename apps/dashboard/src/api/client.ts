@@ -1,5 +1,6 @@
 import { isDemo, NOT_IN_DEMO, NOTHING_SAVED } from '../demo/mode'
 import { demoAnswer } from '../demo/store'
+import { hostToken } from '../lib/host'
 
 export class ApiError extends Error {
   status: number
@@ -48,6 +49,9 @@ async function request<T>(method: string, path: string, body?: unknown, form?: F
   if (method !== 'GET') {
     if (csrfToken) headers.set('X-CSRF-Token', csrfToken)
   }
+  // The app's token goes only to the routes that need it.
+  const host = path.startsWith('/host/') ? hostToken() : null
+  if (host) headers.set('X-Njord-Host', host)
   if (form) {
     init.body = form // the browser sets the multipart boundary
   } else if (body !== undefined) {

@@ -98,6 +98,13 @@ describe('the demo build', () => {
     expect(screen.queryByText('Removing the demo household')).not.toBeInTheDocument()
   })
 
+  it('explains phones and other devices without asking the computer anything', async () => {
+    demo()
+    renderAt(<SettingsPage />, '/settings/devices', '/settings/:section?')
+    expect(await screen.findByText(/The demo shares nothing\./)).toBeInTheDocument()
+    expect(vi.mocked(api.get).mock.calls.some(([path]) => String(path).startsWith('/host/'))).toBe(false)
+  })
+
   it('has no sign-out: there is nobody to sign out', async () => {
     demo()
     renderAt(<SettingsPage />, '/settings/security', '/settings/:section?')

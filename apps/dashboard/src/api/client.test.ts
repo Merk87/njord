@@ -15,6 +15,21 @@ beforeEach(() => {
 afterEach(() => vi.unstubAllGlobals())
 
 describe('api client', () => {
+  it('shows the desktop app’s token only to the host routes, and only inside the app', async () => {
+    await api.get('/host/sharing')
+    expect(new Headers((fetchMock.mock.calls[0][1] as RequestInit).headers).get('X-Njord-Host')).toBeNull()
+    window.__NJORD_HOST__ = { token: 'app-token' }
+    try {
+      await api.get('/host/sharing')
+      await api.get('/accounts')
+      const headers = fetchMock.mock.calls.map((c) => new Headers((c[1] as RequestInit).headers))
+      expect(headers[1].get('X-Njord-Host')).toBe('app-token')
+      expect(headers[2].get('X-Njord-Host')).toBeNull()
+    } finally {
+      delete window.__NJORD_HOST__
+    }
+  })
+
   it('sends the CSRF header on writes but not on reads', async () => {
     await api.get('/accounts')
     await api.post('/accounts', { a: 1 })

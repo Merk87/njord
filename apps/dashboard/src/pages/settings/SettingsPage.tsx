@@ -14,12 +14,15 @@ import { useApi } from '../../lib/useApi'
 import { isWide, useSizeClass } from '../../lib/useUrlState'
 import { useTheme, type ThemePreference } from '../../theme'
 import type { FxRate } from '../../types'
+import { isHost } from '../../lib/host'
+import { Devices } from './Devices'
 import { GeneralCurrency } from './GeneralCurrency'
 import { HouseholdPeople } from './People'
 import { SignInSecurity } from './Security'
 
 export const SECTIONS = [
   { id: 'household', title: 'Household and people', hint: 'Who shares the money' },
+  { id: 'devices', title: 'Phones and other devices', hint: 'Share at home, add a device' },
   { id: 'appearance', title: 'Appearance and currency', hint: 'Light or dark, the general currency' },
   { id: 'rates', title: 'Exchange rates', hint: 'Rates for other currencies' },
   { id: 'data', title: 'Your data', hint: 'Downloads and backups' },
@@ -28,12 +31,16 @@ export const SECTIONS = [
 type Section = (typeof SECTIONS)[number]['id']
 
 // People, appearance, rates, your data, sign-in. /settings/:section
+// Phones and other devices only where it can work: the desktop app (and the demo, to show it).
+const visibleSections = () => SECTIONS.filter((s) => s.id !== 'devices' || isHost() || isDemo())
+
 export default function SettingsPage() {
   const { section } = useParams()
+  const sections = visibleSections()
   const wide = isWide(useSizeClass())
-  const chosen = SECTIONS.find((s) => s.id === section)?.id
+  const chosen = sections.find((s) => s.id === section)?.id
   const current: Section | null = chosen ?? (wide ? 'household' : null)
-  const title = SECTIONS.find((s) => s.id === current)?.title
+  const title = sections.find((s) => s.id === current)?.title
 
   if (!current) {
     return (
@@ -41,7 +48,7 @@ export default function SettingsPage() {
         <PageHeader title="Settings" />
         <Card>
           <ul className="divide-y divide-line">
-            {SECTIONS.map((s) => (
+            {sections.map((s) => (
               <li key={s.id}>
                 <MoneyRow href={`/settings/${s.id}`} link={RouterLink} title={s.title} secondary={s.hint} chevron />
               </li>
@@ -54,6 +61,7 @@ export default function SettingsPage() {
 
   const body: Record<Section, ReactNode> = {
     household: <HouseholdPeople />,
+    devices: <Devices />,
     appearance: <Appearance />,
     rates: <Rates />,
     data: <YourData />,
@@ -66,7 +74,7 @@ export default function SettingsPage() {
         {wide && (
           <nav aria-label="Settings" className="col-span-3">
             <ul className="space-y-1">
-              {SECTIONS.map((s) => (
+              {sections.map((s) => (
                 <li key={s.id}>
                   <RouterLink
                     href={`/settings/${s.id}`}

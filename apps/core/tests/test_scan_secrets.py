@@ -126,3 +126,11 @@ def test_private_terms_file_catches_your_own_names_without_publishing_them(scann
     found = scanner.scan([hit, miss], tmp_path)
     assert [f.path.name for f in found] == ["notes.md"]
     assert "jane" not in scanner.format_finding(found[0]).lower()
+
+
+def test_image_scale_suffixes_are_not_email_addresses(scanner, tmp_path):
+    text = '"icons/128x128@2x.png", "logo@3x.jpg", "hero@2x.webp"\n'
+    assert scanner.scan([write(tmp_path, "icons.json", text)], tmp_path) == []
+    address = "alex" + "@" + "2x.co.uk"  # built here so this file passes the scan itself
+    flagged = scanner.scan([write(tmp_path, "contact.md", f"write to {address}\n")], tmp_path)
+    assert any("email" in str(f) for f in flagged)

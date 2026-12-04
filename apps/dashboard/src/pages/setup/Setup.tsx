@@ -3,6 +3,7 @@ import { useEffect, useRef, useState, type FormEvent, type ReactNode } from 'rea
 import { api, ApiError, setCsrfToken } from '../../api/client'
 import { PasswordFields, passwordErrors, USERNAME, usernameFrom } from '../../components/people/PasswordFields'
 import { Button, Input, Logo, Select, initial, memberBg } from '../../components/ui'
+import { isHost } from '../../lib/host'
 import { CURRENCIES } from '../../lib/money'
 import { isWide, useSizeClass } from '../../lib/useUrlState'
 import type { SessionInfo, User } from '../../types'
@@ -36,7 +37,22 @@ export default function Setup({ onDone, onSignIn }: { onDone: (user: User) => vo
   const [busy, setBusy] = useState(false)
   const [closed, setClosed] = useState(false)
   const [unreachable, setUnreachable] = useState(false)
+  const [fromHost, setFromHost] = useState(false)
   const summary = useRef<HTMLDivElement>(null)
+
+  // In the desktop app the computer itself proves who installed it: no code to fish out.
+  useEffect(() => {
+    if (!isHost()) return
+    api
+      .get<{ code: string | null }>('/host/setup-code')
+      .then((r) => {
+        if (!r.code) return
+        setCode(r.code)
+        setFromHost(true)
+        setStep((s) => (s === 0 ? 1 : s))
+      })
+      .catch(() => undefined)
+  }, [])
 
   const names = people.map((p) => p.trim())
   const suggested = usernameFrom(names[me] ?? '')
@@ -187,6 +203,7 @@ export default function Setup({ onDone, onSignIn }: { onDone: (user: User) => vo
 
         {step === 1 && (
           <div className="mt-3 space-y-4">
+            {fromHost && <p className="text-sm font-semibold text-ok">This computer set Njord up for you.</p>}
             <p className="text-sm text-muted">Add everyone whose accounts, pay or bills go into the household picture. Children can be added later, if ever.</p>
             <fieldset>
               <legend className="text-sm font-semibold text-ink">People</legend>
