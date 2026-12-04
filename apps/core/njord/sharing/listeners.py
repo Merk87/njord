@@ -17,12 +17,14 @@ from typing import Literal, Protocol
 import uvicorn
 from fastapi import FastAPI
 from sqlalchemy.orm import Session
+from starlette.types import ASGIApp
 
 from njord.sharing.certs import fingerprint, issue_server_cert, load_or_make_authority
 from njord.sharing.network import HomeNetwork, current_network, same_home
 from njord.sharing.state import sharing_settings
 
 SHARING_PORT = 8443
+PAIRING_PORT = 8444
 SERVER_CERT, SERVER_KEY = "server.pem", "server.key"
 
 
@@ -31,6 +33,7 @@ class Running(Protocol):
 
 
 Starter = Callable[[str, int, Path, Path], Awaitable[Running]]
+PlainStarter = Callable[[ASGIApp, str, int], Awaitable[Running]]
 
 
 @dataclass(frozen=True)
@@ -51,14 +54,17 @@ class _Uvicorn:
         await self._task
 
 
-async def start_uvicorn(app: FastAPI, address: str, port: int, certfile: Path, keyfile: Path):
-    """Serve `app` over HTTPS on address:port (no lifespan: the loopback server owns it)."""
+async def start_uvicorn(
+    app: ASGIApp, address: str, port: int, certfile: Path | None, keyfile: Path | None
+):
+    """Serve `app` on address:port, over HTTPS when given a certificate (no lifespan: the loopback
+    server owns it)."""
     config = uvicorn.Config(
         app,
         host=address,
         port=port,
-        ssl_certfile=str(certfile),
-        ssl_keyfile=str(keyfile),
+        ssl_certfile=str(certfile) if certfile else None,
+        ssl_keyfile=str(keyfile) if keyfile else None,
         lifespan="off",
         log_level="warning",
         server_header=False,
@@ -87,12 +93,18 @@ class Listeners:
         network: Callable[[], HomeNetwork | None] = current_network,
         port: int = SHARING_PORT,
         start: Starter | None = None,
+        start_plain: PlainStarter | None = None,
         name: str | None = None,
         now: Callable[[], datetime] = lambda: datetime.now(UTC),
     ) -> None:
         self.app, self.folder, self.port = app, folder, port
         self._network, self._now = network, now
         self._start = start or (lambda a, p, c, k: start_uvicorn(app, a, p, c, k))
+        self._start_plain = start_plain or (
+            lambda asgi, a, p: start_uvicorn(asgi, a, p, None, None)
+        )
+        self._pairing: Running | None = None
+        self._pairing_timer: asyncio.Task | None = None
         self._name = name or local_name()
         self._running: Running | None = None
         self._address: str | None = None
@@ -102,7 +114,36 @@ class Listeners:
     def status(self) -> SharingStatus:
         return self._status
 
+    @property
+    def name(self) -> str:
+        return self._name
+
+    def network_now(self) -> HomeNetwork | None:
+        return self._network()
+
+    async def open_pairing(self, asgi: ASGIApp, seconds: float) -> None:
+        """The plain-HTTP pairing page on the home address, for `seconds` at most."""
+        await self.close_pairing()
+        if self._address is None:
+            raise RuntimeError("sharing is not on")
+        self._pairing = await self._start_plain(asgi, self._address, PAIRING_PORT)
+        self._pairing_timer = asyncio.create_task(self._close_after(seconds))
+
+    async def _close_after(self, seconds: float) -> None:
+        await asyncio.sleep(seconds)
+        self._pairing_timer = None  # this task: do not cancel itself
+        await self.close_pairing()
+
+    async def close_pairing(self) -> None:
+        if self._pairing_timer is not None:
+            self._pairing_timer.cancel()
+            self._pairing_timer = None
+        if self._pairing is not None:
+            running, self._pairing = self._pairing, None
+            await running.stop()
+
     async def _stop(self) -> None:
+        await self.close_pairing()
         if self._running is not None:
             await self._running.stop()
             self._running = None

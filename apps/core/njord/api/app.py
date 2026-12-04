@@ -49,6 +49,7 @@ from njord.security.hosts import HostPolicy, TrustedHostsMiddleware
 from njord.security.origin import SameOriginWritesMiddleware
 from njord.security.ratelimit import LoginRateLimiter
 from njord.setup import new_setup_code, setup_needed, stored_currency
+from njord.sharing.pairing import PairingWindow
 
 
 class SpaFiles(StaticFiles):
@@ -122,6 +123,8 @@ def create_app(
     app.state.setup_code = None  # set at start while nobody can sign in (see njord.setup)
     app.state.setup_limiter = LoginRateLimiter(max_attempts=5, window_seconds=300)
     app.state.host_limiter = LoginRateLimiter(max_attempts=5, window_seconds=300)
+    app.state.pairing_limiter = LoginRateLimiter(max_attempts=5, window_seconds=300)
+    app.state.pairing_window = PairingWindow()
 
     # Middleware added last is outermost: headers wrap everything, including a refused Host.
     app.add_middleware(

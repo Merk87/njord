@@ -49,5 +49,11 @@ class LoginRateLimiter:
             raise RateLimited("too many attempts, try again later")
         attempts.append(now)
 
+    def blocked(self, key: str) -> bool:
+        """Whether `key` is over the limit now, without counting an attempt."""
+        now = self.clock()
+        attempts = self._attempts.get(key, ())
+        return sum(1 for t in attempts if now - t < self.window) >= self.max_attempts
+
     def reset(self, key: str) -> None:
         self._attempts.pop(key, None)

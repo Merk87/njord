@@ -25,9 +25,10 @@ UNSAFE = {"POST", "PUT", "PATCH", "DELETE"}
 LOGIN = ("POST", "/api/auth/login")
 # First run: nobody can sign in yet, so setup is guarded by its one-time code instead (test_setup).
 SETUP = {("POST", "/api/setup"), ("POST", "/api/setup/check")}
-# The desktop app's own window: guarded by its token and loopback instead (test_host).
-HOST_WRITES = {("PUT", "/api/host/sign-ins/{user_id}/password")}
-NO_SESSION_WRITES = {LOGIN, *SETUP, *HOST_WRITES}
+NO_SESSION_WRITES = {LOGIN, *SETUP}
+# The desktop app's own window: guarded by its token and loopback instead (test_host checks every
+# route under this prefix depends on host_only).
+HOST_PREFIX = "/api/host/"
 
 
 def _calls(dependant):
@@ -50,7 +51,8 @@ def write_routes():
     out = []
     for route in api_routes():
         for method in sorted(route.methods & UNSAFE):
-            if (method, "/api" + route.path) not in NO_SESSION_WRITES:
+            path = "/api" + route.path
+            if (method, path) not in NO_SESSION_WRITES and not path.startswith(HOST_PREFIX):
                 out.append((method, "/api" + route.path, route))
     return out
 
