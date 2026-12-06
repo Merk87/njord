@@ -1,0 +1,5 @@
+<dictionary> {
+  PrimaryInterface : en0
+  PrimaryService : 11111111-2222-3333-4444-555555555555
+  Router : 192.168.1.1
+}

@@ -14,7 +14,7 @@ import time
 from collections.abc import Callable
 from dataclasses import dataclass
 
-Runner = Callable[[list[str]], str]
+Runner = Callable[..., str]  # run(args, stdin=None) -> what the command printed
 
 
 @dataclass(frozen=True)
@@ -42,9 +42,34 @@ def decode_output(raw: bytes, system: str) -> str:
     return raw.decode("utf-8", errors="replace")
 
 
-def _run(args: list[str]) -> str:
-    done = subprocess.run(args, capture_output=True, timeout=5, check=False)
+def _run(args: list[str], stdin: str | None = None) -> str:
+    feed = stdin.encode() if stdin is not None else None
+    done = subprocess.run(args, input=feed, capture_output=True, timeout=5, check=False)
     return decode_output(done.stdout, platform.system())
+
+
+SERVICE_ID = re.compile(r"[A-Za-z0-9-]+")
+HARDWARE_ADDRESS = re.compile(r"[0-9a-fA-F]{1,2}(?::[0-9a-fA-F]{1,2}){5}")
+
+
+def _scutil_value(text: str, key: str) -> str | None:
+    found = re.search(rf"^\s*{key} : (\S+)\s*$", text, re.MULTILINE)
+    return found.group(1) if found else None
+
+
+def router_mac_from_system(run: Runner, gateway: str) -> str | None:
+    """macOS's own record of the active connection, which holds the router's hardware address
+    (the system checks it itself). Unlike the ARP table, which macOS hides from apps without
+    Local Network access, it can be read by any app."""
+    glob = run(["scutil"], "show State:/Network/Global/IPv4\n")
+    service = _scutil_value(glob, "PrimaryService")
+    if service is None or not SERVICE_ID.fullmatch(service):
+        return None
+    info = run(["scutil"], f"show State:/Network/Service/{service}/IPv4\n")
+    if _scutil_value(info, "ARPResolvedIPAddress") != gateway:
+        return None
+    mac = _scutil_value(info, "ARPResolvedHardwareAddress")
+    return _normal_mac(mac) if mac and HARDWARE_ADDRESS.fullmatch(mac) else None
 
 
 def parse_macos_default_route(text: str) -> tuple[str, str]:
@@ -134,7 +159,9 @@ def current_network(
             address, prefix = parse_macos_ifconfig(run(["ifconfig", interface]))
             # `arp -n <ip>` misses entries scoped to an interface (the router's usually is).
             arp = ["arp", "-an"]
-        mac = parse_arp(run(arp), gateway)
+        mac = router_mac_from_system(run, gateway) if system == "Darwin" else None
+        if mac is None:
+            mac = parse_arp(run(arp), gateway)
         if mac is None:  # the entry expired: refresh it and ask once more
             nudge(gateway)
             time.sleep(wait)

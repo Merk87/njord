@@ -14,6 +14,8 @@ from njord.sharing.network import (
 
 FIXTURES = Path(__file__).parent / "fixtures" / "network"
 ROUTER = "02:00:5e:10:00:01"
+SCUTIL_GLOBAL = "show State:/Network/Global/IPv4\n"
+SCUTIL_SERVICE = "show State:/Network/Service/11111111-2222-3333-4444-555555555555/IPv4\n"
 
 
 def text(name: str) -> str:
@@ -44,7 +46,11 @@ def test_current_network_on_macos_combines_the_commands():
         ("ifconfig", "en0"): text("macos_ifconfig.txt"),
         ("arp", "-an"): text("macos_arp.txt"),
     }
-    net = current_network(run=lambda args: answers[tuple(args)], system="Darwin")
+
+    def run(args, stdin=None):  # the system's own record says nothing: the ARP table is read
+        return "" if args[0] == "scutil" else answers[tuple(args)]
+
+    net = current_network(run=run, system="Darwin")
     assert net == HomeNetwork(address="192.168.1.20", prefix=24, gateway_mac=ROUTER)
 
 
@@ -58,7 +64,7 @@ def test_current_network_on_windows_combines_the_commands():
 
 
 def test_no_network_is_none_not_an_error():
-    def offline(args):
+    def offline(args, stdin=None):
         raise OSError("no route")
 
     assert current_network(run=offline, system="Darwin") is None
@@ -87,7 +93,9 @@ def test_an_expired_router_entry_is_refreshed_with_a_nudge_and_read_again():
     }
     nudged = []
 
-    def run(args):
+    def run(args, stdin=None):
+        if args[0] == "scutil":
+            return ""
         return next(arp) if args[0] == "arp" else answers[tuple(args)]
 
     net = current_network(run=run, system="Darwin", nudge=nudged.append, wait=0)
@@ -106,3 +114,42 @@ def test_console_output_in_the_windows_code_page_is_decoded_not_refused():
     raw = "Dirección física  dinámico 192.168.1.1".encode("cp850")
     out = decode_output(raw, "Windows")
     assert "192.168.1.1" in out
+
+
+def macos_answers(service: str) -> dict:
+    return {
+        ("route", "-n", "get", "default"): text("macos_route.txt"),
+        ("ifconfig", "en0"): text("macos_ifconfig.txt"),
+        ("scutil", SCUTIL_GLOBAL): text("macos_scutil_global.txt"),
+        ("scutil", SCUTIL_SERVICE): service,
+        ("arp", "-an"): text("macos_arp.txt"),
+    }
+
+
+def test_macos_takes_the_routers_address_from_the_system_not_the_arp_table():
+    """The packaged app saw an empty ARP table (2026-12-06): macOS hides it from apps without Local
+    Network access. Its own record of the connection, with the router's address, is not hidden."""
+    answers = macos_answers(text("macos_scutil_service.txt"))
+    nudged = []
+
+    def run(args, stdin=None):
+        assert args[0] != "arp", "the ARP table is not needed"
+        return answers[(*args, stdin) if stdin else tuple(args)]
+
+    net = current_network(run=run, system="Darwin", nudge=nudged.append, wait=0)
+    assert net == HomeNetwork(address="192.168.1.20", prefix=24, gateway_mac=ROUTER)
+    assert nudged == []
+
+
+def test_the_systems_record_counts_only_for_the_default_router():
+    service = (
+        text("macos_scutil_service.txt")
+        .replace("ARPResolvedIPAddress : 192.168.1.1", "ARPResolvedIPAddress : 192.168.1.254")
+        .replace(ROUTER, "02:00:5e:99:99:99")
+    )
+    answers = macos_answers(service)
+    net = current_network(
+        run=lambda args, stdin=None: answers[(*args, stdin) if stdin else tuple(args)],
+        system="Darwin",
+    )
+    assert net == HomeNetwork(address="192.168.1.20", prefix=24, gateway_mac=ROUTER)  # from arp
