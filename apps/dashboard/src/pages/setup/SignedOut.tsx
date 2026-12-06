@@ -7,7 +7,7 @@ import { HostReset } from './HostReset'
 import Setup from './Setup'
 
 // Nobody signed in: a new install goes through setup, everyone else signs in.
-export default function SignedOut({ onSignedIn }: { onSignedIn: (user: User) => void }) {
+export default function SignedOut({ onSignedIn }: { onSignedIn: (user: User, next?: string) => void }) {
   const [screen, setScreen] = useState<'checking' | 'setup' | 'sign-in'>('checking')
   const [resetting, setResetting] = useState(false)
   useEffect(() => {

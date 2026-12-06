@@ -118,6 +118,23 @@ describe('Phones and other devices', () => {
     expect(api.post).toHaveBeenCalledTimes(1)
   })
 
+  it('turns sharing on and opens Add a device when setup asked for phones', async () => {
+    sharing = off
+    vi.mocked(api.put).mockResolvedValueOnce(on)
+    vi.mocked(api.post).mockResolvedValueOnce({
+      url: 'http://192.168.1.20:8444/pair/AAAA-BBBB',
+      qr_payload: 'x',
+      qr_svg: '<svg xmlns="http://www.w3.org/2000/svg"></svg>',
+      pin: 'sha256/x',
+      fingerprint: 'ABCD-EF12',
+      expires_at: new Date(Date.now() + 600_000).toISOString(),
+    })
+    at('devices?share=1')
+    expect(await screen.findByRole('dialog', { name: 'Add a device' })).toBeInTheDocument()
+    expect(api.put).toHaveBeenCalledWith('/host/sharing', { on: true })
+    expect(api.put).toHaveBeenCalledTimes(1)
+  })
+
   it('asks to scan again when the computer’s address changed', async () => {
     sharing = { ...on, address_changed: true }
     at()

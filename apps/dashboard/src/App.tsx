@@ -1,4 +1,4 @@
-import { Navigate, Route, Routes } from 'react-router'
+import { Navigate, Route, Routes, useNavigate } from 'react-router'
 import { useAuth } from './auth'
 import { AppShell } from './components/shell/AppShell'
 import { HouseholdProvider } from './lib/household'
@@ -20,10 +20,21 @@ import SignedOut from './pages/setup/SignedOut'
 // screen that took their place, so old bookmarks still land somewhere sensible.
 export default function App() {
   const { state, signedIn } = useAuth()
+  const navigate = useNavigate()
   if (state.status === 'loading') {
     return <p className="grid min-h-screen place-items-center bg-page text-muted">Loading…</p>
   }
-  if (state.status === 'anon') return <SignedOut onSignedIn={signedIn} />
+  if (state.status === 'anon') {
+    // Setup can name where to go next (Phones and other devices, when phones were chosen).
+    return (
+      <SignedOut
+        onSignedIn={(user, next) => {
+          signedIn(user)
+          if (next) navigate(next)
+        }}
+      />
+    )
+  }
 
   return (
     <HouseholdProvider>

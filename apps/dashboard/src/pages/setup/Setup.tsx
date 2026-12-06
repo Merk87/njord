@@ -2,7 +2,7 @@ import clsx from 'clsx'
 import { useEffect, useRef, useState, type FormEvent, type ReactNode } from 'react'
 import { api, ApiError, setCsrfToken } from '../../api/client'
 import { PasswordFields, passwordErrors, USERNAME, usernameFrom } from '../../components/people/PasswordFields'
-import { Button, Input, Logo, Select, initial, memberBg } from '../../components/ui'
+import { Button, Input, Logo, SegmentedControl, Select, initial, memberBg } from '../../components/ui'
 import { isHost } from '../../lib/host'
 import { CURRENCIES } from '../../lib/money'
 import { isWide, useSizeClass } from '../../lib/useUrlState'
@@ -22,7 +22,14 @@ type Problem = { field: string; text: string }
 
 const NOT_THE_CODE = 'That is not the setup code. Check the line in the terminal and try again.'
 
-export default function Setup({ onDone, onSignIn }: { onDone: (user: User) => void; onSignIn: () => void }) {
+// In the desktop app: may phones at home open Njord? Only this computer unless the person says so.
+type Reach = 'computer' | 'home'
+const REACH = [
+  { value: 'computer', label: 'Only this computer' },
+  { value: 'home', label: 'Phones at home too' },
+] as const
+
+export default function Setup({ onDone, onSignIn }: { onDone: (user: User, next?: string) => void; onSignIn: () => void }) {
   const wide = isWide(useSizeClass())
   const [step, setStep] = useState<Step>(0)
   const [code, setCode] = useState('')
@@ -33,6 +40,7 @@ export default function Setup({ onDone, onSignIn }: { onDone: (user: User) => vo
   const [password, setPassword] = useState('')
   const [confirm, setConfirm] = useState('')
   const [currency, setCurrency] = useState('GBP')
+  const [reach, setReach] = useState<Reach>('computer')
   const [problems, setProblems] = useState<Problem[]>([])
   const [busy, setBusy] = useState(false)
   const [closed, setClosed] = useState(false)
@@ -107,7 +115,9 @@ export default function Setup({ onDone, onSignIn }: { onDone: (user: User) => vo
       const session = await send(() => api.post<SessionInfo>('/setup', { code, people: names, me, username: shownUsername, password, currency }))
       if (session) {
         setCsrfToken(session.csrf_token)
-        onDone(session.user)
+        // Phones chosen: straight to Phones and other devices, which turns sharing on and adds one.
+        if (fromHost && reach === 'home') onDone(session.user, '/settings/devices?share=1')
+        else onDone(session.user)
       }
     }
   }
@@ -337,6 +347,17 @@ export default function Setup({ onDone, onSignIn }: { onDone: (user: User) => vo
                 ))}
               </Select>
             </Field>
+            {fromHost && (
+              <div>
+                <p className="text-sm font-semibold text-ink">Who can open Njord</p>
+                <SegmentedControl label="Who can open Njord" options={REACH} value={reach} onChange={setReach} className="mt-2" />
+                <p className="mt-2 text-sm text-muted">
+                  {reach === 'computer'
+                    ? 'Njord stays on this computer. You can let phones in later from Settings, Phones and other devices.'
+                    : 'iPhones, iPads and other computers on your home Wi-Fi open Njord once you add each one with a QR code; Android phones will need the Njord app. Nothing is shared beyond your home network, and you can turn it off in Settings.'}
+                </p>
+              </div>
+            )}
             <div className="rounded-control border border-line p-4 text-sm">
               <p className="font-semibold text-ink">Want to look around first?</p>
               <p className="mt-1 text-muted">

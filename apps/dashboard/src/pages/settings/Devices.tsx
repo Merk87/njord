@@ -82,9 +82,11 @@ export function Devices() {
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState<string | null>(null)
   const sharing = shown ?? (res.data && typeof res.data.state === 'string' ? res.data : null)
-  // "Add a device…" in the menu bar or tray opens this page with ?add=1.
+  // "Add a device…" in the menu bar or tray opens this page with ?add=1; setup, when phones were
+  // chosen, with ?share=1 (turn sharing on, then add the first device).
   const [params] = useSearchParams()
-  const askedToAdd = useRef(params.get('add') === '1')
+  const askedToShare = useRef(params.get('share') === '1')
+  const askedToAdd = useRef(params.get('add') === '1' || askedToShare.current)
 
   async function act(run: () => Promise<void>) {
     setBusy(true)
@@ -107,7 +109,10 @@ export function Devices() {
     setShown(null)
   }
   useEffect(() => {
-    if (askedToAdd.current && sharing?.state === 'on') {
+    if (askedToShare.current && sharing?.state === 'off') {
+      askedToShare.current = false
+      void turn(true)
+    } else if (askedToAdd.current && sharing?.state === 'on') {
       askedToAdd.current = false
       void add()
     }

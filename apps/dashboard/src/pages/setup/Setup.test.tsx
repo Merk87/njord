@@ -89,6 +89,48 @@ describe('Setting Njord up', () => {
     }
   })
 
+  it('in the desktop app, asks whether phones at home may open Njord, and only this computer by default', async () => {
+    window.__NJORD_HOST__ = { token: 'app-token' }
+    vi.mocked(api.get).mockImplementation(async (path: string) => {
+      if (path === '/host/setup-code') return { code: '7KQ4-M2XP' }
+      throw new Error(`unexpected ${path}`)
+    })
+    vi.mocked(api.post).mockResolvedValue({ user, csrf_token: 'c' })
+    try {
+      const finish = async (choice?: string) => {
+        const { onDone } = open()
+        await screen.findByRole('heading', { name: 'Who shares the money?' })
+        await throughHousehold(['Priya'])
+        await userEvent.type(screen.getByLabelText('Password'), PASSWORD)
+        await userEvent.type(screen.getByLabelText('Type the password again'), PASSWORD)
+        await userEvent.click(screen.getByRole('button', { name: 'Create my sign-in' }))
+        await screen.findByRole('heading', { name: 'Finishing touches' })
+        const group = screen.getByRole('group', { name: 'Who can open Njord' })
+        expect(within(group).getByRole('button', { name: 'Only this computer' })).toHaveAttribute('aria-pressed', 'true')
+        if (choice) await userEvent.click(within(group).getByRole('button', { name: choice }))
+        await userEvent.click(screen.getByRole('button', { name: 'Finish setup' }))
+        await waitFor(() => expect(onDone).toHaveBeenCalled())
+        return onDone
+      }
+      expect((await finish()).mock.calls[0][1]).toBeUndefined()
+      document.body.innerHTML = ''
+      expect((await finish('Phones at home too')).mock.calls[0][1]).toBe('/settings/devices?share=1')
+    } finally {
+      delete window.__NJORD_HOST__
+    }
+  })
+
+  it('outside the desktop app, does not ask about phones', async () => {
+    open()
+    await throughCode()
+    await throughHousehold(['Priya'])
+    await userEvent.type(screen.getByLabelText('Password'), PASSWORD)
+    await userEvent.type(screen.getByLabelText('Type the password again'), PASSWORD)
+    await userEvent.click(screen.getByRole('button', { name: 'Create my sign-in' }))
+    await screen.findByRole('heading', { name: 'Finishing touches' })
+    expect(screen.queryByRole('group', { name: 'Who can open Njord' })).not.toBeInTheDocument()
+  })
+
   it('takes any number of people, never an empty row, and shows how they will appear', async () => {
     open()
     await throughCode()
