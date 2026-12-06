@@ -52,7 +52,9 @@ export default function CategorisePanel({ suggestions, currency, onChanged }: { 
   const [busy, setBusy] = useState(false)
   if (rows.length === 0) return null
   const key = (r: (typeof rows)[number]) => `${r.direction}:${r.payee}`
-  const guessed = rows.filter((r) => r.suggestion && (values[key(r)] ?? '').trim())
+  // Every payee with a category in its box, suggested or typed by hand.
+  const filled = rows.filter((r) => (values[key(r)] ?? '').trim())
+  const plural = (n: number) => `${n} categor${n === 1 ? 'y' : 'ies'}`
 
   async function run(call: () => Promise<{ updated: number }>, note: (updated: number) => string, category?: string) {
     setError(null)
@@ -74,9 +76,9 @@ export default function CategorisePanel({ suggestions, currency, onChanged }: { 
           <h3 className="text-sm font-semibold text-ink">Needs a category</h3>
           <p className="text-label text-muted">Name a payee once and every payment to it, past and future, gets that category. Your own transfers are not listed. Use “Own transfer” for your own money moving in a way Njord cannot pair (a card cash-out through PayPal, say): it is left out of income and spending.</p>
         </div>
-        {guessed.length > 0 && (
-          <Button disabled={busy} onClick={() => void run(() => api.put<{ updated: number }>('/categories/rules/bulk', { rules: guessed.map((r) => ({ payee: r.payee, category: values[key(r)].trim() })) }), (n) => `${guessed.length} suggestion${guessed.length === 1 ? '' : 's'} applied to ${n} payment${n === 1 ? '' : 's'}.`)}>
-            {`Apply ${guessed.length} suggestion${guessed.length === 1 ? '' : 's'}`}
+        {filled.length > 0 && (
+          <Button disabled={busy} onClick={() => void run(() => api.put<{ updated: number }>('/categories/rules/bulk', { rules: filled.map((r) => ({ payee: r.payee, category: values[key(r)].trim() })) }), (n) => `${plural(filled.length)} applied to ${n} payment${n === 1 ? '' : 's'}.`)}>
+            {`Apply ${plural(filled.length)}`}
           </Button>
         )}
       </div>

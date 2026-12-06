@@ -1,4 +1,4 @@
-import { screen, waitFor, within } from '@testing-library/react'
+import { fireEvent, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { monthLabel } from '../../components/spending/MonthlyChart'
@@ -122,10 +122,41 @@ describe('Transactions', () => {
     renderAt(<TransactionsPage />, '/transactions')
     const tile = await screen.findByRole('region', { name: /Needs a category/ })
     expect(tile).toHaveTextContent('A category you give a payee applies to all its payments, past and future.')
-    const apply = await within(tile).findByRole('button', { name: /^Apply \d+ suggestions?$/ })
+    const apply = await within(tile).findByRole('button', { name: /^Apply \d+ categor(y|ies)$/ })
     await userEvent.click(apply)
     await waitFor(() => expect(api.put).toHaveBeenCalledWith('/categories/rules/bulk', expect.anything()))
     expect(await screen.findByText(/applied to 3 payments/)).toBeInTheDocument()
+  })
+
+  it('applies every payee that has a category in one go, typed by hand or suggested', async () => {
+    renderAt(<TransactionsPage />, '/transactions')
+    const tile = await screen.findByRole('region', { name: /Needs a category/ })
+    await userEvent.type(await within(tile).findByLabelText('Category for A Tenant'), 'Rental Income')
+    await userEvent.click(within(tile).getByRole('button', { name: 'Apply 2 categories' }))
+    await waitFor(() =>
+      expect(api.put).toHaveBeenCalledWith('/categories/rules/bulk', {
+        rules: [
+          { payee: 'Thames Water', category: 'Bills' },
+          { payee: 'A Tenant', category: 'Rental Income' },
+        ],
+      }),
+    )
+  })
+
+  it('saves a category picked from the list at once, and a typed one on Enter or on leaving', async () => {
+    renderAt(<TransactionsPage />, '/transactions')
+    const field = await screen.findByLabelText('Category for PAYPAL *KX88')
+    field.focus()
+    await userEvent.type(field, 'Bil')
+    expect(api.put).not.toHaveBeenCalled() // typing alone saves nothing
+    // A pick from the list replaces the text in one go: Chrome says so, WebKit sends a bare input event.
+    fireEvent.input(field, { target: { value: 'Bills' } })
+    await waitFor(() => expect(api.put).toHaveBeenCalledWith('/transactions/12', { category: 'Bills' }))
+    expect(api.put).toHaveBeenCalledTimes(1)
+    const tesco = screen.getByLabelText('Category for TESCO STORES')
+    await userEvent.clear(tesco)
+    await userEvent.type(tesco, 'Food{Enter}')
+    await waitFor(() => expect(api.put).toHaveBeenCalledWith('/transactions/11', { category: 'Food' }))
   })
 
   it('opens the payees already named in a dialog', async () => {

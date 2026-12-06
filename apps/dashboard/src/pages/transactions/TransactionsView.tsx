@@ -184,7 +184,16 @@ export function TransactionsView() {
                         aria-label={`Category for ${t.description}`}
                         list="tx-category-choices"
                         maxLength={80}
-                        onChange={(e) => restrictEvent('text', { maxLength: 80 }, e)}
+                        onChange={(e) => {
+                          restrictEvent('text', { maxLength: 80 }, e)
+                          // A pick from the list replaces the text in one go (Chrome says so; WebKit,
+                          // the Mac app's engine, sends a bare input event): save it now, by leaving.
+                          const how = (e.nativeEvent as InputEvent).inputType
+                          if ((!how || how === 'insertReplacementText') && categories.includes(e.target.value)) e.currentTarget.blur()
+                        }}
+                        onKeyDown={(e) => {
+                          if (e.key === 'Enter') e.currentTarget.blur()
+                        }}
                         defaultValue={t.category ?? ''}
                         placeholder="Needs a category"
                         onBlur={(e) => {
