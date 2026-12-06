@@ -35,6 +35,10 @@ fn main() {
                 .inner_size(1280.0, 860.0)
                 .min_inner_size(400.0, 600.0)
                 .initialization_script(&sidecar::host_script(port, &token))
+                // Tauri's own file-drop handler swallows drops (it always says "handled"), so the
+                // page's drop areas never saw them. Njord uses the page's; on_navigation below
+                // still stops a file dropped elsewhere from opening in the window.
+                .disable_drag_drop_handler()
                 // Only Njord itself, or the start-up page, opens in this window.
                 .on_navigation(move |url| sidecar::allowed_in_window(url.as_str(), port))
                 .build()?;
