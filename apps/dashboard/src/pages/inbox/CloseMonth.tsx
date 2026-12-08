@@ -50,7 +50,7 @@ export default function CloseMonth() {
     )
   }
 
-  const added = s.committed ? addedBy(s.committed) : null
+  const added = s.committed ? addedBy(s.committed, s.undone) : null
   const found = totals(s.preview?.files ?? [])
   const steps: Step[] = [
     {
@@ -88,8 +88,16 @@ export default function CloseMonth() {
       {step === '1' && <StepAdd s={s} status={st} compact={compact} onImported={refresh} />}
       {step === '2' && (
         <>
-          <StepCheck s={s} status={st} />
-          {s.committed && added && (
+          <StepCheck
+            s={s}
+            status={st}
+            undone={s.undone}
+            onUndone={(id) => {
+              s.markUndone(id)
+              refresh() // the month's counts changed
+            }}
+          />
+          {s.committed && added && (added.transactions > 0 || added.balances > 0) && (
             <p role="status" className="mt-3 text-sm text-ok">
               {importLabel(added)} imported.
             </p>

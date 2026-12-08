@@ -188,10 +188,16 @@ export interface InboxTarget {
     period_start?: string; period_end?: string; end_minor?: number; currency?: string; matches?: boolean | null; balances_new?: number
   }
   error: string | null
-  result?: { status: string; added: number; message: string }
+  result?: { status: string; added: number; message: string; batch_id?: number | null }
 }
 export interface InboxFile { name: string; error: string | null; targets: InboxTarget[] }
 export interface InboxResult { files: InboxFile[] }
+
+// One file's import into an account (GET /accounts/{id}/imports); an undone one stays, with when.
+export interface ImportRecord {
+  batch_id: number; created_at: string; kind: string; file_name: string | null; period_start: string | null; period_end: string | null
+  transactions: number; balances: number; undone_at: string | null
+}
 
 // ---- Markets ----
 export interface Holding {

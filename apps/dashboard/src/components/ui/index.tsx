@@ -9,7 +9,7 @@ export function Button({
   variant = 'primary',
   className,
   ...props
-}: ButtonHTMLAttributes<HTMLButtonElement> & { variant?: 'primary' | 'strong' | 'ghost' | 'danger' }) {
+}: ButtonHTMLAttributes<HTMLButtonElement> & { variant?: 'primary' | 'strong' | 'ghost' | 'danger' | 'danger-strong' }) {
   return (
     <button
       {...props}
@@ -20,6 +20,7 @@ export function Button({
         variant === 'strong' && 'bg-ink text-page hover:opacity-90',
         variant === 'ghost' && 'border border-line bg-surface text-ink hover:bg-surface-2',
         variant === 'danger' && 'border border-danger text-danger hover:bg-surface-2',
+        variant === 'danger-strong' && 'bg-danger text-page hover:opacity-90', // filled: the one destructive button of a confirm dialog
         className,
       )}
     />

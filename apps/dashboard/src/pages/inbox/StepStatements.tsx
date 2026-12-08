@@ -1,6 +1,7 @@
 import clsx from 'clsx'
 import { useState } from 'react'
 import { CreateAccountSheet } from '../../components/imports/CreateAccountSheet'
+import { UndoImport } from '../../components/imports/UndoImport'
 import { isDemo } from '../../demo/mode'
 import { accountTypeName } from '../../lib/labels'
 import { useHousehold } from '../../lib/household'
@@ -14,7 +15,7 @@ import type { Account } from '../../types'
 import { BalanceCsv } from './BalanceCsv'
 import { TransactionCsv } from './TransactionCsv'
 import { DropZone } from './DropZone'
-import { adds, importLabel, plural, readyByDefault, totals, type Statements } from './useStatements'
+import { addedByTarget, adds, importLabel, plural, readyByDefault, totals, type Statements } from './useStatements'
 
 const FileIcon = () => (
   <svg aria-hidden="true" viewBox="0 0 20 20" className="mt-0.5 size-5 shrink-0 text-muted" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinejoin="round">
@@ -188,12 +189,14 @@ export function StepAdd({ s, status, compact, onImported }: { s: Statements; sta
 }
 
 // Step 2: what each file would add; nothing is written until Import.
-export function StepCheck({ s, status, onImported }: { s: Statements; status: CloseStatus | null; onImported?: () => void }) {
+export function StepCheck({ s, status, undone, onUndone, onImported }: { s: Statements; status: CloseStatus | null; undone: number[]; onUndone: (batchId: number) => void; onImported?: () => void }) {
   const files = s.committed?.files ?? s.preview?.files ?? []
   const found = totals(s.preview?.files ?? [])
   const chosen = totals(s.pickedFiles)
   const missing = stillMissing(status, s.preview?.files ?? [])
   const done = s.committed !== null
+  const wasUndone = (t: InboxTarget) => typeof t.result?.batch_id === 'number' && undone.includes(t.result.batch_id)
+  const [asking, setAsking] = useState<{ t: InboxTarget; file: string } | null>(null)
   return (
     <div className="space-y-4">
       <Card title={done ? 'What was imported' : 'Check what is new'} subtitle={s.preview ? `${plural(s.preview.files.length, 'file')}, ${importLabel(found)} found` : undefined}>
@@ -231,7 +234,7 @@ export function StepCheck({ s, status, onImported }: { s: Statements; status: Cl
                       </div>
                       <p className="col-start-2 text-sm font-semibold text-ink medium:col-start-auto">
                         {done ? (
-                          t.result?.status === 'imported' ? `${t.result.added} added` : t.result?.status === 'nothing new' ? 'Nothing new' : t.result ? `${t.result.status}: ${t.result.message}` : 'Not imported'
+                          t.result?.status === 'imported' ? (wasUndone(t) ? 'Import undone' : `${t.result.added} added`) : t.result?.status === 'nothing new' ? 'Nothing new' : t.result ? `${t.result.status}: ${t.result.message}` : 'Not imported'
                         ) : t.account_id === null ? (
                           ''
                         ) : (t.summary.new ?? 0) === 0 && (t.summary.duplicate ?? 0) > 0 ? (
@@ -251,7 +254,12 @@ export function StepCheck({ s, status, onImported }: { s: Statements; status: Cl
                             </label>
                           </>
                         )}
-                        {done && t.result?.status === 'imported' && <Badge tone="ok">Imported</Badge>}
+                        {done && t.result?.status === 'imported' && (wasUndone(t) ? <Badge>Undone</Badge> : <Badge tone="ok">Imported</Badge>)}
+                        {done && t.result?.status === 'imported' && !wasUndone(t) && typeof t.result.batch_id === 'number' && !isDemo() && (
+                          <Button variant="ghost" className="px-2.5 py-1" aria-label={`Undo ${f.name}`} onClick={() => setAsking({ t, file: f.name })}>
+                            Undo
+                          </Button>
+                        )}
                       </div>
                     </li>
                   )
@@ -268,6 +276,24 @@ export function StepCheck({ s, status, onImported }: { s: Statements; status: Cl
         </p>
       )}
       {s.error && <ErrorText>{s.error}</ErrorText>}
+      {asking && typeof asking.t.result?.batch_id === 'number' && (
+        <UndoImport
+          batchId={asking.t.result.batch_id}
+          {...addedByTarget(asking.t)}
+          fileName={asking.file}
+          detail={[asking.t.kind, period(asking.t), asking.t.account_name].filter(Boolean).join(' · ')}
+          onCancel={() => setAsking(null)}
+          onDone={() => {
+            onUndone(asking.t.result?.batch_id as number)
+            setAsking(null)
+          }}
+          onAlreadyUndone={() => {
+            // Undone from somewhere else (or before a reload): it is gone, so show it so.
+            onUndone(asking.t.result?.batch_id as number)
+            setAsking(null)
+          }}
+        />
+      )}
       {!done && s.preview && (
         <div className="flex justify-end">
           <Button

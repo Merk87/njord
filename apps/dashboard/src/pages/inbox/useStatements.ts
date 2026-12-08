@@ -29,16 +29,20 @@ export function totals(files: InboxFile[]) {
   }
   return { transactions, balances }
 }
-export function addedBy(result: InboxResult) {
+// What one imported target put in: payments and balances (a mortgage statement's count is balances).
+export function addedByTarget(t: InboxTarget): { transactions: number; balances: number } {
+  if (t.result?.status !== 'imported') return { transactions: 0, balances: 0 }
+  if (isBalanceKind(t)) return { transactions: 0, balances: t.result.added }
+  return { transactions: t.result.added, balances: t.summary.balances_new ?? 0 }
+}
+export function addedBy(result: InboxResult, undone: number[] = []) {
   let transactions = 0
   let balances = 0
   for (const f of result.files) for (const t of f.targets) {
-    const added = t.result?.status === 'imported' ? t.result.added : 0
-    if (isBalanceKind(t)) balances += added
-    else {
-      transactions += added
-      if (t.result?.status === 'imported') balances += t.summary.balances_new ?? 0
-    }
+    if (typeof t.result?.batch_id === 'number' && undone.includes(t.result.batch_id)) continue
+    const a = addedByTarget(t)
+    transactions += a.transactions
+    balances += a.balances
   }
   return { transactions, balances }
 }
@@ -65,7 +69,7 @@ export function useStatements(month: string, onImported: () => void) {
     try {
       const out = await api.uploadMany<InboxResult>('/inbox/preview', files, { assignments: JSON.stringify(assign) })
       const picked = out.files.filter((f) => (keepPicks?.includes(f.name) ?? false) || readyByDefault(f)).map((f) => f.name)
-      update({ files, assign, preview: out, picked, committed: null })
+      update({ files, assign, preview: out, picked, committed: null, undone: [] })
     } catch (e) {
       setError(errorText(e))
     } finally {
@@ -80,11 +84,14 @@ export function useStatements(month: string, onImported: () => void) {
   }
   const remove = (name: string) => {
     const files = state.files.filter((f) => f.name !== name)
-    if (files.length === 0) update({ ...state, files, preview: null, picked: [], committed: null })
+    if (files.length === 0) update({ ...state, files, preview: null, picked: [], committed: null, undone: [] })
     else void preview(files, state.assign, state.picked)
   }
   const assignTo = (target: InboxTarget, accountId: number) => void preview(state.files, { ...state.assign, [target.key]: accountId }, state.picked)
   const pick = (name: string, on: boolean) => update({ ...state, picked: on ? [...new Set([...state.picked, name])] : state.picked.filter((n) => n !== name) })
+
+  // Kept with the result, so coming back to the month does not offer Undo again.
+  const markUndone = (batchId: number) => update({ ...state, undone: [...new Set([...state.undone, batchId])] })
 
   async function commit() {
     const chosen = state.files.filter((f) => state.picked.includes(f.name))
@@ -92,7 +99,7 @@ export function useStatements(month: string, onImported: () => void) {
     setError(null)
     try {
       const result = await api.uploadMany<InboxResult>('/inbox/commit', chosen, { assignments: JSON.stringify(state.assign) })
-      update({ ...state, committed: result, picked: [] })
+      update({ ...state, committed: result, picked: [], undone: [] })
       onImported()
       return result
     } catch (e) {
@@ -104,6 +111,6 @@ export function useStatements(month: string, onImported: () => void) {
   }
 
   const pickedFiles = state.preview?.files.filter((f) => state.picked.includes(f.name)) ?? []
-  return { ...state, busy, error, add, remove, assignTo, pick, commit, pickedFiles }
+  return { ...state, busy, error, add, remove, assignTo, pick, commit, markUndone, pickedFiles }
 }
 export type Statements = ReturnType<typeof useStatements>

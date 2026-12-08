@@ -10,10 +10,11 @@ export interface StatementsState {
   preview: InboxResult | null
   picked: string[]
   committed: InboxResult | null
+  undone: number[] // batch ids undone from the Inbox since the commit
 }
 
 const memory = new Map<string, StatementsState>()
-export const emptyStatements = (): StatementsState => ({ files: [], assign: {}, preview: null, picked: [], committed: null })
+export const emptyStatements = (): StatementsState => ({ files: [], assign: {}, preview: null, picked: [], committed: null, undone: [] })
 export const loadStatements = (month: string) => memory.get(month) ?? emptyStatements()
 export const saveStatements = (month: string, state: StatementsState) => memory.set(month, state)
 export const forgetStatements = () => memory.clear()
