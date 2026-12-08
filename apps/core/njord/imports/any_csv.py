@@ -19,6 +19,7 @@ from njord.money import AmountError, parse_amount
 DELIMITERS = (",", ";", "\t")
 HEADER_SEARCH_LINES = 10  # the header is among the first ten non-blank lines
 HEADER_MIN_CELLS = 3
+MAX_COLUMNS = 200  # a bank statement has a dozen columns; more is not one
 
 
 @dataclass(frozen=True)
@@ -92,6 +93,10 @@ def read_any_csv(data: bytes) -> AnyCsv:
                 break
             if header is None:
                 header = [cell.strip() for cell in record]
+                if len(header) > MAX_COLUMNS:
+                    raise ImportFormatError(
+                        f"this file has more columns than Njord reads ({MAX_COLUMNS})"
+                    )
                 continue
             if all(not cell.strip() for cell in record):
                 continue  # blank and delimiter-only rows

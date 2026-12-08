@@ -214,3 +214,13 @@ def test_hostile_date_cells_are_read_quickly():
         started = time.perf_counter()
         assert parse_any_date(text, "dmy") is None
         assert time.perf_counter() - started < 0.5
+
+
+def test_a_header_with_too_many_columns_is_refused():
+    from njord.imports.any_csv import MAX_COLUMNS
+
+    ok = ",".join(f"C{i}" for i in range(MAX_COLUMNS)) + "\n"
+    assert len(read_any_csv(ok.encode()).header) == MAX_COLUMNS
+    wide = ",".join(f"C{i}" for i in range(MAX_COLUMNS + 1)) + "\n"
+    with pytest.raises(ImportFormatError, match="more columns than Njord reads"):
+        read_any_csv(wide.encode())
