@@ -83,7 +83,7 @@ describe('Step 1 file cards', () => {
     await add('copy.csv')
     const card = (await screen.findByText(/look like ones already in/)).closest('article') as HTMLElement
     expect(within(card).getByText('Needs you')).toBeInTheDocument()
-    await userEvent.click(within(card).getByRole('button', { name: 'Import copy.csv anyway' }))
+    await userEvent.click(within(card).getByRole('button', { name: 'Import Joint Bills anyway' }))
     expect(within(card).getByText('Ready')).toBeInTheDocument()
   })
 })

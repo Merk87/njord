@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import type { InboxFile, InboxTarget } from '../../types'
+import { readyByDefault } from '../../pages/inbox/useStatements'
 import { cardsOf, tally } from './fileCards'
 
 const summary = { new: 5, duplicate: 0, warnings: [], can_commit: true }
@@ -45,5 +46,20 @@ describe('which state a file card is in', () => {
   it('a file with two accounts has two cards, and an error leaves one', () => {
     expect(cardsOf([file('a.pdf', { targets: [target({ key: '1' }), target({ key: '2' })] })], [], []).map((c) => c.entry.first)).toEqual([true, false])
     expect(cardsOf([file('a.pdf', { error: 'x', targets: [target()] })], [], [])).toHaveLength(1)
+  })
+
+  it('a file is committed when something in it is ready and nothing needs an answer', () => {
+    const nothingNew = target({ key: 'n', summary: { ...summary, new: 0, duplicate: 3 } })
+    const unassigned = target({ key: 'u', account_id: null, account_name: null })
+    const warned = target({ key: 'w', summary: { ...summary, warnings: ['looks like a copy'] } })
+    const broken = target({ key: 'b', error: 'could not read this account' })
+    expect(readyByDefault(file('a.pdf', { targets: [target(), nothingNew] }))).toBe(true)
+    expect(readyByDefault(file('a.pdf', { targets: [target(), broken] }))).toBe(true)
+    expect(readyByDefault(file('a.pdf', { targets: [target(), unassigned] }))).toBe(false)
+    expect(readyByDefault(file('a.pdf', { targets: [target(), warned] }))).toBe(false)
+    expect(readyByDefault(file('a.pdf', { targets: [nothingNew, broken] }))).toBe(false)
+    expect(readyByDefault(file('a.pdf', { targets: [] }))).toBe(false)
+    // The cards say the same: ready and left out, so nothing waits on the person.
+    expect(states([file('a.pdf', { targets: [target(), nothingNew] })])).toEqual(['ready', 'left-out'])
   })
 })

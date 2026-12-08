@@ -215,4 +215,87 @@ describe('Start with your statements', () => {
     expect(screen.getByRole('region', { name: 'How it works' })).toBeInTheDocument()
     expect(screen.getByRole('link', { name: 'Skip for now' })).toHaveAttribute('href', '/')
   })
+
+  it('imports a file with one ready account and one with nothing new, and says what happened to each', async () => {
+    const two = (extra: Partial<InboxTarget> = {}) =>
+      file('revolut.pdf', {
+        targets: [target({ key: 'revolut.pdf::GBP', account_name: 'Revolut GBP' }), target({ key: 'revolut.pdf::EUR', account_id: 8, account_name: 'Revolut EUR', summary: { ...summary, new: 0, duplicate: 9 }, ...extra })],
+      })
+    read(two())
+    renderAt(<StartPage />, '/start')
+    await drop(upload('revolut.pdf'))
+    const cards = await screen.findAllByRole('article')
+    expect(cards.map((c) => within(c).getByText(/^(Ready|Left out)$/).textContent)).toEqual(['Ready', 'Left out'])
+    expect(screen.queryByText(/marked Needs you/)).not.toBeInTheDocument()
+    const result = file('revolut.pdf', {
+      targets: [
+        target({ key: 'revolut.pdf::GBP', account_name: 'Revolut GBP', result: { status: 'imported', added: 84, message: '', batch_id: 6 } }),
+        target({ key: 'revolut.pdf::EUR', account_id: 8, account_name: 'Revolut EUR', result: { status: 'nothing new', added: 0, message: '' } }),
+      ],
+    })
+    vi.mocked(api.uploadMany).mockResolvedValueOnce({ files: [result] })
+    await userEvent.click(screen.getByRole('button', { name: 'Import 1 file' }))
+    await waitFor(() => expect(api.uploadMany).toHaveBeenLastCalledWith('/inbox/commit', expect.any(Array), { assignments: '{}' }))
+    expect(await screen.findByText('Imported')).toBeInTheDocument()
+    expect(screen.getByText('Left out')).toBeInTheDocument()
+    expect(screen.getByText('Nothing new: everything in this file is already in.')).toBeInTheDocument()
+  })
+
+  it('a file with a ready account and one that needs an answer waits until it is answered', async () => {
+    const mixed = file('two.pdf', {
+      targets: [
+        target({ key: 'two.pdf::1', account_name: 'Joint Bills' }),
+        target({ key: 'two.pdf::2', account_id: null, account_name: null, summary: {}, suggested_account_id: null }),
+      ],
+    })
+    read(mixed)
+    renderAt(<StartPage />, '/start')
+    await drop(upload('two.pdf'))
+    await screen.findAllByRole('article')
+    expect(screen.getByText(/Answer the file marked Needs you/)).toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: /^Import \d/ })).not.toBeInTheDocument()
+    read(file('two.pdf', { targets: [target({ key: 'two.pdf::1' }), target({ key: 'two.pdf::2', account_id: 7, account_name: 'Alex Current' })] }))
+    await userEvent.selectOptions(screen.getByLabelText(/Account for two\.pdf/), '7')
+    expect(await screen.findByRole('button', { name: 'Import 1 file' })).toBeEnabled()
+  })
+
+  it('names the account on "Import anyway", with one answer for two warned accounts in a file', async () => {
+    const warn = ['looks like a copy of what is already in']
+    read(file('dup.pdf', { targets: [target({ key: 'dup.pdf::1', summary: { ...summary, warnings: warn } }), target({ key: 'dup.pdf::2', account_name: 'Alex Current', summary: { ...summary, warnings: warn } })] }))
+    renderAt(<StartPage />, '/start')
+    await drop(upload('dup.pdf'))
+    await screen.findAllByRole('article')
+    expect(screen.getAllByRole('button', { name: 'Import Joint Bills and Alex Current anyway' })).toHaveLength(1)
+    expect(screen.getByText('These accounts are in one file, so one answer covers them all.')).toBeInTheDocument()
+    await userEvent.click(screen.getByRole('button', { name: 'Import Joint Bills and Alex Current anyway' }))
+    expect(screen.getAllByText('Ready')).toHaveLength(2)
+  })
+
+  it('a file that replaces one of the same name asks again: a waved-through warning', async () => {
+    const warned = (name: string) => file(name, { targets: [target({ key: `${name}::1`, summary: { ...summary, warnings: ['looks like a copy of what is already in'] } })] })
+    read(warned('copy.csv'))
+    renderAt(<StartPage />, '/start')
+    await drop(upload('copy.csv', 'text/csv'))
+    await userEvent.click(await screen.findByRole('button', { name: 'Import Joint Bills anyway' }))
+    expect(screen.getByText('Ready')).toBeInTheDocument()
+    read(warned('copy.csv'))
+    await drop(upload('copy.csv', 'text/csv'))
+    expect(await screen.findByRole('button', { name: 'Import Joint Bills anyway' })).toBeInTheDocument()
+    expect(screen.getByText('Needs you')).toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: /^Import \d/ })).not.toBeInTheDocument()
+  })
+
+  it('a file that replaces one of the same name asks again: the bank chosen', async () => {
+    const shared = () => unknownCsv('transactions.csv', [{ id: 3, bank: 'Harbour' }, { id: 4, bank: 'Kite' }])
+    read(shared())
+    read(file('transactions.csv', { targets: [target({ key: 'transactions.csv::1', summary: { ...summary, read_as: 'Kite' } })] }))
+    renderAt(<StartPage />, '/start')
+    await drop(upload('transactions.csv', 'text/csv'))
+    await userEvent.click(await screen.findByRole('button', { name: 'Kite' }))
+    expect(await screen.findByText('Read as a Kite CSV')).toBeInTheDocument()
+    read(shared())
+    await drop(upload('transactions.csv', 'text/csv'))
+    expect(await screen.findByText('Which bank is this?')).toBeInTheDocument()
+    expect(api.uploadMany).toHaveBeenLastCalledWith('/inbox/preview', expect.any(Array), { assignments: '{}' })
+  })
 })

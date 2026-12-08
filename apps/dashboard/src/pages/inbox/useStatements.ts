@@ -4,13 +4,15 @@ import type { InboxFile, InboxResult, InboxTarget } from '../../types'
 import { loadStatements, saveStatements, type StatementsState } from './store'
 
 
-// A file is ticked for import when everything in it is recognised, clean, new and not suspicious.
+// A file is ticked for import when at least one of its accounts is ready (recognised, clean, new,
+// not suspicious) and none needs an answer. Accounts with nothing new, or that cannot be read, are
+// left out and do not hold the file back: the server imports each account on its own. This is the
+// same reading the file cards give (components/imports/fileCards.ts).
 export function readyByDefault(file: InboxFile): boolean {
-  return (
-    !file.error &&
-    file.targets.length > 0 &&
-    file.targets.every((t) => t.account_id !== null && !t.error && t.summary.can_commit && (t.summary.new ?? 0) > 0 && (t.summary.warnings ?? []).length === 0)
-  )
+  if (file.error || file.format_needed || file.targets.length === 0) return false
+  const leftOut = (t: InboxTarget) => !!t.error || (t.account_id !== null && (!t.summary.can_commit || (t.summary.new ?? 0) === 0))
+  const ready = (t: InboxTarget) => !leftOut(t) && t.account_id !== null && (t.summary.warnings ?? []).length === 0
+  return file.targets.some(ready) && file.targets.every((t) => ready(t) || leftOut(t))
 }
 
 const isBalanceKind = (t: InboxTarget) => /mortgage/i.test(t.kind)
@@ -89,7 +91,12 @@ export function useStatements(month: string, onImported: () => void) {
     const names = new Set(list.map((f) => f.name))
     const imported = new Set((state.committed?.files ?? []).filter((f) => f.targets.some((t) => t.result?.status === 'imported')).map((f) => f.name))
     const held = state.files.filter((f) => !names.has(f.name) && !imported.has(f.name))
-    void preview([...held, ...list], state.assign, state.picked)
+    // A file that replaces another of the same name is a different file: what was answered for the
+    // old one (waved through, which bank, which account) is asked again.
+    const same = (key: string) => [...names].some((n) => key.startsWith(`${n}::`))
+    const assign = Object.fromEntries(Object.entries(state.assign).filter(([key]) => !same(key)))
+    const formats = Object.fromEntries(Object.entries(state.formats).filter(([name]) => !names.has(name)))
+    void preview([...held, ...list], assign, state.picked.filter((n) => !names.has(n)), formats)
   }
   const remove = (name: string) => {
     const files = state.files.filter((f) => f.name !== name)

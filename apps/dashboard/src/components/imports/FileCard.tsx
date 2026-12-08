@@ -1,7 +1,7 @@
 import clsx from 'clsx'
 import { isDemo } from '../../demo/mode'
 import { plural } from '../../pages/inbox/useStatements'
-import type { InboxTarget } from '../../types'
+import type { InboxFile, InboxTarget } from '../../types'
 import { Button } from '../ui'
 import { AccountChoice, NewAccount, UnknownCsv } from './CardQuestions'
 import { endsLine, kindOf, period, proposalDetail, type Card, type CardState } from './fileCards'
@@ -132,6 +132,20 @@ const addedLine = (t: InboxTarget) => {
   return { tx, bal }
 }
 
+// A warned account (it looks like a copy of what is already in) is waved through for the whole
+// file. When several accounts of one file are warned, the first card has the one button and says so.
+function Review({ file, t, strong, onPick }: { file: InboxFile; t: InboxTarget; strong: boolean; onPick: () => void }) {
+  const warned = file.targets.filter((x) => x.account_id !== null && !x.error && x.summary.can_commit && (x.summary.new ?? 0) > 0 && (x.summary.warnings ?? []).length > 0)
+  const name = (x: InboxTarget) => x.account_name ?? file.name
+  if (warned[0] !== t) return <p className="mt-3 text-small text-muted">{`One answer for the whole file: use the button on ${name(warned[0] ?? t)}.`}</p>
+  return (
+    <div className="mt-3">
+      <Button variant={strong ? 'strong' : 'ghost'} onClick={onPick}>{`Import ${warned.map(name).join(' and ')} anyway`}</Button>
+      {warned.length > 1 && <p className="mt-1 text-small text-muted">These accounts are in one file, so one answer covers them all.</p>}
+    </div>
+  )
+}
+
 // One file's card: what Njord will do with it, or the one thing it cannot know. Questions are
 // answered inside the card. The same card is on the start page and in the Inbox's step 1.
 export function FileCard({ card, variant, held, actions }: { card: Card; variant: 'start' | 'inbox'; held: File | undefined; actions: CardActions }) {
@@ -230,13 +244,7 @@ export function FileCard({ card, variant, held, actions }: { card: Card; variant
             strong={strong}
           />
         )}
-        {state === 'review' && (
-          <div className="mt-3">
-            <Button variant={strong ? 'strong' : 'ghost'} aria-label={`Import ${file.name} anyway`} onClick={() => actions.pick(file.name, true)}>
-              Import anyway
-            </Button>
-          </div>
-        )}
+        {state === 'review' && t && <Review file={file} t={t} strong={strong} onPick={() => actions.pick(file.name, true)} />}
       </div>
       <div className="flex flex-col items-end gap-2">
         <span className={clsx('inline-block whitespace-nowrap rounded-full border px-2 py-0.5 text-label font-semibold', badge.style)}>{badge.word}</span>
