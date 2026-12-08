@@ -90,8 +90,9 @@ export function CreateAccountSheet({
       const account = await api.post<Account>('/inbox/accounts', { name: name.trim(), type, currency, institution: institution.trim(), ref: proposal.ref, owners })
       onCreated(account)
     } catch (e) {
-      // A name taken at that bank is about the name; anything else is about the whole sheet.
-      if (e instanceof ApiError && e.status === 409) setNameError(e.message)
+      // A name taken at that bank is about the name, and the way out is the existing account;
+      // anything else is about the whole sheet.
+      if (e instanceof ApiError && e.status === 409) setNameError(`${e.message.replace(/\.$/, '')}. Choose another name, or pick ${name.trim()} under “It’s one I have”.`)
       else setError(errorText(e))
       setBusy(false)
     }

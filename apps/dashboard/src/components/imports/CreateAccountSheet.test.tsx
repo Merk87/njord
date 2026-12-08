@@ -114,6 +114,7 @@ describe('Create this account', () => {
     await create()
     const alert = await screen.findByRole('alert')
     expect(alert).toHaveTextContent('Northbank already has an account called Joint Bills')
+    expect(alert).toHaveTextContent('Choose another name, or pick Northbank ••5678 under “It’s one I have”.')
     expect(screen.getByLabelText(/^Name/)).toHaveAttribute('aria-invalid', 'true')
     expect(screen.getByLabelText(/^Name/)).toHaveAccessibleDescription(/already has an account/)
     expect(onCreated).not.toHaveBeenCalled()
