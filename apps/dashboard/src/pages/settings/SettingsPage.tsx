@@ -18,6 +18,7 @@ import { isHost } from '../../lib/host'
 import { Devices } from './Devices'
 import { Fetching } from './Fetching'
 import { GeneralCurrency } from './GeneralCurrency'
+import { ImportFormats } from './ImportFormats'
 import { HouseholdPeople } from './People'
 import { SignInSecurity } from './Security'
 
@@ -26,6 +27,7 @@ export const SECTIONS = [
   { id: 'devices', title: 'Phones and other devices', hint: 'Share at home, add a device' },
   { id: 'appearance', title: 'Appearance and currency', hint: 'Light or dark, the general currency' },
   { id: 'rates', title: 'Exchange rates', hint: 'Rates for other currencies' },
+  { id: 'formats', title: 'Import formats', hint: 'Banks whose CSV Njord has learned' },
   { id: 'data', title: 'Your data', hint: 'Downloads and backups' },
   { id: 'security', title: 'Sign-in and security', hint: 'Who is signed in, signing out' },
 ] as const
@@ -70,6 +72,7 @@ export default function SettingsPage() {
         <Fetching />
       </div>
     ),
+    formats: <ImportFormats />,
     data: <YourData />,
     security: <SignInSecurity />,
   }

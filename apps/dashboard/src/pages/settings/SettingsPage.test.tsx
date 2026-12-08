@@ -44,6 +44,22 @@ describe('Settings', () => {
     expect(page.location()).toBe('/settings/rates')
   })
 
+  it('lists Import formats, and opens it with the banks Njord has learned', async () => {
+    vi.mocked(api.get).mockImplementation(async (path: string) => {
+      if (path === '/imports/formats') return [{ id: 3, bank: 'Harbour', header: ['Date', 'Amount'], created_at: '2026-12-08T10:00:00', used: { files: 1, accounts: ['Joint Savings'] } }]
+      if (path === '/meta') return meta
+      if (path === '/members') return membersFixture
+      if (path.startsWith('/close/status')) return {}
+      throw new Error(`unexpected ${path}`)
+    })
+    const page = at()
+    const nav = await screen.findByRole('navigation', { name: 'Settings' })
+    await userEvent.click(within(nav).getByRole('link', { name: 'Import formats' }))
+    expect(page.location()).toBe('/settings/formats')
+    expect(await screen.findByText('Banks whose CSV Njord has learned')).toBeInTheDocument()
+    expect(await screen.findByText('Harbour')).toBeInTheDocument()
+  })
+
   it('is a list of sections on a phone, each its own page with a way back', async () => {
     vi.stubGlobal('matchMedia', windowWidth(390))
     const first = at()

@@ -254,3 +254,58 @@ export interface Person {
   accounts: number
   flows: number
 }
+
+// ---- Any bank's CSV: the columns Njord has been shown ----
+export type DateOrder = 'dmy' | 'mdy' | 'ymd'
+// Three shapes of amount: one signed column, money in and out, or a value with a direction column.
+export type AmountMapping = { signed: string; flip: boolean } | { money_in: string; money_out: string } | { value: string; direction: string; out_words: string[] }
+export interface ImportMapping {
+  date: string
+  date_order: DateOrder
+  description: string[]
+  amount: AmountMapping
+  decimal: '.' | ','
+  balance: string | null
+  account: string | null
+  category: string | null
+  currency: string
+  balance_owed: boolean
+}
+export type ColumnRole = 'date' | 'description' | 'money_in' | 'money_out' | 'signed' | 'value' | 'direction' | 'balance' | 'account' | 'category'
+export interface FormatPreviewRow {
+  line: number
+  posted_on: string | null
+  description: string
+  amount_minor: number | null
+  balance_minor: number | null
+  error: string | null
+}
+export interface FormatPreview {
+  header: string[]
+  mapping: ImportMapping
+  columns: { name: string; role: ColumnRole | null }[] // the job each column was given (null: not used)
+  check: string[] // fields the guess is not sure of (empty when a mapping was sent)
+  unplaced: string[]
+  direction_values: string[] // the distinct values of the direction column, when there is one
+  raw_rows: string[][] // the first 5 data rows' cells as the file has them, aligned with `header`
+  rows: FormatPreviewRow[] // the first 20
+  row_count: number
+  errors: number
+  balance_check: { state: 'ok' | 'bad' | 'none'; checked: number; bad: number; bad_lines: number[] }
+  dates?: { both_ways: boolean; first: string | null; last: string | null; other_first: string | null; other_last: string | null } | null
+}
+export interface ImportFormat {
+  id: number
+  bank: string
+  header: string[]
+  mapping: ImportMapping
+  created_at: string
+}
+// Settings > Import formats: a bank Njord has learned, and the files it has read.
+export interface LearnedFormat {
+  id: number
+  bank: string
+  header: string[]
+  created_at: string
+  used: { files: number; accounts: string[] }
+}
