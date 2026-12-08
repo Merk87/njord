@@ -7,12 +7,16 @@ the Yonder card. Nothing is guessed when there is more than one candidate.
 """
 
 import json
+import re
 from dataclasses import dataclass, field
 
-from sqlalchemy import select
+from pydantic import BaseModel, Field
+from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
+from njord.accounts import service
 from njord.accounts.service import AccountError
+from njord.accounts.types import ACCOUNT_TYPES
 from njord.documents.pdf_text import read_pages
 from njord.imports import transactions as tx_import
 from njord.imports.barclays_statement import parse_statement
@@ -56,6 +60,73 @@ def _at(
         if word in inst.lower() or word in a.name.lower()
         if currency is None or a.currency == currency
     ]
+
+
+def _bank(t: Target) -> str:
+    """The institution a file says it comes from."""
+    if t.kind == "Revolut statement":
+        return "Revolut"
+    if t.kind == "Yonder CSV":
+        return "Yonder"
+    if t.mortgage is not None:
+        return t.mortgage.lender.title()
+    return "Barclays"
+
+
+def _last_four(ref: str | None) -> str | None:
+    digits = re.sub(r"\D", "", ref.split()[-1]) if ref and ref.split() else ""
+    return digits[-4:] or None
+
+
+def _unique_name(db: Session, institution: str, base: str) -> str:
+    inst = db.scalar(select(Institution).where(func.lower(Institution.name) == institution.lower()))
+    if inst is None:
+        return base
+    taken = {
+        n.lower() for n in db.scalars(select(Account.name).where(Account.institution_id == inst.id))
+    }
+    name, n = base, 1
+    while name.lower() in taken:
+        n += 1
+        name = f"{base} {n}"
+    return name
+
+
+def propose(db: Session, t: Target) -> dict | None:
+    """The account a file with no account of its own would be, from what the file already said."""
+    if t.account is not None:
+        return None
+    bank = _bank(t)
+    currency, kind, ref = "GBP", "current", t.ref
+    if t.kind == "Revolut statement":
+        currency, base = t.currency or "GBP", t.ref or "Revolut"
+    elif t.kind == "Yonder CSV":
+        kind, base = "credit_card", "Yonder card"
+    elif t.mortgage is not None:
+        kind, base = "mortgage", f"{bank} mortgage"
+    else:
+        last = _last_four(t.ref)
+        base = f"{bank} \u2022\u2022{last}" if last else f"{bank} account"
+    return {
+        "institution": bank,
+        "type": kind,
+        "currency": currency,
+        "name": _unique_name(db, bank, base)[:120],
+        "ref": ref,
+    }
+
+
+def _choices(db: Session, t: Target) -> list[dict]:
+    """Every active account, the file's bank first."""
+    word = _bank(t).lower()
+    rows = db.execute(
+        select(Account, Institution.name)
+        .join(Institution, Institution.id == Account.institution_id)
+        .where(Account.status == "active")
+        .order_by(Account.id)
+    ).all()
+    rows.sort(key=lambda r: not (word in r[1].lower() or word in r[0].name.lower()))
+    return [{"id": a.id, "name": a.name, "institution": inst} for a, inst in rows]
 
 
 def _by_ref(db: Session, ref: str) -> Account | None:
@@ -236,7 +307,9 @@ def process(
                 "file_account": t.ref,
                 "account_id": t.account.id if t.account else None,
                 "account_name": t.account.name if t.account else None,
-                "choices": [{"id": c.id, "name": c.name} for c in t.choices],
+                "proposal": propose(db, t),
+                "suggested_account_id": None,  # Task 5
+                "choices": _choices(db, t),
                 "summary": {},
                 "error": None,
             }
@@ -270,3 +343,58 @@ def parse_assignments(text: str) -> dict:
     if not isinstance(data, dict) or not all(isinstance(v, int) for v in data.values()):
         raise ImportFormatError("the account choices are not valid")
     return data
+
+
+class OwnerShare(BaseModel):
+    member_id: int
+    share_bp: int
+
+
+class ProposalIn(BaseModel):
+    """A proposal as the person may have edited it, plus who owns the account."""
+
+    name: str = Field(min_length=1, max_length=120)
+    type: str
+    currency: str = Field(min_length=3, max_length=3)
+    institution: str = Field(min_length=1, max_length=100)
+    ref: str | None = Field(default=None, max_length=40)
+    owners: list[OwnerShare] = Field(min_length=1)
+
+
+def create_from_proposal(db: Session, body: ProposalIn, actor: int) -> Account:
+    """Create the account a file proposed; later files naming `ref` find it by themselves."""
+    if body.type not in ACCOUNT_TYPES:
+        raise AccountError(f"unknown account type: {body.type!r}")
+    name, institution = body.name.strip(), body.institution.strip()
+    if not name or not institution:
+        raise AccountError("the name and the bank cannot be empty")
+    ids = [o.member_id for o in body.owners]
+    if len(set(ids)) != len(ids):
+        raise service.OwnershipError("each owner may be listed only once")
+    ref = body.ref.strip()[:40] if body.ref and body.ref.strip() else None
+    if ref and db.scalar(select(Account.id).where(Account.source_ref == ref).limit(1)):
+        raise ImportBlocked("another account already uses that bank reference")
+    with db.begin_nested():
+        inst = db.scalar(
+            select(Institution).where(func.lower(Institution.name) == institution.lower())
+        )
+        if inst is None:
+            inst = service.create_institution(db, institution)
+            record_audit(db, actor, "institution.create", f"institution:{inst.id}")
+        elif db.scalar(
+            select(Account.id).where(
+                Account.institution_id == inst.id, func.lower(Account.name) == name.lower()
+            )
+        ):
+            raise ImportBlocked(f"{inst.name} already has an account called {name}")
+        account = service.create_account(
+            db,
+            institution_id=inst.id,
+            name=name,
+            type=body.type,
+            currency=body.currency,
+            owners={o.member_id: o.share_bp for o in body.owners},
+        )
+        account.source_ref = ref
+        record_audit(db, actor, "account.create", f"account:{account.id}", {"type": account.type})
+    return account
