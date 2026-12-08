@@ -4,6 +4,7 @@ file can be imported again."""
 import json
 from pathlib import Path
 
+import pytest
 from api_helpers import audit_actions, make_account
 from sqlalchemy import select
 
@@ -293,10 +294,11 @@ def test_undoing_a_several_account_file_from_one_account_removes_all_its_balance
 REF = "20-00-00 12345678"
 
 
-def inbox(client, path, text, assignments=None):
+def inbox(client, path, text, assignments=None, name="nov.csv"):
+    data = text if isinstance(text, bytes) else text.encode()
     r = client.post(
         f"/api/inbox/{path}",
-        files=[("files", ("nov.csv", text.encode(), "text/csv"))],
+        files=[("files", (name, data, "text/csv"))],
         data={"assignments": json.dumps(assignments or {})},
     )
     assert r.status_code == 200, r.text
@@ -325,7 +327,59 @@ def test_undo_takes_back_the_bank_reference_its_import_gave_the_wrong_account(cl
     assert total(client, right["id"]) == 3 and total(client, wrong["id"]) == 0
     assert source_ref(app, wrong["id"]) is None and source_ref(app, right["id"]) == REF
     with session_scope(app.state.engine) as s:
-        assert s.get(ImportBatch, batch).ref_set == REF  # what the undone import had given
+        undone = s.get(ImportBatch, batch)
+        assert undone.ref_set == REF  # what the undone import had given
+        assert undone.file_ref == REF  # and what its file named
+
+
+HARBOUR_CSV = (
+    Path(__file__).parent / "fixtures" / "synthetic" / "csv" / "harbour_split.csv"
+).read_bytes()
+
+
+def harbour_import(client, app, account):
+    """A saved-format CSV with no account column, imported into the account: it names no ref."""
+    mapping = {
+        "date": "Date",
+        "date_order": "dmy",
+        "description": ["Description"],
+        "amount": {"money_in": "Paid in", "money_out": "Paid out"},
+        "balance": "Balance",
+    }
+    r = client.post(
+        "/api/imports/formats",
+        files={"file": ("columns.csv", HARBOUR_CSV, "text/csv")},
+        data={"mapping": json.dumps(mapping), "bank": "Harbour"},
+    )
+    assert r.status_code == 201, r.text
+    done = inbox(client, "commit", HARBOUR_CSV, {"harbour.csv::": account["id"]}, "harbour.csv")
+    assert done["result"]["status"] == "imported"
+
+
+def balances_import(client, app, account):
+    """A balances CSV of this one account: it remembers the account and names no ref."""
+    text = f"account,as_of,amount\n{account['name']},2026-01-31,100.00\n"
+    batch = import_balances(client, text.encode())["batch_id"]
+    with session_scope(app.state.engine) as s:
+        assert s.get(ImportBatch, batch).account_id == account["id"]
+
+
+@pytest.mark.parametrize("standing", [harbour_import, balances_import])
+def test_an_import_that_names_no_reference_does_not_keep_it(client, app, standing):
+    wrong = make_account(client, "Joint Bills")
+    right = make_account(client, "Alex Current")
+    standing(client, app, wrong)  # stays on the account throughout
+    key = inbox(client, "preview", BARCLAYS)["key"]
+    done = inbox(client, "commit", BARCLAYS, {key: wrong["id"]})
+    assert source_ref(app, wrong["id"]) == REF
+    assert client.delete(f"/api/imports/{done['result']['batch_id']}").status_code == 200
+    # Nothing left on Joint Bills names the reference: it goes, and the file asks again.
+    assert source_ref(app, wrong["id"]) is None
+    again = inbox(client, "preview", BARCLAYS)
+    assert again["account_id"] is None and again["matched_by"] is None
+    fixed = inbox(client, "commit", BARCLAYS, {key: right["id"]})
+    assert fixed["account_id"] == right["id"] and fixed["result"]["status"] == "imported"
+    assert total(client, right["id"]) == 3 and source_ref(app, right["id"]) == REF
 
 
 def test_an_account_with_another_live_import_keeps_its_reference(client, app):
@@ -333,8 +387,8 @@ def test_an_account_with_another_live_import_keeps_its_reference(client, app):
     first = import_csv(client, BARCLAYS, acct["id"])["batch_id"]  # gives the account its ref
     second = import_csv(client, OTHER, acct["id"], "december.csv")["batch_id"]
     assert client.delete(f"/api/imports/{first}").status_code == 200
-    assert source_ref(app, acct["id"]) == REF  # December's import still stands on it
-    # Once no import stands on the account, the reference an import gave it goes too.
+    assert source_ref(app, acct["id"]) == REF  # December's file names it and still stands
+    # Once no standing import names it, the reference an import gave the account goes too.
     assert client.delete(f"/api/imports/{second}").status_code == 200
     assert source_ref(app, acct["id"]) is None
 

@@ -98,10 +98,11 @@ class ImportBatch(Base):
     account_id: Mapped[int | None] = mapped_column(ForeignKey("account.id"), nullable=True)
     file_name: Mapped[str | None] = mapped_column(String(255), nullable=True)
     undone_at: Mapped[datetime | None] = mapped_column(DateTime, nullable=True)
-    # The bank reference this import gave its account (its first file naming one): undoing the
-    # account's last standing import takes it back, so a file put in the wrong account can go
-    # to the right one.
+    # The bank reference this import gave its account (its first file naming one), and the one
+    # its file named. Undoing an import that gave the reference takes it back once no standing
+    # import of the account names it, so a file put in the wrong account can go to the right one.
     ref_set: Mapped[str | None] = mapped_column(String(100), nullable=True)
+    file_ref: Mapped[str | None] = mapped_column(String(100), nullable=True)
 
 
 class BalanceSnapshot(Base):

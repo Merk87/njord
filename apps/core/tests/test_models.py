@@ -170,10 +170,15 @@ def test_migration_0016_gives_existing_batches_their_account(tmp_path):
     with engine_at(db) as engine, engine.connect() as c:
         got = c.execute(
             text(
-                "SELECT id, account_id, file_name, undone_at, ref_set FROM import_batch ORDER BY id"
+                "SELECT id, account_id, file_name, undone_at, ref_set, file_ref"
+                " FROM import_batch ORDER BY id"
             )
         ).all()
-    assert got == [(1, 2, None, None, None), (2, 1, None, None, None), (3, None, None, None, None)]
+    assert got == [
+        (1, 2, None, None, None, None),
+        (2, 1, None, None, None, None),
+        (3, None, None, None, None, None),
+    ]
     command.downgrade(cfg, "0015")  # what can go does; upgrading again still works
     command.upgrade(cfg, "head")
 

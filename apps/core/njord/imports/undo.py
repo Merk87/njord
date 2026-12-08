@@ -176,11 +176,13 @@ def list_imports(db: Session, account_id: int) -> list[dict]:
 
 
 def _take_back_ref(db: Session, account_id: int | None) -> None:
-    """Clear the bank reference an import gave the account once no import stands on it.
+    """Clear the bank reference an import gave the account once no standing import names it.
 
     A file put in the wrong account gave that account its reference, and later files naming it
-    would go there by themselves: undone, the file asks again. A reference the account was made
-    with (no batch gave it) stays, and so does one while any import of the account stands."""
+    would go there by themselves: undone, the file asks again. An import that named no reference
+    (a CSV with no account column, a balances file) does not keep it. A reference the account was
+    made with, or one an import gave before batches remembered it, was given by no batch: it stays.
+    """
     account = db.get(Account, account_id) if account_id is not None else None
     if account is None or account.source_ref is None:
         return
@@ -193,10 +195,13 @@ def _take_back_ref(db: Session, account_id: int | None) -> None:
         )
         .limit(1)
     )
-    standing = db.scalar(
+    if given is None:
+        return
+    named = db.scalar(
         select(ImportBatch.id)
         .where(
             ImportBatch.status != "undone",
+            ImportBatch.file_ref == account.source_ref,
             or_(
                 ImportBatch.account_id == account.id,
                 ImportBatch.id.in_(
@@ -208,7 +213,7 @@ def _take_back_ref(db: Session, account_id: int | None) -> None:
         )
         .limit(1)
     )
-    if given is not None and standing is None:
+    if named is None:
         account.source_ref = None
 
 

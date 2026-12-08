@@ -40,8 +40,10 @@ def upgrade() -> None:
         op.execute("ALTER TABLE import_batch ADD COLUMN account_id INTEGER REFERENCES account (id)")
     op.add_column("import_batch", sa.Column("file_name", sa.String(length=255), nullable=True))
     op.add_column("import_batch", sa.Column("undone_at", sa.DateTime(), nullable=True))
-    # The bank reference a batch gave its account, taken back when its last import is undone.
+    # The bank reference a batch gave its account and the one its file named: undo takes the
+    # first back once no standing import of the account names it.
     op.add_column("import_batch", sa.Column("ref_set", sa.String(length=100), nullable=True))
+    op.add_column("import_batch", sa.Column("file_ref", sa.String(length=100), nullable=True))
     # Existing batches: the account of their payments, else of their balances (when all of a
     # batch's balances belong to one account). Temporary indexes keep this one pass over each
     # table instead of a scan per batch; a batch that already has an account is left alone.
@@ -66,6 +68,7 @@ def upgrade() -> None:
 def downgrade() -> None:
     # SQLite cannot drop a column that has a foreign key, and the table cannot be rebuilt (see
     # upgrade), so account_id stays: it is empty-able, unused by older code, and upgrade copes.
+    op.drop_column("import_batch", "file_ref")
     op.drop_column("import_batch", "ref_set")
     op.drop_column("import_batch", "undone_at")
     op.drop_column("import_batch", "file_name")

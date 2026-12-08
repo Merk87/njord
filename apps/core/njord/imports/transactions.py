@@ -781,9 +781,12 @@ def commit_detailed(
                 recorded += _record_balance(db, account.id, when, amount, batch.id)
         except SnapshotConflict as exc:
             raise ImportBlocked(str(exc)) from None
-    if ref and account.source_ref is None:
-        # The batch remembers the reference it gave, so undoing it can take the reference back.
-        account.source_ref = batch.ref_set = ref
+    if ref:
+        # The reference the file names, and the one it gave the account if it had none: undo
+        # takes back a reference no standing import of the account names.
+        batch.file_ref = ref
+        if account.source_ref is None:
+            account.source_ref = batch.ref_set = ref
     for r in new_rows:
         db.add(
             BankTransaction(
