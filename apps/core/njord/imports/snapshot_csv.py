@@ -33,6 +33,15 @@ class ImportFormatError(ValueError):
     pass
 
 
+MAX_FILE_NAME = 255
+
+
+def base_name(name: str | None) -> str | None:
+    """A file's name as an upload gives it, without any folder, at most 255 characters."""
+    base = (name or "").replace("\\", "/").rsplit("/", 1)[-1].strip()
+    return base[:MAX_FILE_NAME] or None
+
+
 class ImportBlocked(Exception):
     pass
 
@@ -224,7 +233,9 @@ def _with(row: PreviewRow, status: Status, message: str) -> PreviewRow:
     )
 
 
-def commit(s: Session, file_bytes: bytes, actor_user_id: int | None) -> ImportBatch:
+def commit(
+    s: Session, file_bytes: bytes, actor_user_id: int | None, file_name: str | None = None
+) -> ImportBatch:
     from njord.ledger.snapshots import add_snapshot
 
     prev = preview(s, file_bytes)
@@ -234,12 +245,16 @@ def commit(s: Session, file_bytes: bytes, actor_user_id: int | None) -> ImportBa
     new_rows = [r for r in prev.rows if r.status == "new"]
     if batch is not None and not new_rows:
         return batch  # same file again and nothing missing: an idempotent no-op
+    # The batch remembers its account when all the file's balances belong to one.
+    file_accounts = sorted({r.account_id for r in prev.rows if r.account_id is not None})
     if batch is None:  # a known file whose rows were deleted reuses its batch and restores them
         batch = ImportBatch(
             file_sha256=prev.file_sha256,
             parser=PARSER,
             row_count=len(prev.rows),
             actor_user_id=actor_user_id,
+            account_id=file_accounts[0] if len(file_accounts) == 1 else None,
+            file_name=base_name(file_name),
         )
         s.add(batch)
         s.flush()

@@ -20,7 +20,7 @@ from njord.categories.service import apply_rules
 from njord.documents.pdf_text import read_pages
 from njord.imports.barclays_statement import Statement, parse_statement
 from njord.imports.revolut_statement import is_revolut, parse_revolut
-from njord.imports.snapshot_csv import ImportBlocked, ImportFormatError
+from njord.imports.snapshot_csv import ImportBlocked, ImportFormatError, base_name
 from njord.ledger.snapshots import (
     ESTIMATE_SOURCE,
     MARKET_SOURCE,
@@ -429,6 +429,7 @@ def commit(
     profile: str,
     actor_user_id: int | None,
     file_account: str | None = None,
+    file_name: str | None = None,
 ) -> tuple[ImportBatch, int]:
     account, detected, rows, _, needs_choice, statement, ref = _analyse(
         db, data, account_id, profile, file_account
@@ -449,6 +450,8 @@ def commit(
             parser=f"tx_{detected}/1",
             row_count=len(new_rows),
             actor_user_id=actor_user_id,
+            account_id=account.id,
+            file_name=base_name(file_name),
         )
         db.add(batch)
         db.flush()

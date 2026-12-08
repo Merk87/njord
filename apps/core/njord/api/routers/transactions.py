@@ -48,7 +48,13 @@ def commit(
     db: Session = Depends(get_db),
 ):
     batch, added = tx_import.commit(
-        db, read_upload(file, tx_import.MAX_BYTES), account_id, profile, ctx.user.id, file_account
+        db,
+        read_upload(file, tx_import.MAX_BYTES),
+        account_id,
+        profile,
+        ctx.user.id,
+        file_account,
+        file.filename,
     )
     db.commit()
     return {"batch_id": batch.id, "added": added}

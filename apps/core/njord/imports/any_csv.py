@@ -69,6 +69,31 @@ def _find_header(lines: list[str]) -> tuple[int, str] | None:
     return None
 
 
+def _check_header(header: list[str]) -> None:
+    """Refuse a first row that is really data, and names that repeat. Never quotes a cell."""
+    names = [cell for cell in header if cell]
+    for cell in names:
+        if any(parse_any_date(cell, order) is not None for order in DATE_ORDERS) or any(
+            _is_amount(cell, decimal) for decimal in (".", ",")
+        ):
+            raise ImportFormatError(
+                "this file has no row of column names: Njord needs the names in the first row"
+            )
+    seen: set[str] = set()
+    for cell in names:
+        if cell.lower() in seen:
+            raise ImportFormatError(f"two columns share the name {cell[:60]!r}")
+        seen.add(cell.lower())
+
+
+def _is_amount(text: str, decimal: str) -> bool:
+    try:
+        parse_any_amount(text, "GBP", decimal)
+        return True
+    except AmountError:
+        return False
+
+
 def read_any_csv(data: bytes) -> AnyCsv:
     """Decode and split a CSV of any common shape; raise `ImportFormatError` when it is not one."""
     if len(data) > MAX_BYTES:
@@ -97,6 +122,7 @@ def read_any_csv(data: bytes) -> AnyCsv:
                     raise ImportFormatError(
                         f"this file has more columns than Njord reads ({MAX_COLUMNS})"
                     )
+                _check_header(header)
                 continue
             if all(not cell.strip() for cell in record):
                 continue  # blank and delimiter-only rows

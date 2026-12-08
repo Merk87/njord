@@ -115,7 +115,7 @@ def _import_file(s: Session, account: Account, path: Path, file_account: str | N
         plan = pdf_import.plan_import(s, account.id, parse_mortgage(read_pages(data)))
         pdf_import.apply_import(s, account.id, plan)
         return len(plan.new_snapshots)
-    _, added = tx_import.commit(s, data, account.id, "auto", None, file_account)
+    _, added = tx_import.commit(s, data, account.id, "auto", None, file_account, path.name)
     return added
 
 
