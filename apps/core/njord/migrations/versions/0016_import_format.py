@@ -39,7 +39,10 @@ def upgrade() -> None:
     op.add_column("import_batch", sa.Column("file_name", sa.String(length=255), nullable=True))
     op.add_column("import_batch", sa.Column("undone_at", sa.DateTime(), nullable=True))
     # Existing batches: the account of their payments, else of their balances (when all of a
-    # batch's balances belong to one account).
+    # batch's balances belong to one account). Temporary indexes keep this one pass over each
+    # table instead of a scan per batch; a batch that already has an account is left alone.
+    op.execute("CREATE INDEX tmp_tx_batch ON bank_transaction (import_batch_id)")
+    op.execute("CREATE INDEX tmp_snap_batch ON balance_snapshot (import_batch_id)")
     op.execute(
         """
         UPDATE import_batch SET account_id = COALESCE(
@@ -49,8 +52,11 @@ def upgrade() -> None:
               WHERE balance_snapshot.import_batch_id = import_batch.id
               HAVING COUNT(DISTINCT account_id) = 1)
         )
+        WHERE account_id IS NULL
         """
     )
+    op.execute("DROP INDEX tmp_tx_batch")
+    op.execute("DROP INDEX tmp_snap_batch")
 
 
 def downgrade() -> None:

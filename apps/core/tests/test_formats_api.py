@@ -398,3 +398,39 @@ def test_an_inbox_import_remembers_the_file_name(client, app):
     with session_scope(app.state.engine) as s:
         (batch,) = s.scalars(select(ImportBatch)).all()
         assert batch.file_name == "jan.pdf" and batch.account_id == account["id"]
+
+
+def test_missing_bank_or_mapping_fields_are_plain_422s(client):
+    data = read("harbour_split.csv")
+    mapping = harbour_mapping(client)
+    for r in (
+        save(client, data, mapping, bank=""),
+        client.post(FORMATS, files=upload(data), data={"mapping": json.dumps(mapping)}),
+        client.post(FORMATS, files=upload(data), data={"bank": "Harbour"}),
+        client.post(FORMATS, files=upload(data), data={"bank": "Harbour", "mapping": ""}),
+    ):
+        assert r.status_code == 422, r.text
+        assert isinstance(r.json()["detail"], str)
+    assert client.get(FORMATS).json() == []
+
+
+def test_a_file_without_a_row_of_names_is_refused_and_never_stored(client):
+    headerless = b"01/11/2026,ZEBRA LTD,-7.00,100.00\n02/11/2026,QUOKKA CAFE,-3.00,97.00\n"
+    r = preview(client, headerless)
+    assert r.status_code == 422
+    assert r.json()["detail"].startswith("this file has no row of column names")
+    assert "ZEBRA" not in r.text and "01/11/2026" not in r.text
+    mapping = {"date": "Date", "description": ["Description"], "amount": {"signed": "Amount"}}
+    assert save(client, headerless, mapping).status_code == 422
+    # A header whose cells are amounts or dates, in either decimal style.
+    for first in (b"Date,Description,7.00", b'Date,Description,"7,00"', b"Date,2026-11-01,Amount"):
+        assert preview(client, first + b"\nx,y,z\n").status_code == 422
+    assert client.get(FORMATS).json() == []
+
+
+def test_names_that_repeat_are_refused(client):
+    r = preview(client, b"Date,date,Amount\n01/11/2026,x,-1.00\n")
+    assert r.status_code == 422 and r.json()["detail"].startswith("two columns share the name")
+    # Empty trailing names are not repeats.
+    ok = b"Date,Description,Amount,,\n01/11/2026,x,-1.00,,\n"
+    assert preview(client, ok).status_code == 200

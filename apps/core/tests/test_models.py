@@ -157,3 +157,56 @@ def test_migration_0016_gives_existing_batches_their_account(tmp_path):
     assert got == [(1, 2, None, None), (2, 1, None, None), (3, None, None, None)]
     command.downgrade(cfg, "0015")  # what can go does; upgrading again still works
     command.upgrade(cfg, "head")
+
+
+def test_migration_0016_is_fast_on_a_large_database_and_keeps_remembered_accounts(tmp_path):
+    import time
+
+    from sqlalchemy import text
+
+    db = tmp_path / "big.db"
+    cfg = _alembic_config(db)
+    command.upgrade(cfg, "0015")
+    batches, per_batch = 4000, 12
+    with engine_at(db) as engine, engine.begin() as c:
+        c.execute(text("INSERT INTO institution (id, name) VALUES (1, 'Bank')"))
+        c.execute(
+            text(
+                "INSERT INTO account (id, institution_id, name, type, currency, status,"
+                " metadata_json) VALUES (1, 1, 'A', 'current', 'GBP', 'active', '{}')"
+            )
+        )
+        c.execute(
+            text(
+                "INSERT INTO import_batch (id, file_sha256, parser, status, row_count, created_at)"
+                " VALUES (:i, :h, 'tx_csv/1', 'committed', :n, '2026-01-01')"
+            ),
+            [{"i": i, "h": f"{i:064d}", "n": per_batch} for i in range(1, batches + 1)],
+        )
+        c.execute(
+            text(
+                "INSERT INTO bank_transaction (account_id, posted_on, amount_minor, currency,"
+                " description, rule_applied, excluded, row_key, import_batch_id)"
+                " VALUES (1, '2026-01-01', 1, 'GBP', '', 0, 0, :k, :b)"
+            ),
+            [{"k": f"{b}-{n}", "b": b} for b in range(1, batches + 1) for n in range(per_batch)],
+        )
+    started = time.monotonic()
+    command.upgrade(cfg, "head")
+    assert time.monotonic() - started < 1.5
+    with engine_at(db) as engine, engine.begin() as c:
+        assert (
+            c.execute(text("SELECT COUNT(*) FROM import_batch WHERE account_id = 1")).scalar()
+            == batches
+        )
+        # An undone batch has no rows left: its remembered account survives a downgrade and a
+        # new upgrade (which never rewrites an account that is already set).
+        c.execute(text("DELETE FROM bank_transaction WHERE import_batch_id = 7"))
+        c.execute(text("UPDATE import_batch SET status = 'undone' WHERE id = 7"))
+    command.downgrade(cfg, "0015")
+    command.upgrade(cfg, "head")
+    with engine_at(db) as engine, engine.connect() as c:
+        got = c.execute(text("SELECT status, account_id FROM import_batch WHERE id = 7")).one()
+        assert tuple(got) == ("undone", 1)
+        leftover = c.execute(text("SELECT name FROM sqlite_master WHERE name LIKE 'tmp_%'")).all()
+        assert leftover == []

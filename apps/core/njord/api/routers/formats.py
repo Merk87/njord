@@ -19,6 +19,7 @@ from njord.imports.formats import (
     mapping_from_json,
     save_format,
 )
+from njord.imports.snapshot_csv import ImportFormatError
 from njord.imports.transactions import MAX_BYTES
 from njord.models import ImportFormat
 
@@ -50,12 +51,14 @@ def preview_format(
 @router.post("", status_code=201)
 def create_format(
     file: UploadFile,
-    mapping: Annotated[str, Form()],
-    bank: Annotated[str, Form()],
+    mapping: Annotated[str, Form()] = "",
+    bank: Annotated[str, Form()] = "",
     ctx: AuthContext = Depends(csrf_protected),
     db: Session = Depends(get_db),
 ):
     csv = read_any_csv(read_upload(file, MAX_BYTES))
+    if not mapping.strip():
+        raise ImportFormatError("the columns are missing: say which column is which")
     chosen = mapping_from_json(mapping, csv.header)
     try:
         made = save_format(db, bank, csv, chosen, ctx.user.id)
