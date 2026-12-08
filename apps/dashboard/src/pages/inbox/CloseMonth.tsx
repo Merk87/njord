@@ -1,4 +1,4 @@
-import { useEffect } from 'react'
+import { useEffect, useState } from 'react'
 import { useNavigate } from 'react-router'
 import { PageHeader } from '../../components/shell/PageHeader'
 import { RouterLink } from '../../components/shell/RouterLink'
@@ -37,6 +37,7 @@ export default function CloseMonth() {
     reloadClose()
   }
   const s = useStatements(month ?? '', refresh)
+  const [undone, setUndone] = useState<number[]>([]) // imports undone from step 2, by batch
   const st = status.data && status.data.month === month ? status.data : null
   const name = month ? monthName(`${month}-01`) : ''
   const go = (to: string) => set({ step: to === '1' ? '1' : to })
@@ -50,7 +51,7 @@ export default function CloseMonth() {
     )
   }
 
-  const added = s.committed ? addedBy(s.committed) : null
+  const added = s.committed ? addedBy(s.committed, undone) : null
   const found = totals(s.preview?.files ?? [])
   const steps: Step[] = [
     {
@@ -88,8 +89,16 @@ export default function CloseMonth() {
       {step === '1' && <StepAdd s={s} status={st} compact={compact} onImported={refresh} />}
       {step === '2' && (
         <>
-          <StepCheck s={s} status={st} />
-          {s.committed && added && (
+          <StepCheck
+            s={s}
+            status={st}
+            undone={undone}
+            onUndone={(id) => {
+              setUndone((u) => [...u, id])
+              refresh() // the month's counts changed
+            }}
+          />
+          {s.committed && added && (added.transactions > 0 || added.balances > 0) && (
             <p role="status" className="mt-3 text-sm text-ok">
               {importLabel(added)} imported.
             </p>

@@ -1,0 +1,74 @@
+import { useState } from 'react'
+import { api, errorText } from '../../api/client'
+import { Button, ErrorText, Modal } from '../ui'
+
+export interface Removed { transactions: number; balances: number }
+
+const count = (n: number, one: string, many = `${one}s`) => `${n} ${n === 1 ? one : many}`
+
+// "The 84 payments and 29 balances it added are removed."
+export function removedLine({ transactions, balances }: Removed): string {
+  const parts = [transactions > 0 ? count(transactions, 'payment') : null, balances > 0 ? count(balances, 'balance') : null].filter(Boolean)
+  const body = parts.length > 0 ? parts.join(' and ') : 'nothing'
+  return `The ${body} it added ${transactions + balances === 1 ? 'is' : 'are'} removed.`
+}
+
+// Confirms undoing one import: it repeats exactly what goes (and which file, when known), and the
+// one filled button is the destructive one. `onDone` gets the counts the server says it removed.
+export function UndoImport({
+  batchId,
+  transactions,
+  balances,
+  fileName,
+  detail,
+  onDone,
+  onCancel,
+}: {
+  batchId: number
+  transactions: number
+  balances: number
+  fileName?: string
+  detail?: string
+  onDone: (removed: Removed) => void
+  onCancel: () => void
+}) {
+  const [busy, setBusy] = useState(false)
+  const [error, setError] = useState<string | null>(null)
+  async function undo() {
+    setBusy(true)
+    setError(null)
+    try {
+      onDone(await api.delete<Removed>(`/imports/${batchId}`))
+    } catch (e) {
+      setError(errorText(e)) // a 409 says "This import was already undone"
+      setBusy(false)
+    }
+  }
+  return (
+    <Modal title="Undo this import?" onClose={onCancel}>
+      <p className="text-sm text-ink">
+        {removedLine({ transactions, balances })} Map the columns again afterwards if they were wrong.
+      </p>
+      {(fileName || detail) && (
+        <p className="mt-3 text-small text-muted">
+          {fileName && <strong className="font-semibold text-ink">{fileName}</strong>}
+          {fileName && detail ? ' · ' : ''}
+          {detail}
+        </p>
+      )}
+      {error && (
+        <div className="mt-3">
+          <ErrorText>{error}</ErrorText>
+        </div>
+      )}
+      <div className="mt-5 flex justify-end gap-2">
+        <Button variant="ghost" onClick={onCancel} disabled={busy}>
+          Cancel
+        </Button>
+        <Button variant="danger-strong" onClick={undo} disabled={busy}>
+          Undo import
+        </Button>
+      </div>
+    </Modal>
+  )
+}

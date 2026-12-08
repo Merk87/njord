@@ -1,5 +1,6 @@
-import { useMemo } from 'react'
+import { useMemo, useState } from 'react'
 import { useNavigate, useParams } from 'react-router'
+import { ImportsList } from '../../components/imports/ImportsList'
 import { PageHeader } from '../../components/shell/PageHeader'
 import { Card, EmptyState, ErrorState, OwnerDots, Skeleton, Tabs, type TabSpec } from '../../components/ui'
 import { RouterLink } from '../../components/shell/RouterLink'
@@ -56,6 +57,7 @@ export default function AccountDetail() {
   const tabs = account ? tabsFor(account.type, holdsShares) : []
   const [asked, setTab] = useUrlState<AccountTab>('tab', tabs[0] ?? 'balances', { values: ALL })
   const tab = tabs.includes(asked) ? asked : tabs[0]
+  const [stamp, setStamp] = useState(0) // bumped after an undo, so the open tab reads the account again
   const reload = () => {
     accounts.reload()
     overview.reload()
@@ -121,7 +123,7 @@ export default function AccountDetail() {
         }
       />
       {account.status === 'closed' && <p className="mb-3 text-sm text-muted">This account is closed{account.closed_on ? ` since ${dayMonthLong(account.closed_on)}` : ''}; its history stays here.</p>}
-      <Tabs label={`${account.name} sections`} tabs={tabSpecs} value={tab} onChange={setTab}>
+      <Tabs key={stamp} label={`${account.name} sections`} tabs={tabSpecs} value={tab} onChange={setTab}>
         {(t) =>
           t === 'activity' ? (
             <ActivityTab account={account} row={row} wide={wide} />
@@ -136,6 +138,16 @@ export default function AccountDetail() {
           )
         }
       </Tabs>
+      <div className="mt-6">
+        <ImportsList
+          accountId={account.id}
+          accountName={account.name}
+          onChanged={() => {
+            reload()
+            setStamp((n) => n + 1)
+          }}
+        />
+      </div>
     </>
   )
 }

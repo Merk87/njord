@@ -51,6 +51,7 @@ beforeEach(() => {
     '/planner': () => ({ as_of: '2026-11-30', currency: 'GBP', start: '2026-12-01', end: '2026-12-14', source_account_id: 1, shortfall_minor: 0, income_minor: 0, outgoings_minor: 0, notes: [], items: [], transfers: [], accounts: [{ account_id: 1, name: 'Joint Bills', buffer_minor: 50_000, first_breach: null, lowest_before_minor: 60_000, events: [{ on: '2026-12-02', label: 'Council Tax', amount_minor: -16_800, kind: 'item' }] }] }),
     '/mortgages/7': () => mortgage,
     '/savings': () => [{ account_id: 40, name: 'Joint Savings', type: 'savings', currency: 'GBP', terms: [{ id: 8, effective_from: '2026-01-01', rate: '4.10', fixed_until: '2027-03-03' }], current: { effective_from: '2026-01-01', rate: '4.10', fixed_until: '2027-03-03', days_left: 92 }, maturing_soon: false, balance: null, accrued_minor: 0, estimated_minor: null, is_estimate: false }],
+    '/accounts/1/imports': () => [{ batch_id: 12, created_at: '2026-12-01T09:30:00', kind: 'Northbank CSV', period_start: '2026-11-01', period_end: '2026-11-30', transactions: 84, balances: 29, undone_at: null }],
     '/accounts/1/usage': () => ({ snapshots: 3, transactions: 40, positions: 0, flows: 0 }),
   }
   vi.mocked(api.get).mockImplementation(async (path: string) => {
@@ -96,6 +97,27 @@ describe('Account detail', () => {
     await userEvent.selectOptions(screen.getByRole('combobox', { name: 'Category for PAYPAL *KX88 on 25 Nov' }), 'Shopping')
     expect(api.put).toHaveBeenCalledWith('/transactions/12', { category: 'Shopping' })
     expect(screen.getByText('+£1,100.00')).toBeInTheDocument()
+  })
+
+  it('lists what each file added under Imports, and reloads the account after an undo', async () => {
+    renderAt(<AccountDetail />, '/accounts/1', '/accounts/:id')
+    const card = await screen.findByRole('region', { name: /Imports/ })
+    expect(card).toHaveTextContent('Northbank CSV')
+    expect(card).toHaveTextContent('84 payments, 29 balances')
+    expect(calls()).toContain('/accounts/1/imports')
+    vi.mocked(api.delete).mockResolvedValueOnce({ transactions: 84, balances: 29 })
+    const before = calls().filter((c) => c === '/accounts').length
+    await userEvent.click(within(card).getByRole('button', { name: /^Undo/ }))
+    await userEvent.click(await screen.findByRole('button', { name: 'Undo import' }))
+    await waitFor(() => expect(api.delete).toHaveBeenCalledWith('/imports/12'))
+    await waitFor(() => expect(calls().filter((c) => c === '/accounts').length).toBeGreaterThan(before))
+  })
+
+  it('has no Imports card for an account that never had a file imported', async () => {
+    handlers['/accounts/1/imports'] = () => []
+    renderAt(<AccountDetail />, '/accounts/1', '/accounts/:id')
+    await screen.findByText('3 transactions, 1 needs a category')
+    expect(screen.queryByRole('region', { name: /Imports/ })).not.toBeInTheDocument()
   })
 
   it('searches this account and changes month through the address', async () => {

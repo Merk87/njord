@@ -29,16 +29,20 @@ export function totals(files: InboxFile[]) {
   }
   return { transactions, balances }
 }
-export function addedBy(result: InboxResult) {
+// What one imported target put in: payments and balances (a mortgage statement's count is balances).
+export function addedByTarget(t: InboxTarget): { transactions: number; balances: number } {
+  if (t.result?.status !== 'imported') return { transactions: 0, balances: 0 }
+  if (isBalanceKind(t)) return { transactions: 0, balances: t.result.added }
+  return { transactions: t.result.added, balances: t.summary.balances_new ?? 0 }
+}
+export function addedBy(result: InboxResult, undone: number[] = []) {
   let transactions = 0
   let balances = 0
   for (const f of result.files) for (const t of f.targets) {
-    const added = t.result?.status === 'imported' ? t.result.added : 0
-    if (isBalanceKind(t)) balances += added
-    else {
-      transactions += added
-      if (t.result?.status === 'imported') balances += t.summary.balances_new ?? 0
-    }
+    if (typeof t.result?.batch_id === 'number' && undone.includes(t.result.batch_id)) continue
+    const a = addedByTarget(t)
+    transactions += a.transactions
+    balances += a.balances
   }
   return { transactions, balances }
 }
