@@ -6,7 +6,6 @@ import type { AmountMapping, ColumnRole, DateOrder, FormatPreview, ImportFormat,
 import { Button, ErrorText, Input, Modal, SegmentedControl, Select } from '../ui'
 import { FileTable, Proof, ReadingTable } from './ColumnsPreview'
 import { CHECKS, ColumnSelect, FieldRow, IN_WORD, LABEL, listed, orderText, reshape, shapeOf, span, Warn, type Row, type Shape } from './ColumnsFields'
-import { peekRows, readText } from './csvPeek'
 
 const WAIT = 300 // ms of quiet before asking for the reading again
 
@@ -20,7 +19,6 @@ export function ColumnsSheet({ file, onSaved, onClose }: { file: File; onSaved: 
   const [unsure, setUnsure] = useState<string[]>([]) // fields Njord was unsure of, until the person changes them
   const [loading, setLoading] = useState(true)
   const [loadError, setLoadError] = useState<string | null>(null)
-  const [text, setText] = useState('')
   const [bank, setBank] = useState('')
   const [bankError, setBankError] = useState<string | null>(null)
   const [saveError, setSaveError] = useState<string | null>(null)
@@ -50,7 +48,6 @@ export function ColumnsSheet({ file, onSaved, onClose }: { file: File; onSaved: 
 
   useEffect(() => {
     void look(null)
-    void readText(file).then(setText, () => setText(''))
     return () => {
       latest.current++
       if (timer.current) clearTimeout(timer.current)
@@ -87,7 +84,9 @@ export function ColumnsSheet({ file, onSaved, onClose }: { file: File; onSaved: 
   const id = (name: string) => `${uid}-${name}`
   const marked = (row: Row) => (CHECKS[row] as readonly string[]).some((f) => unsure.includes(f))
   const bankName = bank.trim()
-  const settled = mapping !== null && preview !== null && !loading
+  // A reading that failed to refresh is out of date: it must not be saved as if it were current.
+  const outOfDate = loadError !== null && preview !== null
+  const settled = mapping !== null && preview !== null && !loading && !outOfDate
   const subtitle = unsure.length === 0 ? 'Njord has a guess. Check it against the first rows, then save.' : unsure.length === 1 ? 'Njord has a guess. One part needs you.' : 'Njord has a guess. Some parts need you.'
   const warnRoles: ColumnRole[] = marked('direction') ? ['direction'] : []
 
@@ -294,13 +293,14 @@ export function ColumnsSheet({ file, onSaved, onClose }: { file: File; onSaved: 
       </Button>
     )) : null
     reading = (
-      <div className={clsx('space-y-5', loading && 'opacity-70')} aria-busy={loading}>
+      <div className={clsx('space-y-5', (loading || outOfDate) && 'opacity-70')} aria-busy={loading}>
+        {outOfDate && <p className="rounded-control bg-warn/10 p-3 text-sm font-semibold text-warn">This reading is out of date: fix the columns on the left and it updates.</p>}
         <section>
           <h3 className="text-sm font-semibold text-ink">
             The file <span className="ml-1 text-small font-normal text-muted">First 5 rows, as they are</span>
           </h3>
           <div className="mt-2">
-            <FileTable preview={preview} peek={peekRows(text, preview.header)} warnRoles={warnRoles} />
+            <FileTable preview={preview} peek={preview.raw_rows} warnRoles={warnRoles} />
           </div>
         </section>
         <section>

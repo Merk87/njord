@@ -287,6 +287,7 @@ export interface FormatPreview {
   check: string[] // fields the guess is not sure of (empty when a mapping was sent)
   unplaced: string[]
   direction_values: string[] // the distinct values of the direction column, when there is one
+  raw_rows: string[][] // the first 5 data rows' cells as the file has them, aligned with `header`
   rows: FormatPreviewRow[] // the first 20
   row_count: number
   errors: number

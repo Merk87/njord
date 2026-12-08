@@ -101,6 +101,8 @@ export function ReadingTable({ preview, currency }: { preview: FormatPreview; cu
   )
 }
 
+const rows = (n: number) => `${n} ${n === 1 ? 'row' : 'rows'}`
+
 const MAX_MARKS = 300
 
 // One mark per row (a mark stands for a few rows when there are very many). Rows that do not add
@@ -153,7 +155,7 @@ export function Proof({ preview, fixes }: { preview: FormatPreview; fixes?: Reac
       <div className="flex gap-2.5">
         <Mark tone={ok ? 'ok' : 'danger'}>{ok ? icon('M4 10.5l4 4 8-9') : icon('M10 6v5M10 14v.01M10 2.5a7.5 7.5 0 1 0 0 15 7.5 7.5 0 0 0 0-15z')}</Mark>
         <div className="min-w-0">
-          <p className="text-sm font-semibold text-ink">{ok ? `Every balance adds up (${check.checked} rows)` : `${check.bad} rows do not add up: check the amount column`}</p>
+          <p className="text-sm font-semibold text-ink">{ok ? `Every balance adds up (${rows(check.checked)})` : `${check.bad === 1 ? '1 row does' : `${check.bad} rows do`} not add up: check the amount column`}</p>
           <p className="mt-0.5 text-small text-muted">
             {ok ? 'Each row’s amount moves the file’s own balance to the next one, so the columns are read right.' : 'Each marked row moves the file’s balance by a different amount from the one Njord read.'}
           </p>
@@ -161,7 +163,7 @@ export function Proof({ preview, fixes }: { preview: FormatPreview; fixes?: Reac
         </div>
       </div>
       <div className="mt-3">
-        <Strip rowCount={preview.row_count} badLines={ok ? [] : check.bad_lines} firstLine={firstLine} label={ok ? `${preview.row_count} rows, every balance adds up` : `${preview.row_count} rows, ${check.bad} do not add up`} />
+        <Strip rowCount={preview.row_count} badLines={ok ? [] : check.bad_lines} firstLine={firstLine} label={ok ? `${rows(preview.row_count)}, every balance adds up` : `${rows(preview.row_count)}, ${check.bad} ${check.bad === 1 ? 'does' : 'do'} not add up`} />
         <div className="mt-1 flex justify-between gap-2 text-label text-muted">
           <span>{span?.[0]}</span>
           <span>{ok ? 'Each mark is one row' : 'Tall red marks are the rows that do not add up'}</span>

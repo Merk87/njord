@@ -11,8 +11,7 @@ import { api } from '../../api/client'
 import type { FormatPreview, ImportFormat, ImportMapping } from '../../types'
 import { ColumnsSheet } from './ColumnsSheet'
 
-const CSV = 'Date,Type,Description,Paid out,Paid in,Balance\n01/06/2026,Transfer in,FROM JOINT BILLS,,400.00,"8,250.00"\n02/06/2026,Interest,INTEREST PAID,,18.42,"8,268.42"\n'
-const file = new File([CSV], 'harbour-export.csv', { type: 'text/csv' })
+const file = new File(['not read by the sheet'], 'harbour-export.csv', { type: 'text/csv' })
 
 const mapping: ImportMapping = {
   date: 'Date', date_order: 'dmy', description: ['Description'], amount: { money_in: 'Paid in', money_out: 'Paid out' },
@@ -25,6 +24,7 @@ const roles = (): FormatPreview['columns'] => [
 ]
 const preview = (extra: Partial<FormatPreview> = {}): FormatPreview => ({
   header, mapping, columns: roles(), check: [], unplaced: ['Type'], direction_values: [],
+  raw_rows: [['01/06/2026', 'Transfer in', 'FROM JOINT BILLS', '', '400.00', '8,250.00'], ['02/06/2026', 'Interest', 'INTEREST PAID', '', '18.42', '8,268.42']],
   rows: [
     { line: 2, posted_on: '2026-06-01', description: 'FROM JOINT BILLS', amount_minor: 40000, balance_minor: 825000, error: null },
     { line: 3, posted_on: '2026-06-02', description: 'INTEREST PAID', amount_minor: 1842, balance_minor: 826842, error: null },
@@ -126,6 +126,16 @@ describe('Show Njord the columns', () => {
     expect(within(table).getByText('Not used')).toBeInTheDocument()
     expect(within(table).getAllByText('Money out').length).toBeGreaterThan(0)
     expect(within(table).getByText('8,250.00')).toBeInTheDocument()
+  })
+
+  it('shows the file’s cells from the server, in any text, without reading the file itself', async () => {
+    vi.mocked(api.upload).mockResolvedValue(preview({ raw_rows: [['01/06/2026', 'Transfer in', 'CAFÉ ; BAR', '£5.00', '', '8,250.00']] }))
+    const text = vi.spyOn(file, 'text')
+    show()
+    const table = await screen.findByRole('table', { name: 'The file, first rows as they are' })
+    expect(within(table).getByText('£5.00')).toBeInTheDocument()
+    expect(within(table).getByText('CAFÉ ; BAR')).toBeInTheDocument()
+    expect(text).not.toHaveBeenCalled()
   })
 
   it('shows the rows as Njord reads them with signed amounts and balances', async () => {
@@ -230,6 +240,19 @@ describe('the balance check, in words', () => {
     expect(screen.getByRole('button', { name: 'Save and continue' })).toBeEnabled()
   })
 
+  it('says one row, not 1 rows', async () => {
+    vi.mocked(api.upload).mockResolvedValue(preview({ row_count: 1, balance_check: { state: 'bad', checked: 1, bad: 1, bad_lines: [2] } }))
+    show()
+    expect(await screen.findByText('1 row does not add up: check the amount column')).toBeInTheDocument()
+    expect(screen.getByRole('img', { name: '1 row, 1 does not add up' })).toBeInTheDocument()
+  })
+
+  it('says every balance adds up for a single row', async () => {
+    vi.mocked(api.upload).mockResolvedValue(preview({ row_count: 1, balance_check: { state: 'ok', checked: 1, bad: 0, bad_lines: [] } }))
+    show()
+    expect(await screen.findByText('Every balance adds up (1 row)')).toBeInTheDocument()
+  })
+
   it('says plainly when the file has no running balance', async () => {
     vi.mocked(api.upload).mockResolvedValue(preview({ balance_check: { state: 'none', checked: 0, bad: 0, bad_lines: [] } }))
     show()
@@ -292,6 +315,21 @@ describe('saving', () => {
     vi.mocked(api.upload).mockRejectedValue(new ApiError(422, 'This is not a CSV'))
     show()
     expect(await screen.findByRole('alert')).toHaveTextContent('This is not a CSV')
+  })
+
+  it('blocks saving a reading that failed to refresh, and allows it again once it updates', async () => {
+    vi.mocked(api.upload).mockResolvedValueOnce(preview()).mockRejectedValueOnce(new ApiError(422, 'Pick a column for the date')).mockResolvedValueOnce(preview())
+    show()
+    await ready()
+    await userEvent.type(screen.getByLabelText('Which bank is this?'), 'Harbour')
+    expect(screen.getByRole('button', { name: 'Save and continue' })).toBeEnabled()
+    await userEvent.selectOptions(screen.getByLabelText('Date'), '')
+    expect(await screen.findByText(/This reading is out of date/)).toBeInTheDocument()
+    expect(screen.getByRole('alert')).toHaveTextContent('Pick a column for the date')
+    expect(screen.getByRole('button', { name: 'Save and continue' })).toBeDisabled()
+    await userEvent.selectOptions(screen.getByLabelText('Date'), 'Date')
+    await waitFor(() => expect(screen.queryByText(/This reading is out of date/)).not.toBeInTheDocument())
+    expect(screen.getByRole('button', { name: 'Save and continue' })).toBeEnabled()
   })
 
   it('closes with Cancel', async () => {
