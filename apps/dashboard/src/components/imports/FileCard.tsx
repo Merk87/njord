@@ -3,7 +3,7 @@ import { isDemo } from '../../demo/mode'
 import { plural } from '../../pages/inbox/useStatements'
 import type { InboxFile, InboxTarget } from '../../types'
 import { Button } from '../ui'
-import { AccountChoice, NewAccount, UnknownCsv } from './CardQuestions'
+import { AccountChoice, NewAccount, NotThisAccount, UnknownCsv } from './CardQuestions'
 import { endsLine, kindOf, period, proposalDetail, type Card, type CardState } from './fileCards'
 
 // What a card does with its file. The cards do not fetch anything: the page that holds them does.
@@ -91,7 +91,7 @@ function Details({ t, state, main = true }: { t: InboxTarget; state: CardState; 
     state === 'ready' || state === 'review'
       ? [s.new ? `${s.new} new` : null, s.duplicate ? `${s.duplicate} already in` : null].filter(Boolean).join(', ')
       : ''
-  const read = [s.read_as ? `Read as a ${s.read_as} CSV` : null, result?.balances_recorded === false ? 'Njord found no running balance, so no balances were recorded' : null].filter(Boolean)
+  const read = [s.read_as ? `Read as a ${s.read_as} CSV` : null, result?.status === 'imported' && result.added > 0 && result.balances_recorded === false && (s.read_as || /CSV/i.test(t.kind)) ? 'Njord found no running balance, so no balances were recorded' : null].filter(Boolean)
   const mid = [period(t), counts].filter(Boolean)
   return (
     <>
@@ -244,6 +244,7 @@ export function FileCard({ card, variant, held, actions }: { card: Card; variant
             strong={strong}
           />
         )}
+        {state === 'ready' && t && t.matched_by === 'format' && !isDemo() && <NotThisAccount t={t} file={file.name} onAssign={actions.assign} onCreated={actions.created} />}
         {state === 'review' && t && <Review file={file} t={t} strong={strong} onPick={() => actions.pick(file.name, true)} />}
       </div>
       <div className="flex flex-col items-end gap-2">

@@ -11,6 +11,9 @@ React/TS dashboard  ──HTTP/JSON──▶  FastAPI app
                                       ├─ accounts      households, institutions, accounts, ownership
                                       ├─ ledger        money, balances, (later) postings
                                       ├─ imports       CSV and PDF statements, the Inbox, preview, commit, provenance
+                                      │    ├─ any_csv.py   reads any bank's CSV as text: encoding, delimiter, header, dates, amounts
+                                      │    ├─ formats.py   stored mappings (schema-validated data), the guess, the balance check
+                                      │    └─ undo.py      lists an account's imports; undoes one (payments and balances out, batch kept)
                                       ├─ documents     PDF text extraction with limits
                                       ├─ categories    category rules and suggestions
                                       ├─ fx            exchange rates (typed, or fetched from Frankfurter)

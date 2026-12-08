@@ -9,7 +9,10 @@ Priority: P1 next, P2 soon, P3 later. This file lists what is not done or has kn
 - **P2** Spending report counts only transactions in the reporting currency (it says how many were left out).
 - **P2** Flows are monthly, quarterly or annual only; there is no weekly or four-weekly frequency. Forecast is household-only and contribution-based.
 - **P3** Overpayment option "lower the payment instead of shortening the term".
-- **P3** Importer builder: give it a sample PDF or CSV from any bank and it proposes a declarative profile (never executable code, because statements are untrusted input), with a live preview of the parsed rows and the statement's own balance check as proof. Needs a second real-world format family to justify the abstraction.
+- **Done** Importer builder for CSV: Njord reads any bank's CSV once a person confirms which column is which (stored as an import format, shown with the file's own running balance as proof). See the README, "Importing statements".
+- **P3** Importer builder for PDF: the same for a bank's PDF statement. Later, per bank, from a real sample; it needs its own declarative profile (never executable code, because statements are untrusted input) and a live preview with the statement's own balance check.
+- **P2** Two people's Revolut statements share the bank reference "Revolut GBP", so a second person's first Revolut GBP statement goes to the first person's Revolut account by itself instead of asking. It was already so before any-bank CSV; to fix later.
+- **P3** A saved import format cannot be edited: a wrong one is deleted and mapped again, and what it imported is undone from the account's imports list. A file mixing currencies, or whose column names are not in its first ten lines, is not read.
 - **P3** A "files due this month" reminder per account.
 
 ## Money and reporting

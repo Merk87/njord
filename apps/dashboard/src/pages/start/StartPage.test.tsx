@@ -298,4 +298,49 @@ describe('Start with your statements', () => {
     expect(await screen.findByText('Which bank is this?')).toBeInTheDocument()
     expect(api.uploadMany).toHaveBeenLastCalledWith('/inbox/preview', expect.any(Array), { assignments: '{}' })
   })
+
+  it('a CSV sent to an account by its format says so, and "Not this account?" chooses another that goes with the files', async () => {
+    const byFormat = (extra: Partial<InboxTarget> = {}) =>
+      file('harbour-sam.csv', { targets: [target({ key: 'harbour-sam.csv::1', account_id: 7, account_name: 'Alex Current', matched_by: 'format', summary: { ...summary, read_as: 'Harbour' }, ...extra })] })
+    read(byFormat())
+    renderAt(<StartPage />, '/start')
+    await drop(upload('harbour-sam.csv', 'text/csv'))
+    const card = (await screen.findByText('Alex Current', { selector: 'p' })).closest('article') as HTMLElement
+    expect(within(card).getByText('Njord chose this because Harbour’s files have gone there before.')).toBeInTheDocument()
+    expect(within(card).getByText('Ready')).toBeInTheDocument()
+    // It does not block the import.
+    expect(screen.getByRole('button', { name: 'Import 1 file' })).toBeEnabled()
+    await userEvent.click(within(card).getByRole('button', { name: 'Not this account?' }))
+    const pick = within(card).getByLabelText(/Account for harbour-sam\.csv/)
+    expect(pick).toHaveValue('7')
+    read(byFormat({ account_id: 3, account_name: 'Joint Bills', matched_by: null }))
+    await userEvent.selectOptions(pick, '3')
+    await waitFor(() => expect(api.uploadMany).toHaveBeenLastCalledWith('/inbox/preview', expect.any(Array), { assignments: JSON.stringify({ 'harbour-sam.csv::1': 3 }) }))
+    expect(await screen.findByText('Joint Bills', { selector: 'p' })).toBeInTheDocument()
+    expect(screen.queryByText(/Njord chose this because/)).not.toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: 'Not this account?' })).not.toBeInTheDocument()
+    vi.mocked(api.uploadMany).mockResolvedValueOnce({ files: [byFormat({ account_id: 3, account_name: 'Joint Bills', matched_by: null, result: { status: 'imported', added: 9, message: '', batch_id: 8 } })] })
+    await userEvent.click(screen.getByRole('button', { name: 'Import 1 file' }))
+    await waitFor(() => expect(api.uploadMany).toHaveBeenLastCalledWith('/inbox/commit', expect.any(Array), { assignments: JSON.stringify({ 'harbour-sam.csv::1': 3 }) }))
+  })
+
+  it('a card matched by the account number shows neither the line nor the control', async () => {
+    read(file('nov.pdf', { targets: [target({ matched_by: null })] }), file('old.pdf'))
+    renderAt(<StartPage />, '/start')
+    await drop(upload('nov.pdf'), upload('old.pdf'))
+    await screen.findAllByRole('article')
+    expect(screen.queryByText(/Njord chose this because/)).not.toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: 'Not this account?' })).not.toBeInTheDocument()
+  })
+
+  it('only an imported CSV that added payments can say no balances were recorded, not a blocked result', async () => {
+    read(file('kite.csv', { targets: [target({ key: 'kite.csv::1', summary: { ...summary, read_as: 'Kite' } })] }))
+    renderAt(<StartPage />, '/start')
+    await drop(upload('kite.csv', 'text/csv'))
+    vi.mocked(api.uploadMany).mockResolvedValueOnce({ files: [file('kite.csv', { targets: [target({ key: 'kite.csv::1', summary: { ...summary, read_as: 'Kite' }, result: { status: 'blocked', added: 0, message: 'The balances do not add up', balances_recorded: false } })] })] })
+    await userEvent.click(await screen.findByRole('button', { name: 'Import 1 file' }))
+    expect(await screen.findByText('Left out')).toBeInTheDocument()
+    expect(screen.getByText('blocked: The balances do not add up')).toBeInTheDocument()
+    expect(screen.queryByText(/running balance/)).not.toBeInTheDocument()
+  })
 })
