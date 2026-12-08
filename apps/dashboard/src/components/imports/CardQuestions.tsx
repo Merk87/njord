@@ -19,11 +19,11 @@ const choiceLabel = (c: InboxTarget['choices'][number], members: Member[]) => {
 // Pick any account for a file that matched none. With a proposal ("It’s one I have") the bank's own
 // accounts come first, and the account Njord suggests is already chosen: Use it, or pick another.
 // The list gives the last digits and the owners' initials; the one chosen shows the owners' marks.
-export function AccountChoice({ t, file, onAssign, strong }: { t: InboxTarget; file: string; onAssign: (t: InboxTarget, id: number) => void } & Look) {
+export function AccountChoice({ t, file, onAssign, strong, current }: { t: InboxTarget; file: string; onAssign: (t: InboxTarget, id: number) => void; current?: number } & Look) {
   const { members } = useHousehold()
   const proposal = t.proposal ?? null
   const suggested = t.suggested_account_id ?? null
-  const [value, setValue] = useState(suggested === null ? '' : String(suggested))
+  const [value, setValue] = useState(current !== undefined ? String(current) : suggested === null ? '' : String(suggested))
   const option = (c: InboxTarget['choices'][number]) => (
     <option key={c.id} value={c.id}>
       {choiceLabel(c, members)}
@@ -68,7 +68,7 @@ export function AccountChoice({ t, file, onAssign, strong }: { t: InboxTarget; f
 
 // A file that matched no account, with Njord's proposal: make the account from the file, or say it
 // is one that already exists. The demo only shows the proposal.
-export function NewAccount({ t, file, onAssign, onCreated, strong }: { t: InboxTarget; file: string; onAssign: (t: InboxTarget, id: number) => void; onCreated: () => void } & Look) {
+export function NewAccount({ t, file, onAssign, onCreated, strong, current }: { t: InboxTarget; file: string; onAssign: (t: InboxTarget, id: number) => void; onCreated: () => void; current?: number } & Look) {
   const { members } = useHousehold()
   const [open, setOpen] = useState(false)
   if (!t.proposal || isDemo()) return null
@@ -77,7 +77,7 @@ export function NewAccount({ t, file, onAssign, onCreated, strong }: { t: InboxT
       <Button variant={look({ strong })} onClick={() => setOpen(true)}>
         Create this account
       </Button>
-      <AccountChoice t={t} file={file} onAssign={onAssign} strong={false} />
+      <AccountChoice t={t} file={file} onAssign={onAssign} strong={false} current={current} />
       {open && (
         <CreateAccountSheet
           proposal={t.proposal}
@@ -139,6 +139,31 @@ export function UnknownCsv({
             else onSaved()
           }}
         />
+      )}
+    </div>
+  )
+}
+
+// A ready card whose account Njord took from where this bank's files went before: the person may
+// say it is another account. The card stays ready; answering assigns, and the line and control go.
+export function NotThisAccount({ t, file, onAssign, onCreated }: { t: InboxTarget; file: string; onAssign: (t: InboxTarget, id: number) => void; onCreated: () => void }) {
+  const [open, setOpen] = useState(false)
+  const bank = t.summary.read_as
+  return (
+    <div className="mt-1">
+      <p className="text-small text-muted">{`Njord chose this because ${bank ? `${bank}’s` : 'this bank’s'} files have gone there before.`}</p>
+      {open ? (
+        <div className="mt-2 flex flex-wrap items-center gap-2">
+          {t.proposal ? (
+            <NewAccount t={t} file={file} onAssign={onAssign} onCreated={onCreated} current={t.account_id ?? undefined} />
+          ) : (
+            <AccountChoice t={t} file={file} onAssign={onAssign} current={t.account_id ?? undefined} />
+          )}
+        </div>
+      ) : (
+        <button type="button" onClick={() => setOpen(true)} className="mt-1 text-small font-semibold text-ink underline hover:no-underline focus-visible:outline-2 focus-visible:outline-accent">
+          Not this account?
+        </button>
       )}
     </div>
   )
