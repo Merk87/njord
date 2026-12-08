@@ -19,7 +19,7 @@ from njord.imports.formats import (
     mapping_from_json,
     save_format,
 )
-from njord.imports.snapshot_csv import MAX_BYTES
+from njord.imports.transactions import MAX_BYTES
 from njord.models import ImportFormat
 
 router = APIRouter(prefix="/imports/formats", tags=["imports"])
@@ -38,8 +38,8 @@ def _out(made: ImportFormat) -> dict:
 @router.post("/preview")
 def preview_format(
     file: UploadFile,
-    mapping: Annotated[str | None, Form(max_length=20_000)] = None,
-    bank: Annotated[str | None, Form(max_length=200)] = None,
+    mapping: Annotated[str | None, Form()] = None,
+    bank: Annotated[str | None, Form()] = None,
     _: AuthContext = Depends(csrf_protected),
 ):
     csv = read_any_csv(read_upload(file, MAX_BYTES))
@@ -50,8 +50,8 @@ def preview_format(
 @router.post("", status_code=201)
 def create_format(
     file: UploadFile,
-    mapping: Annotated[str, Form(max_length=20_000)],
-    bank: Annotated[str, Form(max_length=200)],
+    mapping: Annotated[str, Form()],
+    bank: Annotated[str, Form()],
     ctx: AuthContext = Depends(csrf_protected),
     db: Session = Depends(get_db),
 ):

@@ -304,6 +304,22 @@ def test_formats_need_a_session_and_csrf(anon, client):
         assert send().status_code == 403
 
 
+def test_a_csv_between_one_and_two_megabytes_is_previewed(client):
+    line = "01/11/2026," + "x" * 60 + ",-1.00\n"
+    data = ("Date,Description,Amount\n" + line * 19_000).encode()
+    assert 1_200_000 < len(data) < 2_000_000
+    body = preview(client, data).json()
+    assert body["row_count"] == 19_000 and len(body["rows"]) == 20
+
+
+def test_oversized_text_fields_get_a_plain_message(client):
+    data = read("harbour_split.csv")
+    r = client.post(PREVIEW, files=upload(data), data={"mapping": "{" + " " * 30_000 + "}"})
+    assert r.status_code == 422 and isinstance(r.json()["detail"], str)
+    r = client.post(FORMATS, files=upload(data), data={"mapping": "{}", "bank": "b" * 500})
+    assert r.status_code == 422 and isinstance(r.json()["detail"], str)
+
+
 def test_a_file_that_is_too_large_is_422(client):
     big = b"Date,Description,Amount\n" + b"x" * (2 * 1024 * 1024 + 10)
     assert preview(client, big).status_code == 422

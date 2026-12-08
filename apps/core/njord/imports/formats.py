@@ -797,6 +797,7 @@ PREVIEW_ROWS = 20
 PREVIEW_RAW_ROWS = 5
 MAX_DIRECTION_VALUES = 20
 MAX_BANK_LENGTH = 120
+MAX_MAPPING_TEXT = 20_000
 
 
 def mapping_from_json(text: str, header: list[str]) -> Mapping:
@@ -804,6 +805,8 @@ def mapping_from_json(text: str, header: list[str]) -> Mapping:
 
     Raises `ImportFormatError` with a plain message that never repeats anything from the file.
     """
+    if len(text) > MAX_MAPPING_TEXT:
+        raise ImportFormatError("the mapping is too long")
     try:
         data = json.loads(text)
     except ValueError:
