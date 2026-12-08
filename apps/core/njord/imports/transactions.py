@@ -239,14 +239,19 @@ def _any_csv(data: bytes) -> AnyCsv:
 def _open_csv(data: bytes):
     """Read a CSV as a built-in profile if one matches (profile, header, records), else with the
     any-bank reader. Returns (header, records, profile, any_csv)."""
+    unreadable: ImportFormatError | None = None
     try:
         header, records = _read(data)
         profile = detect_profile(header)
-    except ImportFormatError:
-        header, records, profile = [], [], None
+    except ImportFormatError as exc:
+        header, records, profile, unreadable = [], [], None, exc
     if profile is not None:
         return header, records, profile, None
-    return header, records, None, _any_csv(data)
+    csv_any = _any_csv(data)
+    if unreadable is not None and detect_profile(csv_any.keys) is not None:
+        # A Barclays or Yonder file the strict reader refused: say why, do not offer to map it.
+        raise unreadable
+    return header, records, None, csv_any
 
 
 def detect_profile(header: list[str]) -> str | None:
@@ -553,20 +558,26 @@ def _format_balances(
                 f"{'row does' if check.bad == 1 else 'rows do'} not add up with the balance column."
             ],
         )
-    dated = [r.posted_on for r in rows if r.posted_on is not None]
-    newest = max(dated) if dated else None
-    closing: dict[date, int] = {}
-    # Rows of a day in file order; the last one in time closes the day, which is the first one
-    # written when the file runs newest first.
-    for r in rows:
-        if r.error is not None or r.posted_on is None or r.balance_minor is None:
-            continue
-        if r.posted_on == newest:
-            continue
-        if check.newest_first:
-            closing.setdefault(r.posted_on, r.balance_minor)
-        else:
-            closing[r.posted_on] = r.balance_minor
+    # The file's rows in time order: a file that runs newest first is read from its end.
+    ordered = [r for r in rows if r.error is None and r.posted_on is not None]
+    if check.newest_first:
+        ordered.reverse()
+    days = [r.posted_on for r in ordered]
+    if any(later < earlier for earlier, later in zip(days, days[1:], strict=False)):
+        return FormatBalances(
+            [],
+            [
+                "Balances were not recorded: the dates in this file are out of order, "
+                "so Njord did not record balances from it."
+            ],
+        )
+    # The last row of a day closes it, whatever its balance: a day whose last row has no balance
+    # has no known close and is left out. The file's newest day may be part of a day, so it is too.
+    last: dict[date, int | None] = {}
+    for r in ordered:
+        last[r.posted_on] = r.balance_minor
+    newest = max(last, default=None)
+    closing = {day: bal for day, bal in last.items() if bal is not None and day != newest}
     return FormatBalances(sorted(closing.items()), [])
 
 
@@ -753,12 +764,19 @@ def commit_detailed(
         warnings += balances.warnings
         for when, amount in balances.days:
             # A balance that disagrees with a stored one skips that day; it never blocks the file.
+            had = set(
+                db.scalars(
+                    select(BalanceSnapshot.id).where(
+                        BalanceSnapshot.account_id == account.id, BalanceSnapshot.as_of == when
+                    )
+                )
+            )
             try:
-                add_snapshot(db, account.id, when, amount, SNAPSHOT_SOURCE, batch.id)
+                snap = add_snapshot(db, account.id, when, amount, SNAPSHOT_SOURCE, batch.id)
             except SnapshotConflict:
                 warnings.append(_conflict_warning(when))
             else:
-                recorded += 1
+                recorded += snap.id not in had  # a day already stored is not recorded again
     apply_rules(db, account.id)  # new payments to a payee the owner already named
     record_audit(
         db, actor_user_id, "import.transactions", f"account:{account.id}", {"rows": len(new_rows)}

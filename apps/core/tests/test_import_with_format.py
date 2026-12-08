@@ -1,6 +1,5 @@
 """A saved format imports a bank's CSV like a built-in one, balances included."""
 
-import json
 from datetime import date
 from pathlib import Path
 
@@ -266,10 +265,121 @@ def test_a_format_in_another_currency_needs_a_matching_account(client, app):
         tx.preview(s, read("harbour_split.csv"), usd["id"])
 
 
+BARCLAYS = (
+    b"Number,Date,Account,Amount,Subcategory,Memo\r\n"
+    b"1,15/11/2026,20-00-00 12345678,-12.50,Groceries,TESCO\r\n"
+)
+
+
 def test_a_built_in_profile_still_wins_over_a_stored_format(client, app):
     acct = make_account(client, "Current", "current")
+    csv = read_any_csv(BARCLAYS)
+    mapping = {
+        "date": "Date",
+        "description": ["Memo"],
+        "amount": {"signed": "Amount", "flip": False},
+    }
     with session_scope(app.state.engine) as s:
-        data = b"Number,Date,Account,Amount,Subcategory,Memo\r\n1,15/11/2026,20-00-00 12345678,-12.50,Groceries,TESCO\r\n"
-        assert tx.file_refs(data, s) == ("barclays", ["20-00-00 12345678"])
-        assert tx.preview(s, data, acct["id"]).profile == "barclays"
-        assert json.dumps(tx.preview(s, data, acct["id"]).warnings) == "[]"
+        save_format(s, "Lookalike", csv, Mapping.for_header(mapping, csv.header), None)
+        assert tx.file_refs(BARCLAYS, s) == ("barclays", ["20-00-00 12345678"])
+        pre = tx.preview(s, BARCLAYS, acct["id"])
+        assert pre.profile == "barclays" and pre.warnings == []
+
+
+def test_a_barclays_file_that_is_not_utf8_is_not_offered_for_mapping(client, app):
+    acct = make_account(client, "Current", "current")
+    data = BARCLAYS.replace(b"TESCO", b"TESCO \xa3")
+    with session_scope(app.state.engine) as s:
+        with pytest.raises(ImportFormatError, match="not valid UTF-8") as caught:
+            tx.preview(s, data, acct["id"])
+        assert not isinstance(caught.value, tx.UnknownCsv)
+        with pytest.raises(ImportFormatError, match="not valid UTF-8"):
+            tx.file_refs(data, s)
+
+
+SIGNED = {
+    "date": "Date",
+    "description": ["Description"],
+    "amount": {"signed": "Amount", "flip": False},
+    "balance": "Balance",
+}
+
+
+def import_text(app, acct, text: bytes):
+    csv = read_any_csv(text)
+    with session_scope(app.state.engine) as s:
+        save_format(s, "Northbank", csv, Mapping.for_header(SIGNED, csv.header), None)
+        return tx.commit_detailed(s, text, acct["id"], "auto", None)
+
+
+def test_a_blank_balance_on_a_days_last_row_leaves_that_day_out(client, app):
+    acct = make_account(client, "Current", "current")
+    done = import_text(
+        app,
+        acct,
+        b"Date,Description,Amount,Balance\n"
+        b"01/11/2026,Opening,100.00,100.00\n"
+        b"02/11/2026,A,-5.00,95.00\n"
+        b"02/11/2026,B,-20.00,\n"
+        b"03/11/2026,C,-1.00,\n"
+        b"04/11/2026,D,-1.00,74.00\n",
+    )
+    # 02/11 closes on B, which has no balance, and 03/11 on C: neither day is recorded, and
+    # the 95.00 on A is not taken for 02/11's close. 04/11 is the newest day.
+    assert done.added == 5 and done.balances_recorded == 1
+    assert snapshots(app, acct["id"]) == [(date(2026, 11, 1), 10000, "statement")]
+
+
+def test_several_rows_on_one_day_close_it_on_the_last_one_oldest_first(client, app):
+    acct = make_account(client, "Current", "current")
+    done = import_text(
+        app,
+        acct,
+        b"Date,Description,Amount,Balance\n"
+        b"01/11/2026,Opening,100.00,100.00\n"
+        b"02/11/2026,A,-5.00,95.00\n"
+        b"02/11/2026,B,-20.00,75.00\n"
+        b"02/11/2026,C,-1.00,74.00\n"
+        b"03/11/2026,D,-1.00,73.00\n",
+    )
+    assert done.balances_recorded == 2 and done.warnings == []
+    assert snapshots(app, acct["id"]) == [
+        (date(2026, 11, 1), 10000, "statement"),
+        (date(2026, 11, 2), 7400, "statement"),
+    ]
+
+
+def test_dates_out_of_order_record_no_balances(client, app):
+    acct = make_account(client, "Current", "current")
+    done = import_text(
+        app,
+        acct,
+        b"Date,Description,Amount,Balance\n"
+        b"01/11/2026,Opening,100.00,100.00\n"
+        b"03/11/2026,A,-5.00,95.00\n"
+        b"02/11/2026,B,-10.00,85.00\n"
+        b"04/11/2026,C,-1.00,84.00\n",
+    )
+    assert done.added == 4 and done.balances_recorded == 0
+    assert len(done.warnings) == 1 and "out of order" in done.warnings[0]
+    assert snapshots(app, acct["id"]) == []
+
+
+def test_balances_recorded_counts_only_new_days(client, app):
+    acct = make_account(client, "Current", "current")
+    store(app, "harbour_split.csv", HARBOUR, "Harbour")
+    assert run(app, acct["id"], "harbour_split.csv").balances_recorded == 5
+    again = run(app, acct["id"], "harbour_split.csv")
+    assert again.added == 0 and again.balances_recorded == 0 and again.warnings == []
+    # A later file overlapping the first on its last two days adds only its new days.
+    text = (
+        b"Date,Description,Paid in,Paid out,Balance\n"
+        b"21/11/2026,Coffee Corner,,3.80,3208.60\n"
+        b'28/11/2026,RENT HARBOUR LETTINGS,,"1,250.00",1958.60\n'
+        b"29/11/2026,Shop,,8.60,1950.00\n"
+        b"30/11/2026,Shop,,50.00,1900.00\n"
+    )
+    with session_scope(app.state.engine) as s:
+        done = tx.commit_detailed(s, text, acct["id"], "auto", None)
+    assert done.added == 2 and done.balances_recorded == 2
+    assert len(snapshots(app, acct["id"])) == 7
