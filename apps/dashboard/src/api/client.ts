@@ -79,9 +79,11 @@ export const api = {
   post: <T>(path: string, body?: unknown) => request<T>('POST', path, body),
   put: <T>(path: string, body?: unknown) => request<T>('PUT', path, body),
   delete: <T = void>(path: string) => request<T>('DELETE', path),
-  upload: <T>(path: string, file: File) => {
+  // One file, plus any text fields that travel with it (a CSV's columns as JSON text, a bank's name).
+  upload: <T>(path: string, file: File, fields: Record<string, string> = {}) => {
     const form = new FormData()
     form.append('file', file)
+    Object.entries(fields).forEach(([k, v]) => form.append(k, v))
     return request<T>('POST', path, undefined, form)
   },
   uploadMany: <T>(path: string, files: File[], fields: Record<string, string> = {}) => {
