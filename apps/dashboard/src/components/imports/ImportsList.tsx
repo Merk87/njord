@@ -5,7 +5,7 @@ import { dayMonth, dayMonthLong } from '../../lib/dates'
 import { useApi } from '../../lib/useApi'
 import type { ImportRecord } from '../../types'
 import { Button, Card, ErrorText } from '../ui'
-import { UndoImport, type Removed } from './UndoImport'
+import { nameList, UndoImport, type Removed } from './UndoImport'
 
 const count = (n: number, one: string, many = `${one}s`) => `${n} ${n === 1 ? one : many}`
 const added = (r: { transactions: number; balances: number }) => [count(r.transactions, 'payment'), count(r.balances, 'balance')].join(', ')
@@ -46,6 +46,7 @@ export function ImportsList({ accountId, accountName, onChanged }: { accountId: 
             <div className="min-w-0 flex-1">
               <p className="text-sm font-semibold text-ink">{period(r) || r.kind}</p>
               <p className="break-words text-small text-muted">{[r.file_name, r.kind].filter(Boolean).join(' · ')}</p>
+              {r.accounts.length > 1 && <p className="text-small text-muted">{`Balances for ${nameList(r.accounts)}`}</p>}
               <p className="text-small text-muted">{when(r.created_at)}</p>
               <p className="text-small text-muted">{r.undone_at ? `Removed: ${added(r)}` : added(r)}</p>
             </div>
@@ -67,6 +68,7 @@ export function ImportsList({ accountId, accountName, onChanged }: { accountId: 
           transactions={asking.transactions}
           balances={asking.balances}
           fileName={asking.file_name ?? undefined}
+          accounts={asking.accounts}
           detail={[asking.kind, period(asking), accountName].filter(Boolean).join(' · ')}
           onCancel={() => {
             setAsking(null)
