@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react'
+import { useEffect } from 'react'
 import { useNavigate } from 'react-router'
 import { PageHeader } from '../../components/shell/PageHeader'
 import { RouterLink } from '../../components/shell/RouterLink'
@@ -37,7 +37,6 @@ export default function CloseMonth() {
     reloadClose()
   }
   const s = useStatements(month ?? '', refresh)
-  const [undone, setUndone] = useState<number[]>([]) // imports undone from step 2, by batch
   const st = status.data && status.data.month === month ? status.data : null
   const name = month ? monthName(`${month}-01`) : ''
   const go = (to: string) => set({ step: to === '1' ? '1' : to })
@@ -51,7 +50,7 @@ export default function CloseMonth() {
     )
   }
 
-  const added = s.committed ? addedBy(s.committed, undone) : null
+  const added = s.committed ? addedBy(s.committed, s.undone) : null
   const found = totals(s.preview?.files ?? [])
   const steps: Step[] = [
     {
@@ -92,9 +91,9 @@ export default function CloseMonth() {
           <StepCheck
             s={s}
             status={st}
-            undone={undone}
+            undone={s.undone}
             onUndone={(id) => {
-              setUndone((u) => [...u, id])
+              s.markUndone(id)
               refresh() // the month's counts changed
             }}
           />

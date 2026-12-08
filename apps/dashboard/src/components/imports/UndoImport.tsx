@@ -1,5 +1,5 @@
 import { useState } from 'react'
-import { api, errorText } from '../../api/client'
+import { api, ApiError, errorText } from '../../api/client'
 import { Button, ErrorText, Modal } from '../ui'
 
 export interface Removed { transactions: number; balances: number }
@@ -23,6 +23,7 @@ export function UndoImport({
   detail,
   onDone,
   onCancel,
+  onAlreadyUndone,
 }: {
   batchId: number
   transactions: number
@@ -31,6 +32,7 @@ export function UndoImport({
   detail?: string
   onDone: (removed: Removed) => void
   onCancel: () => void
+  onAlreadyUndone?: () => void // given: a 409 (undone elsewhere) closes the dialog through this instead of showing the error
 }) {
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState<string | null>(null)
@@ -40,6 +42,7 @@ export function UndoImport({
     try {
       onDone(await api.delete<Removed>(`/imports/${batchId}`))
     } catch (e) {
+      if (e instanceof ApiError && e.status === 409 && onAlreadyUndone) return onAlreadyUndone()
       setError(errorText(e)) // a 409 says "This import was already undone"
       setBusy(false)
     }

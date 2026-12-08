@@ -44,7 +44,8 @@ export function ImportsList({ accountId, accountName, onChanged }: { accountId: 
         {list.map((r) => (
           <li key={r.batch_id} className={clsx('flex flex-wrap items-center gap-3 py-3', r.undone_at && 'opacity-60')}>
             <div className="min-w-0 flex-1">
-              <p className="text-sm font-semibold text-ink">{[period(r), r.kind].filter(Boolean).join(' · ')}</p>
+              <p className="text-sm font-semibold text-ink">{period(r) || r.kind}</p>
+              <p className="break-words text-small text-muted">{[r.file_name, r.kind].filter(Boolean).join(' · ')}</p>
               <p className="text-small text-muted">{when(r.created_at)}</p>
               <p className="text-small text-muted">{r.undone_at ? `Removed: ${added(r)}` : added(r)}</p>
             </div>
@@ -65,6 +66,7 @@ export function ImportsList({ accountId, accountName, onChanged }: { accountId: 
           batchId={asking.batch_id}
           transactions={asking.transactions}
           balances={asking.balances}
+          fileName={asking.file_name ?? undefined}
           detail={[asking.kind, period(asking), accountName].filter(Boolean).join(' · ')}
           onCancel={() => {
             setAsking(null)

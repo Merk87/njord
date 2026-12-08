@@ -13,12 +13,12 @@ import { ImportsList } from './ImportsList'
 import { UndoImport } from './UndoImport'
 
 const rec = (batch_id: number, extra: Partial<ImportRecord> = {}): ImportRecord => ({
-  batch_id, created_at: '2026-12-08T11:20:00', kind: 'Kite CSV', period_start: '2026-11-01', period_end: '2026-11-30', transactions: 84, balances: 29, undone_at: null, ...extra,
+  batch_id, created_at: '2026-12-08T11:20:00', kind: 'Kite CSV', file_name: 'kite-transactions.csv', period_start: '2026-11-01', period_end: '2026-11-30', transactions: 84, balances: 29, undone_at: null, ...extra,
 })
 const imports = [
   rec(12),
   rec(11, { created_at: '2026-11-08T19:05:00', period_start: '2026-10-01', period_end: '2026-10-31', transactions: 77, balances: 27 }),
-  rec(10, { created_at: '2026-10-06T08:47:00', kind: 'Kite statement', period_start: '2026-09-01', period_end: '2026-09-30', transactions: 80, balances: 1 }),
+  rec(10, { created_at: '2026-10-06T08:47:00', kind: 'Kite statement', file_name: null, period_start: '2026-09-01', period_end: '2026-09-30', transactions: 80, balances: 1 }),
 ]
 
 beforeEach(() => {
@@ -41,7 +41,8 @@ describe('ImportsList', () => {
     expect(rows).toHaveLength(3)
     expect(rows[0]).toHaveTextContent('8 December 2026, 11:20')
     expect(rows[0]).toHaveTextContent('1 to 30 November')
-    expect(rows[0]).toHaveTextContent('Kite CSV')
+    expect(rows[0]).toHaveTextContent('kite-transactions.csv · Kite CSV')
+    expect(rows[2]).not.toHaveTextContent('null')
     expect(rows[0]).toHaveTextContent('84 payments, 29 balances')
     expect(rows[1]).toHaveTextContent('8 November 2026, 19:05')
     expect(rows[1]).toHaveTextContent('77 payments, 27 balances')
@@ -56,6 +57,7 @@ describe('ImportsList', () => {
     await userEvent.click((await screen.findAllByRole('button', { name: /^Undo/ }))[0])
     const dialog = await screen.findByRole('dialog', { name: 'Undo this import?' })
     expect(dialog).toHaveTextContent('The 84 payments and 29 balances it added are removed. Map the columns again afterwards if they were wrong.')
+    expect(dialog).toHaveTextContent('kite-transactions.csv')
     expect(dialog).toHaveTextContent('Kite CSV')
     expect(dialog).toHaveTextContent('1 to 30 November')
     expect(dialog).toHaveTextContent('Sam Current')

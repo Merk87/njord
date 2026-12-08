@@ -195,7 +195,7 @@ export interface InboxResult { files: InboxFile[] }
 
 // One file's import into an account (GET /accounts/{id}/imports); an undone one stays, with when.
 export interface ImportRecord {
-  batch_id: number; created_at: string; kind: string; period_start: string | null; period_end: string | null
+  batch_id: number; created_at: string; kind: string; file_name: string | null; period_start: string | null; period_end: string | null
   transactions: number; balances: number; undone_at: string | null
 }
 

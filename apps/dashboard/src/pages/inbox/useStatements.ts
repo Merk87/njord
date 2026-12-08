@@ -69,7 +69,7 @@ export function useStatements(month: string, onImported: () => void) {
     try {
       const out = await api.uploadMany<InboxResult>('/inbox/preview', files, { assignments: JSON.stringify(assign) })
       const picked = out.files.filter((f) => (keepPicks?.includes(f.name) ?? false) || readyByDefault(f)).map((f) => f.name)
-      update({ files, assign, preview: out, picked, committed: null })
+      update({ files, assign, preview: out, picked, committed: null, undone: [] })
     } catch (e) {
       setError(errorText(e))
     } finally {
@@ -84,11 +84,14 @@ export function useStatements(month: string, onImported: () => void) {
   }
   const remove = (name: string) => {
     const files = state.files.filter((f) => f.name !== name)
-    if (files.length === 0) update({ ...state, files, preview: null, picked: [], committed: null })
+    if (files.length === 0) update({ ...state, files, preview: null, picked: [], committed: null, undone: [] })
     else void preview(files, state.assign, state.picked)
   }
   const assignTo = (target: InboxTarget, accountId: number) => void preview(state.files, { ...state.assign, [target.key]: accountId }, state.picked)
   const pick = (name: string, on: boolean) => update({ ...state, picked: on ? [...new Set([...state.picked, name])] : state.picked.filter((n) => n !== name) })
+
+  // Kept with the result, so coming back to the month does not offer Undo again.
+  const markUndone = (batchId: number) => update({ ...state, undone: [...new Set([...state.undone, batchId])] })
 
   async function commit() {
     const chosen = state.files.filter((f) => state.picked.includes(f.name))
@@ -96,7 +99,7 @@ export function useStatements(month: string, onImported: () => void) {
     setError(null)
     try {
       const result = await api.uploadMany<InboxResult>('/inbox/commit', chosen, { assignments: JSON.stringify(state.assign) })
-      update({ ...state, committed: result, picked: [] })
+      update({ ...state, committed: result, picked: [], undone: [] })
       onImported()
       return result
     } catch (e) {
@@ -108,6 +111,6 @@ export function useStatements(month: string, onImported: () => void) {
   }
 
   const pickedFiles = state.preview?.files.filter((f) => state.picked.includes(f.name)) ?? []
-  return { ...state, busy, error, add, remove, assignTo, pick, commit, pickedFiles }
+  return { ...state, busy, error, add, remove, assignTo, pick, commit, markUndone, pickedFiles }
 }
 export type Statements = ReturnType<typeof useStatements>

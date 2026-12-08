@@ -287,6 +287,11 @@ export function StepCheck({ s, status, undone, onUndone, onImported }: { s: Stat
             onUndone(asking.t.result?.batch_id as number)
             setAsking(null)
           }}
+          onAlreadyUndone={() => {
+            // Undone from somewhere else (or before a reload): it is gone, so show it so.
+            onUndone(asking.t.result?.batch_id as number)
+            setAsking(null)
+          }}
         />
       )}
       {!done && s.preview && (
