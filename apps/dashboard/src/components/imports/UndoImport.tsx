@@ -22,7 +22,7 @@ const WORDS = ['', 'one', 'two', 'three', 'four', 'five', 'six', 'seven', 'eight
 export function accountsLine(accounts: string[]): string | null {
   if (accounts.length < 2) return null
   const n = accounts.length
-  return `It added to ${n} accounts: ${nameList(accounts)}. Undoing removes them from all ${WORDS[n] || n}.`
+  return `It added to ${n} accounts: ${nameList(accounts)}. Undoing removes them from ${n === 2 ? 'both' : `all ${WORDS[n] || n}`}.`
 }
 
 // Confirms undoing one import: it repeats exactly what goes (and which file, when known), and the

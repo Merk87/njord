@@ -89,6 +89,15 @@ describe('ImportsList', () => {
     expect(dialog).toHaveTextContent('The 9 balances it added are removed.')
   })
 
+  it('says both, never "all two", for an import into two accounts', async () => {
+    vi.mocked(api.get).mockResolvedValue([rec(31, { kind: 'Balances CSV', accounts: ['Joint Savings', 'Sam Current'] })])
+    show()
+    await userEvent.click(await screen.findByRole('button', { name: /^Undo/ }))
+    const dialog = await screen.findByRole('dialog')
+    expect(dialog).toHaveTextContent('It added to 2 accounts: Joint Savings and Sam Current. Undoing removes them from both.')
+    expect(dialog).not.toHaveTextContent('all two')
+  })
+
   it('says nothing about accounts for an import into one', async () => {
     show()
     await userEvent.click((await screen.findAllByRole('button', { name: /^Undo/ }))[0])
