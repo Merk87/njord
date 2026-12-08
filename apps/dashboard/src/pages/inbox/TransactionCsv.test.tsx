@@ -40,6 +40,15 @@ describe('One file for one account (moved from Transactions)', () => {
     expect(screen.getByText('not a valid amount')).toBeInTheDocument()
   })
 
+  it('says quietly when the file’s balances will not be recorded, and still lets it in', async () => {
+    const note = 'Njord will not record balances from this file: this file has no balance column.'
+    vi.mocked(api.upload).mockResolvedValueOnce({ ...previewBody, profile: 'format:3', warnings: [], balance_note: note })
+    show()
+    await userEvent.upload(screen.getByLabelText(/Yonder or Barclays CSV/), new File(['x'], 'kite.csv'))
+    expect(await screen.findByText(note)).toHaveClass('text-muted')
+    expect(screen.getByRole('button', { name: /import 1 new/i })).toBeEnabled()
+  })
+
 })
 
 describe('Transactions with a multi-account file', () => {

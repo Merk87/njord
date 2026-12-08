@@ -46,6 +46,12 @@ describe('Create this account', () => {
     expect(screen.getByText(/Account ending 5678/)).toBeInTheDocument()
   })
 
+  it('takes a bank name as long as the server keeps one', () => {
+    show()
+    expect(screen.getByLabelText(/^Bank/)).toHaveAttribute('maxLength', '100')
+    expect(screen.getByLabelText(/^Name/)).toHaveAttribute('maxLength', '120')
+  })
+
   it('drops the tag from a field you have changed', async () => {
     show()
     await userEvent.clear(screen.getByLabelText(/^Name/))

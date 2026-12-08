@@ -27,6 +27,7 @@ export function accountsLine(accounts: string[]): string | null {
 
 // Confirms undoing one import: it repeats exactly what goes (and which file, when known), and the
 // one filled button is the destructive one. `onDone` gets the counts the server says it removed.
+// `format`: the file was read through a saved format, whose columns can be mapped again.
 export function UndoImport({
   batchId,
   transactions,
@@ -34,6 +35,7 @@ export function UndoImport({
   fileName,
   detail,
   accounts = [],
+  format = false,
   onDone,
   onCancel,
   onAlreadyUndone,
@@ -44,6 +46,7 @@ export function UndoImport({
   fileName?: string
   detail?: string
   accounts?: string[] // every account the import touched; named when there are several
+  format?: boolean
   onDone: (removed: Removed) => void
   onCancel: () => void
   onAlreadyUndone?: () => void // given: a 409 (undone elsewhere) closes the dialog through this instead of showing the error
@@ -64,7 +67,8 @@ export function UndoImport({
   return (
     <Modal title="Undo this import?" onClose={onCancel}>
       <p className="text-sm text-ink">
-        {removedLine({ transactions, balances })} Map the columns again afterwards if they were wrong.
+        {removedLine({ transactions, balances })}
+        {format && ' Map the columns again afterwards if they were wrong.'}
       </p>
       {(fileName || detail) && (
         <p className="mt-3 text-small text-muted">

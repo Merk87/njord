@@ -340,7 +340,89 @@ describe('Start with your statements', () => {
     vi.mocked(api.uploadMany).mockResolvedValueOnce({ files: [file('kite.csv', { targets: [target({ key: 'kite.csv::1', summary: { ...summary, read_as: 'Kite' }, result: { status: 'blocked', added: 0, message: 'The balances do not add up', balances_recorded: false } })] })] })
     await userEvent.click(await screen.findByRole('button', { name: 'Import 1 file' }))
     expect(await screen.findByText('Left out')).toBeInTheDocument()
-    expect(screen.getByText('blocked: The balances do not add up')).toBeInTheDocument()
+    expect(screen.getByText('The balances do not add up')).toBeInTheDocument()
+    expect(screen.queryByText(/blocked/)).not.toBeInTheDocument()
     expect(screen.queryByText(/running balance/)).not.toBeInTheDocument()
+  })
+
+  it('a balance note is a quiet line on a ready card, never a question', async () => {
+    const note = 'Njord will not record balances from this file: this file has no balance column.'
+    const kite = (extra: Partial<InboxTarget> = {}) => file('kite.csv', { targets: [target({ key: 'kite.csv::1', summary: { ...summary, balances_new: 0, read_as: 'Kite', balance_note: note }, ...extra })] })
+    read(kite())
+    renderAt(<StartPage />, '/start')
+    await drop(upload('kite.csv', 'text/csv'))
+    const card = (await screen.findByText(note)).closest('article') as HTMLElement
+    expect(within(card).getByText('Ready')).toBeInTheDocument()
+    expect(within(card).getByText(note)).toHaveClass('text-muted')
+    expect(within(card).queryByRole('button', { name: /anyway/ })).not.toBeInTheDocument()
+    const done = 'Balances were not recorded: this file has no balance column.'
+    vi.mocked(api.uploadMany).mockResolvedValueOnce({ files: [kite({ result: { status: 'imported', added: 84, message: '', batch_id: 4, balances: 0, balances_recorded: false, balance_note: done } })] })
+    await userEvent.click(screen.getByRole('button', { name: 'Import 1 file' }))
+    expect(await screen.findByText(done)).toBeInTheDocument()
+    expect(screen.queryByText(note)).not.toBeInTheDocument()
+    expect(screen.queryByText(/found no running balance/)).not.toBeInTheDocument()
+  })
+
+  it('a card with a real warning still needs an answer beside one with a balance note', async () => {
+    const note = 'Njord will not record balances from this file: this file has no balance column.'
+    read(file('kite.csv', { targets: [target({ key: 'kite.csv::1', summary: { ...summary, read_as: 'Kite', balance_note: note } })] }), file('dup.pdf', { targets: [target({ key: 'dup.pdf::1', summary: { ...summary, warnings: ['looks like a copy of what is already in'] } })] }))
+    renderAt(<StartPage />, '/start')
+    await drop(upload('kite.csv', 'text/csv'), upload('dup.pdf'))
+    const cards = await screen.findAllByRole('article')
+    expect(cards.map((c) => within(c).getByText(/^(Ready|Needs you)$/).textContent)).toEqual(['Ready', 'Needs you'])
+    expect(screen.queryByRole('button', { name: /^Import \d/ })).not.toBeInTheDocument()
+  })
+
+  it('"Not this account?" offers to create the account the file proposes', async () => {
+    const proposal = { institution: 'Harbour', type: 'current', currency: 'GBP', name: 'Harbour account', ref: null }
+    read(file('harbour-sam.csv', { targets: [target({ key: 'harbour-sam.csv::', account_id: 7, account_name: 'Alex Current', matched_by: 'format', proposal, summary: { ...summary, read_as: 'Harbour' } })] }))
+    renderAt(<StartPage />, '/start')
+    await drop(upload('harbour-sam.csv', 'text/csv'))
+    const card = (await screen.findByText('Alex Current', { selector: 'p' })).closest('article') as HTMLElement
+    await userEvent.click(within(card).getByRole('button', { name: 'Not this account?' }))
+    await userEvent.click(within(card).getByRole('button', { name: 'Create this account' }))
+    expect(await screen.findByRole('dialog', { name: 'Create this account' })).toBeInTheDocument()
+    expect(screen.getByLabelText(/^Name/)).toHaveValue('Harbour account')
+  })
+
+  it('a file with rows Njord cannot read says why it is left out, before and after the import', async () => {
+    const why = '1 row cannot be read (line 9: the date is not readable)'
+    const total = (extra: Partial<InboxTarget> = {}) =>
+      file('harbour.csv', { targets: [target({ key: 'harbour.csv::', summary: { new: 6, duplicate: 0, error: 1, warnings: ['1 new row has the same date and amount as transactions already imported from a different kind of file.'], can_commit: false, detail: why, read_as: 'Harbour', balances_new: 0 }, ...extra })] })
+    read(total(), file('nov.pdf'))
+    renderAt(<StartPage />, '/start')
+    await drop(upload('harbour.csv', 'text/csv'), upload('nov.pdf'))
+    const card = (await screen.findByText('Left out')).closest('article') as HTMLElement
+    expect(within(card).getAllByText(why)).toHaveLength(1)
+    vi.mocked(api.uploadMany).mockResolvedValueOnce({ files: [total({ result: { status: 'blocked', added: 0, message: why, batch_id: null, balances: 0, balances_recorded: false } }), file('nov.pdf', { targets: [target({ result: { status: 'imported', added: 84, message: '', batch_id: 11 } })] })] })
+    await userEvent.click(screen.getByRole('button', { name: 'Import 1 file' }))
+    expect(await screen.findByText('Imported')).toBeInTheDocument()
+    const after = screen.getByText('Left out').closest('article') as HTMLElement
+    expect(within(after).getAllByText(why)).toHaveLength(1)
+    expect(screen.queryByText(/blocked/)).not.toBeInTheDocument()
+  })
+
+  it('the Undo confirm after a CSV import names the balances the import recorded', async () => {
+    read(file('kite.csv', { targets: [target({ key: 'kite.csv::', summary: { ...summary, new: 6, balances_new: 0, read_as: 'Kite' } })] }))
+    renderAt(<StartPage />, '/start')
+    await drop(upload('kite.csv', 'text/csv'))
+    vi.mocked(api.uploadMany).mockResolvedValueOnce({ files: [file('kite.csv', { targets: [target({ key: 'kite.csv::', summary: { ...summary, new: 6, balances_new: 0, read_as: 'Kite' }, result: { status: 'imported', added: 6, message: '', batch_id: 4, balances: 5, balances_recorded: true } })] })] })
+    await userEvent.click(await screen.findByRole('button', { name: 'Import 1 file' }))
+    expect(await screen.findByText(/6 payments added, 5 balances/)).toBeInTheDocument()
+    await userEvent.click(screen.getByRole('button', { name: 'Undo kite.csv' }))
+    const dialog = await screen.findByRole('dialog', { name: 'Undo this import?' })
+    expect(dialog).toHaveTextContent('The 6 payments and 5 balances it added are removed. Map the columns again afterwards if they were wrong.')
+  })
+
+  it('the Undo confirm after a statement import does not speak of columns', async () => {
+    read(file('nov.pdf'))
+    renderAt(<StartPage />, '/start')
+    await drop(upload('nov.pdf'))
+    vi.mocked(api.uploadMany).mockResolvedValueOnce({ files: [file('nov.pdf', { targets: [target({ result: { status: 'imported', added: 84, message: '', batch_id: 11, balances: 2, balances_recorded: true } })] })] })
+    await userEvent.click(await screen.findByRole('button', { name: 'Import 1 file' }))
+    await userEvent.click(await screen.findByRole('button', { name: 'Undo nov.pdf' }))
+    const dialog = await screen.findByRole('dialog', { name: 'Undo this import?' })
+    expect(dialog).toHaveTextContent('The 84 payments and 2 balances it added are removed.')
+    expect(dialog).not.toHaveTextContent(/columns/)
   })
 })

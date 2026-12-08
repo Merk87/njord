@@ -215,6 +215,7 @@ export default function StartPage() {
         <UndoImport
           batchId={asking.t.result.batch_id}
           {...addedByTarget(asking.t)}
+          format={!!asking.t.summary.read_as}
           fileName={asking.file}
           detail={[asking.t.kind, asking.t.account_name].filter(Boolean).join(' · ')}
           onCancel={() => setAsking(null)}

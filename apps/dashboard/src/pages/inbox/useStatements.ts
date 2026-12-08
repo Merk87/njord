@@ -31,11 +31,12 @@ export function totals(files: InboxFile[]) {
   }
   return { transactions, balances }
 }
-// What one imported target put in: payments and balances (a mortgage statement's count is balances).
+// What one imported target put in, as the import says: payments and the balances it recorded (a
+// mortgage statement's count is balances). Undoing it removes exactly these.
 export function addedByTarget(t: InboxTarget): { transactions: number; balances: number } {
   if (t.result?.status !== 'imported') return { transactions: 0, balances: 0 }
-  if (isBalanceKind(t)) return { transactions: 0, balances: t.result.added }
-  return { transactions: t.result.added, balances: t.summary.balances_new ?? 0 }
+  if (isBalanceKind(t)) return { transactions: 0, balances: t.result.balances ?? t.result.added }
+  return { transactions: t.result.added, balances: t.result.balances ?? t.summary.balances_new ?? 0 }
 }
 export function addedBy(result: InboxResult, undone: number[] = []) {
   let transactions = 0

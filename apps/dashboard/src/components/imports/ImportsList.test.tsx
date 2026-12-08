@@ -13,12 +13,12 @@ import { ImportsList } from './ImportsList'
 import { UndoImport } from './UndoImport'
 
 const rec = (batch_id: number, extra: Partial<ImportRecord> = {}): ImportRecord => ({
-  batch_id, created_at: '2026-12-08T11:20:00', kind: 'Kite CSV', file_name: 'kite-transactions.csv', accounts: ['Sam Current'], period_start: '2026-11-01', period_end: '2026-11-30', transactions: 84, balances: 29, undone_at: null, ...extra,
+  batch_id, created_at: '2026-12-08T11:20:00', kind: 'Kite CSV', file_name: 'kite-transactions.csv', accounts: ['Sam Current'], period_start: '2026-11-01', period_end: '2026-11-30', transactions: 84, balances: 29, undone_at: null, format: true, ...extra,
 })
 const imports = [
   rec(12),
   rec(11, { created_at: '2026-11-08T19:05:00', period_start: '2026-10-01', period_end: '2026-10-31', transactions: 77, balances: 27 }),
-  rec(10, { created_at: '2026-10-06T08:47:00', kind: 'Kite statement', file_name: null, accounts: ['Sam Current'], period_start: '2026-09-01', period_end: '2026-09-30', transactions: 80, balances: 1 }),
+  rec(10, { created_at: '2026-10-06T08:47:00', kind: 'Kite statement', file_name: null, accounts: ['Sam Current'], period_start: '2026-09-01', period_end: '2026-09-30', transactions: 80, balances: 1, format: false }),
 ]
 
 beforeEach(() => {
@@ -74,6 +74,19 @@ describe('ImportsList', () => {
     expect(within(rows[0]).queryByRole('button')).not.toBeInTheDocument()
     expect(rows[0]).toHaveTextContent('Removed: 84 payments, 29 balances')
     expect(within(rows[1]).getByRole('button', { name: /^Undo/ })).toBeInTheDocument()
+  })
+
+  it('says to map the columns again only for an import read through a saved format', async () => {
+    show()
+    const undo = await screen.findAllByRole('button', { name: /^Undo/ })
+    await userEvent.click(undo[2]) // a statement: no columns were mapped
+    let dialog = await screen.findByRole('dialog', { name: 'Undo this import?' })
+    expect(dialog).toHaveTextContent('The 80 payments and 1 balance it added are removed.')
+    expect(dialog).not.toHaveTextContent(/columns/)
+    await userEvent.click(within(dialog).getByRole('button', { name: 'Cancel' }))
+    await userEvent.click(undo[0]) // a CSV read through Kite's saved columns
+    dialog = await screen.findByRole('dialog', { name: 'Undo this import?' })
+    expect(dialog).toHaveTextContent('Map the columns again afterwards if they were wrong.')
   })
 
   it('says which accounts a balances file touched, in the row and in the confirm', async () => {

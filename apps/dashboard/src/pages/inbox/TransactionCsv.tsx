@@ -97,6 +97,7 @@ export function TransactionCsv({ accounts, onDone }: { accounts: Account[]; onDo
             {`${preview.counts.new} new, ${preview.counts.duplicate} already imported, ${preview.counts.error} with errors`}
           </p>
           {preview.warnings?.map((w) => <p key={w} role="alert" className="text-sm text-warn">{w}</p>)}
+          {preview.balance_note && <p className="text-sm text-muted">{preview.balance_note}</p>}
           {preview.statement && (
             <p className="text-sm text-muted">
               {`Statement ${longDate(preview.statement.period_start)} to ${longDate(preview.statement.period_end)}: balance ${formatMinor(preview.statement.start_minor, accountCurrency)} at the start, ${formatMinor(preview.statement.end_minor, accountCurrency)} at the end. The end balance is recorded as the balance on ${longDate(preview.statement.period_end)}.`}

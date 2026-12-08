@@ -2,7 +2,7 @@ import clsx from 'clsx'
 import { useState } from 'react'
 import { AccountChoice, NewAccount } from '../../components/imports/CardQuestions'
 import { FileCardList } from '../../components/imports/FileCardList'
-import { cardsOf, endsLine, period, proposalLine, sourceLine } from '../../components/imports/fileCards'
+import { cardsOf, endsLine, leftOutLine, period, proposalLine, sourceLine } from '../../components/imports/fileCards'
 import { UndoImport } from '../../components/imports/UndoImport'
 import { isDemo } from '../../demo/mode'
 import { Badge, Button, Card, ErrorText } from '../../components/ui'
@@ -102,6 +102,8 @@ export function StepCheck({ s, status, undone, onUndone, onImported }: { s: Stat
               ) : (
                 f.targets.map((t, i) => {
                   const ends = endsLine(t)
+                  // What happens to its balances: a quiet line, never a reason to untick the file.
+                  const note = done ? (t.result?.status === 'imported' ? t.result.balance_note : null) : t.summary.balance_note
                   const a = adds(t)
                   const ready = readyByDefault(f)
                   return (
@@ -116,11 +118,12 @@ export function StepCheck({ s, status, undone, onUndone, onImported }: { s: Stat
                             {w}
                           </p>
                         ))}
+                        {note && <p className="text-small text-muted">{note}</p>}
                         {t.error && <ErrorText>{t.error}</ErrorText>}
                       </div>
                       <p className="col-start-2 text-sm font-semibold text-ink medium:col-start-auto">
                         {done ? (
-                          t.result?.status === 'imported' ? (wasUndone(t) ? 'Import undone' : `${t.result.added} added`) : t.result?.status === 'nothing new' ? 'Nothing new' : t.result ? `${t.result.status}: ${t.result.message}` : 'Not imported'
+                          t.result?.status === 'imported' ? (wasUndone(t) ? 'Import undone' : `${t.result.added} added`) : t.result?.status === 'nothing new' ? 'Nothing new' : t.result ? (leftOutLine(t) ?? 'Not imported') : 'Not imported'
                         ) : t.account_id === null ? (
                           ''
                         ) : (t.summary.new ?? 0) === 0 && (t.summary.duplicate ?? 0) > 0 ? (
@@ -166,6 +169,7 @@ export function StepCheck({ s, status, undone, onUndone, onImported }: { s: Stat
         <UndoImport
           batchId={asking.t.result.batch_id}
           {...addedByTarget(asking.t)}
+          format={!!asking.t.summary.read_as}
           fileName={asking.file}
           detail={[asking.t.kind, period(asking.t), asking.t.account_name].filter(Boolean).join(' · ')}
           onCancel={() => setAsking(null)}

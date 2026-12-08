@@ -270,6 +270,25 @@ describe('Close the month: statements (moved from Inbox)', () => {
     expect(await screen.findByText('Alex Credit Card')).toBeInTheDocument()
   })
 
+  it('shows a balance note quietly and still ticks the file, and says in a sentence why it was not imported', async () => {
+    const note = 'Njord will not record balances from this file: this file has no balance column.'
+    const kite = { ...ready, key: 'kite.csv::', kind: 'Kite CSV', summary: { new: 6, duplicate: 0, error: 0, warnings: [], can_commit: true, detail: '', balances_new: 0, read_as: 'Kite', balance_note: note } }
+    const why = 'a different value (manual) is already recorded for 2026-11-30; delete it first to correct it'
+    vi.mocked(api.uploadMany)
+      .mockResolvedValueOnce({ files: [{ name: 'kite.csv', error: null, targets: [kite] }] })
+      .mockResolvedValueOnce({ files: [{ name: 'kite.csv', error: null, targets: [{ ...kite, result: { status: 'blocked', added: 0, message: why, batch_id: null, balances: 0, balances_recorded: false } }] }] })
+    renderAt(<CloseMonth />, '/inbox?step=1')
+    await userEvent.upload(await screen.findByLabelText(/Statements/), pdf('kite.csv'))
+    await userEvent.click(await screen.findByRole('button', { name: 'Check what is new' }))
+    const check = await screen.findByRole('region', { name: /Check what is new/ })
+    expect(within(check).getByText(note)).toHaveClass('text-muted')
+    expect(screen.getByRole('checkbox', { name: 'Import kite.csv' })).toBeChecked()
+    await userEvent.click(screen.getByRole('button', { name: 'Import 6 transactions' }))
+    const done = await screen.findByRole('region', { name: /What was imported/ })
+    expect(within(done).getByText('A different value (manual) is already recorded for 2026-11-30; delete it first to correct it')).toBeInTheDocument()
+    expect(done).not.toHaveTextContent(/blocked/)
+  })
+
   it('does not tick a file that looks like a copy of what is already there', async () => {
     vi.mocked(api.uploadMany).mockResolvedValueOnce({ files: [{ name: 'nov.csv', error: null, targets: [overlap] }] })
     renderAt(<CloseMonth />, '/inbox?step=1')

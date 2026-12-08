@@ -116,6 +116,7 @@ export interface TxPreview {
   can_commit: boolean; file_accounts: { value: string; count: number }[]; needs_account_choice: boolean
   statement?: { period_start: string; period_end: string; start_minor: number; end_minor: number } | null
   warnings?: string[]
+  balance_note?: string | null // what happens to the file's balances when not all are recorded; never a warning
 }
 export interface MortgagePdfPlan {
   lender: string; as_of: string; balance_minor: number; payment_minor: number; rate: string
@@ -189,9 +190,11 @@ export interface InboxTarget {
     new?: number; duplicate?: number; error?: number; warnings?: string[]; can_commit?: boolean; detail?: string
     period_start?: string; period_end?: string; end_minor?: number; currency?: string; matches?: boolean | null; balances_new?: number
     read_as?: string | null // the bank whose learned columns read this CSV
+    balance_note?: string | null // what will happen to the file's balances when not all are recorded; never a question
   }
   error: string | null
-  result?: { status: string; added: number; message: string; batch_id?: number | null; balances_recorded?: boolean }
+  // balances: what the import recorded (undoing it removes them); balance_note: why some were not
+  result?: { status: string; added: number; message: string; batch_id?: number | null; balances?: number; balances_recorded?: boolean; balance_note?: string | null }
 }
 // A CSV Njord cannot read yet: its columns, Njord's guess, and the banks whose columns it shares.
 export interface FormatNeeded { header: string[]; mapping: ImportMapping; check: string[]; unplaced: string[]; banks: { id: number; bank: string }[] }
@@ -202,6 +205,7 @@ export interface InboxResult { files: InboxFile[] }
 export interface ImportRecord {
   batch_id: number; created_at: string; kind: string; file_name: string | null; accounts: string[]; period_start: string | null; period_end: string | null
   transactions: number; balances: number; undone_at: string | null
+  format?: boolean // read through a saved format: its columns can be mapped again after undoing it
 }
 
 // ---- Markets ----

@@ -64,7 +64,20 @@ export function period(t: InboxTarget): string {
     const b = dayMonth(s.period_end)
     return a.split(' ')[1] === b.split(' ')[1] ? `${a.split(' ')[0]} to ${b}` : `${a} to ${b}`
   }
-  return s.detail ?? ''
+  return '' // a CSV export has no period of its own; its detail, when it has one, is why it is left out
+}
+
+const sentence = (text: string) => text.charAt(0).toUpperCase() + text.slice(1)
+
+// Why a card is left out, in a sentence: an account's own error, nothing new, what stopped the
+// import, rows that cannot be read (the server's detail names the first). Never a raw status.
+export function leftOutLine(t: InboxTarget): string | null {
+  const s = t.summary
+  const r = t.result
+  if (r?.status === 'nothing new' || (!r && !t.error && (s.new ?? 0) === 0 && s.can_commit)) return 'Nothing new: everything in this file is already in.'
+  const unreadable = (s.error ?? 0) > 0 && !/mortgage/i.test(t.kind) && s.detail ? s.detail : null
+  const why = t.error ?? (r?.message || null) ?? unreadable ?? (s.warnings ?? [])[0] ?? null
+  return why ? sentence(why) : null
 }
 export const sourceLine = (t: InboxTarget, file: string) => [t.kind, period(t)].filter(Boolean).join(', ') + `. ${file}`
 

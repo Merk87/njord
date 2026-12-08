@@ -140,7 +140,7 @@ export function CreateAccountSheet({
                 setInstitution(e.target.value)
                 setNameError(null)
               }}
-              maxLength={120}
+              maxLength={100} // an institution's name, as the server keeps it
             />
           </Field>
           <Field label="Currency" fromFile={currency === proposal.currency}>

@@ -1,10 +1,10 @@
 import clsx from 'clsx'
 import { isDemo } from '../../demo/mode'
-import { plural } from '../../pages/inbox/useStatements'
+import { addedByTarget, plural } from '../../pages/inbox/useStatements'
 import type { InboxFile, InboxTarget } from '../../types'
 import { Button } from '../ui'
 import { AccountChoice, NewAccount, NotThisAccount, UnknownCsv } from './CardQuestions'
-import { endsLine, kindOf, period, proposalDetail, type Card, type CardState } from './fileCards'
+import { endsLine, kindOf, leftOutLine, period, proposalDetail, type Card, type CardState } from './fileCards'
 
 // What a card does with its file. The cards do not fetch anything: the page that holds them does.
 export interface CardActions {
@@ -82,7 +82,8 @@ function Check() {
 
 const lower = (text: string) => text.charAt(0).toLowerCase() + text.slice(1)
 
-// The words under the title: the period, what is new, how the statement ends, which bank's columns read it.
+// The words under the title: the period, what is new, how the statement ends, which bank's columns
+// read it, and what happens to its balances (a quiet line: it never makes the card a question).
 function Details({ t, state, main = true }: { t: InboxTarget; state: CardState; main?: boolean }) {
   const s = t.summary
   const ends = endsLine(t)
@@ -91,7 +92,10 @@ function Details({ t, state, main = true }: { t: InboxTarget; state: CardState; 
     state === 'ready' || state === 'review'
       ? [s.new ? `${s.new} new` : null, s.duplicate ? `${s.duplicate} already in` : null].filter(Boolean).join(', ')
       : ''
-  const read = [s.read_as ? `Read as a ${s.read_as} CSV` : null, result?.status === 'imported' && result.added > 0 && result.balances_recorded === false && (s.read_as || /CSV/i.test(t.kind)) ? 'Njord found no running balance, so no balances were recorded' : null].filter(Boolean)
+  // After the import, what the import said; before it, what it will do (for a file that will go in).
+  const balanceNote = result ? (result.status === 'imported' ? result.balance_note : null) : state === 'ready' || state === 'review' ? s.balance_note : null
+  const noRunningBalance = result?.status === 'imported' && result.added > 0 && result.balances_recorded === false && !balanceNote && (s.read_as || /CSV/i.test(t.kind))
+  const read = [s.read_as ? `Read as a ${s.read_as} CSV` : null, noRunningBalance ? 'Njord found no running balance, so no balances were recorded' : null].filter(Boolean)
   const mid = [period(t), counts].filter(Boolean)
   return (
     <>
@@ -115,6 +119,7 @@ function Details({ t, state, main = true }: { t: InboxTarget; state: CardState; 
         </p>
       )}
       {read.length > 0 && <p className="text-small text-muted">{read.join(' · ')}</p>}
+      {balanceNote && <p className="text-small text-muted">{balanceNote}</p>}
       {(s.warnings ?? []).map((w) => (
         <p key={w} role="status" className="text-small text-warn">
           {w}
@@ -124,12 +129,10 @@ function Details({ t, state, main = true }: { t: InboxTarget; state: CardState; 
   )
 }
 
+// What the import added, as the import says (the same counts the Undo confirm repeats).
 const addedLine = (t: InboxTarget) => {
-  const r = t.result
-  const mortgage = /mortgage/i.test(t.kind)
-  const tx = r?.status === 'imported' && !mortgage ? r.added : 0
-  const bal = r?.status === 'imported' ? (mortgage ? r.added : (t.summary.balances_new ?? 0)) : 0
-  return { tx, bal }
+  const added = addedByTarget(t)
+  return { tx: added.transactions, bal: added.balances }
 }
 
 // A warned account (it looks like a copy of what is already in) is waved through for the whole
@@ -182,9 +185,8 @@ export function FileCard({ card, variant, held, actions }: { card: Card; variant
   } else {
     title = t.account_name ?? file.name
     sub = bank ?? t.kind
-    if (state === 'left-out') line = t.error ?? ((t.summary.new ?? 0) === 0 && t.summary.can_commit ? 'Nothing new: everything in this file is already in.' : ((t.summary.warnings ?? [])[0] ?? t.summary.detail ?? null))
+    if (state === 'left-out') line = leftOutLine(t)
   }
-  if (state === 'left-out' && t?.result) line = t.result.status === 'nothing new' ? 'Nothing new: everything in this file is already in.' : `${t.result.status}: ${t.result.message}`
 
   const added = t && done ? addedLine(t) : null
   const addedText = added ? [added.tx > 0 ? `${plural(added.tx, 'payment')} added` : null, added.bal > 0 ? plural(added.bal, 'balance') : null].filter(Boolean).join(', ') || 'Nothing added' : ''

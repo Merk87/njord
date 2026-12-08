@@ -28,7 +28,7 @@ function period(r: ImportRecord): string {
 export function ImportsList({ accountId, accountName, onChanged }: { accountId: number; accountName: string; onChanged?: () => void }) {
   const imports = useApi<ImportRecord[]>(`/accounts/${accountId}/imports`)
   const [asking, setAsking] = useState<ImportRecord | null>(null)
-  const [undone, setUndone] = useState<{ id: number; removed: Removed } | null>(null)
+  const [undone, setUndone] = useState<{ id: number; removed: Removed; format: boolean } | null>(null)
   const list = Array.isArray(imports.data) ? imports.data : []
   if (imports.error && list.length === 0) return isDemo() ? null : <ErrorText>{imports.error}</ErrorText>
   if (list.length === 0) return null
@@ -37,7 +37,7 @@ export function ImportsList({ accountId, accountName, onChanged }: { accountId: 
     <Card title="Imports" subtitle="What each file added, newest first">
       {shown && (
         <p role="status" className="mb-3 rounded-control bg-surface-2 px-4 py-2.5 text-sm text-ink">
-          <strong className="font-semibold">Import undone.</strong> {count(shown.removed.transactions, 'payment')} and {count(shown.removed.balances, 'balance')} removed. Add the file again, or show Njord the columns again if they were wrong.
+          <strong className="font-semibold">Import undone.</strong> {count(shown.removed.transactions, 'payment')} and {count(shown.removed.balances, 'balance')} removed. {shown.format ? 'Add the file again, or show Njord the columns again if they were wrong.' : 'Add the file again to import it.'}
         </p>
       )}
       <ul className="divide-y divide-line">
@@ -69,13 +69,14 @@ export function ImportsList({ accountId, accountName, onChanged }: { accountId: 
           balances={asking.balances}
           fileName={asking.file_name ?? undefined}
           accounts={asking.accounts}
+          format={asking.format ?? false}
           detail={[asking.kind, period(asking), accountName].filter(Boolean).join(' · ')}
           onCancel={() => {
             setAsking(null)
             imports.reload() // a 409 means it was undone elsewhere: show it so
           }}
           onDone={(removed) => {
-            setUndone({ id: asking.batch_id, removed })
+            setUndone({ id: asking.batch_id, removed, format: asking.format ?? false })
             setAsking(null)
             imports.reload()
             onChanged?.()
