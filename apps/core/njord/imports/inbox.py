@@ -9,7 +9,8 @@ A CSV no built-in reader knows is read through the format saved for its bank's c
 no saved format reads comes back with Njord's guess of its columns (`format_needed`), and one whose
 columns several banks share asks which bank it is. A file read through a format that names no
 account of its own goes to an account by itself only while every earlier file of that format went
-to that one account; otherwise it asks, the account of the format's latest import preselected.
+to that one account and it is still open (`matched_by: "format"`); otherwise it asks, the open
+account of the format's latest import preselected.
 """
 
 import json
@@ -61,14 +62,18 @@ class Target:
     profile: str = "auto"  # "format:<id>" when a saved format reads the file
     read_as: str | None = None  # the bank whose saved format read the file
     suggested: int | None = None  # the account to preselect when the file asks
+    matched_by: str | None = None  # "format" when the format's history chose the account
 
 
 @dataclass(frozen=True)
 class Served:
     """What a saved format's earlier imports say about the account a file of it belongs to."""
 
-    accounts: frozenset[int]  # the accounts holding payments read with the format
-    latest: int | None  # the account of the format's most recent import that was not undone
+    # The one account holding payments read with the format (closed accounts counted too), when
+    # there is exactly one and it is still open: a file of the format goes there by itself.
+    only: int | None
+    # The open account of the format's most recent import that was not undone: preselected.
+    latest: int | None
 
 
 def _at(
@@ -215,23 +220,28 @@ def _format_parser(format_id: int) -> str:
 
 def _served(db: Session, format_id: int) -> Served:
     parser = _format_parser(format_id)
-    accounts = db.scalars(
-        select(BankTransaction.account_id)
+    # Every account the format served counts, closed ones too: a closed Alex and an open Sam are
+    # two accounts, so the file asks rather than going to Sam's by itself.
+    accounts = db.execute(
+        select(BankTransaction.account_id, Account.status)
         .join(ImportBatch, ImportBatch.id == BankTransaction.import_batch_id)
+        .join(Account, Account.id == BankTransaction.account_id)
         .where(ImportBatch.parser == parser)
         .distinct()
-    )
+    ).all()
+    only = accounts[0][0] if len(accounts) == 1 and accounts[0][1] == "active" else None
     latest = db.scalar(
         select(ImportBatch.account_id)
+        .join(Account, Account.id == ImportBatch.account_id)
         .where(
             ImportBatch.parser == parser,
             ImportBatch.status != "undone",
-            ImportBatch.account_id.is_not(None),
+            Account.status == "active",
         )
         .order_by(ImportBatch.id.desc())
         .limit(1)
     )
-    return Served(frozenset(accounts), latest)
+    return Served(only, latest)
 
 
 def _format_targets(
@@ -248,6 +258,12 @@ def _format_targets(
         raise ImportFormatError("unknown format")
     bank, kind = found.bank, f"{found.bank} CSV"
     currency = json.loads(found.mapping).get("currency") or "GBP"
+    # The format's earlier imports, read the first time the request meets the format, before any
+    # of its files is committed: so a commit does what its preview showed, whichever file of the
+    # format (with an identifier or without) comes first.
+    if found.id not in served:
+        served[found.id] = _served(db, found.id)
+    history = served[found.id]
     if refs:
         # The file names its accounts: each is matched by its own identifier, as for any bank.
         out = []
@@ -257,17 +273,15 @@ def _format_targets(
             t.profile, t.read_as, t.currency = profile, bank, currency
             out.append(t)
         return out
-    # No identifier of its own: the person's answer, else the format's only account so far.
-    # Earlier imports are read once per request, so a commit does what its preview showed.
-    if found.id not in served:
-        served[found.id] = _served(db, found.id)
-    history = served[found.id]
+    # No identifier of its own: the person's answer, else the format's only (open) account so far.
     key = f"{name}::"
     account = db.get(Account, int(assignments[key])) if assignments.get(key) else None
-    if account is None and len(history.accounts) == 1:
-        account = db.get(Account, next(iter(history.accounts)))
+    matched_by = None
+    if account is None and history.only is not None:
+        account, matched_by = db.get(Account, history.only), "format"
     t = Target(key, kind, None, account, profile=profile, read_as=bank, currency=currency)
     t.suggested = history.latest if account is None else None
+    t.matched_by = matched_by if account is not None else None
     return [t]
 
 
@@ -515,6 +529,9 @@ def process(
                 "file_account": t.ref,
                 "account_id": t.account.id if t.account else None,
                 "account_name": t.account.name if t.account else None,
+                # "format" when only the format's history chose the account (no identifier, no
+                # answer): the card can offer another account.
+                "matched_by": t.matched_by,
                 "proposal": propose(db, t),
                 "suggested_account_id": t.suggested,
                 "choices": [],  # filled in below, once for every target

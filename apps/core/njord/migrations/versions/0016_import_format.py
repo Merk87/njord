@@ -26,6 +26,8 @@ def upgrade() -> None:
         sa.Column("created_by", sa.Integer(), nullable=True),
         sa.PrimaryKeyConstraint("id"),
         sa.UniqueConstraint("bank", "header_key"),
+        # Batches name a format by id ("tx_format:<id>/1"): a deleted format's id is never reused.
+        sqlite_autoincrement=True,
     )
     op.create_index("ix_import_format_header_key", "import_format", ["header_key"])
 

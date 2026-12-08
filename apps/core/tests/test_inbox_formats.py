@@ -217,10 +217,11 @@ def test_two_people_one_format_always_asks(client):
     # The format has served only Alex's account, so Sam's file would go there: the card says so,
     # and the person's answer wins.
     t = target(post(client, "preview", [("sam.csv", SAM_NOV)]).json(), "sam.csv")
-    assert t["account_id"] == alex["id"]
+    assert t["account_id"] == alex["id"] and t["matched_by"] == "format"  # R15: it says so
     done = post(client, "commit", [("sam.csv", SAM_NOV)], {"sam.csv::": sam["id"]}).json()
     t = target(done, "sam.csv")
     assert t["account_id"] == sam["id"] and t["result"]["status"] == "imported"
+    assert t["matched_by"] is None
     assert (payments(client, alex["id"]), payments(client, sam["id"])) == (6, 3)
     # Now the format has served two accounts: every later file asks, the latest preselected.
     t = target(post(client, "preview", [("dec.csv", DEC)]).json(), "dec.csv")
@@ -285,6 +286,89 @@ def test_a_format_file_with_its_own_account_column_matches_by_it(client):
     other = found["40-11-22 55552290"]
     assert other["account_id"] is None and other["suggested_account_id"] is None
     assert other["result"]["status"] == "needs account"
+
+
+def test_a_file_naming_its_account_does_not_answer_for_a_blank_file_of_its_format(client):
+    kite = make_account(client, "Kite Current", currency="EUR")
+    save_format(client, KITE_ACCOUNTS, KITE, "Kite")
+    named = b"Date,Account,Description,Amount\n03/11/2026,40-11-22 33334471,Kite Cinema,-12.50\n"
+    blank = (
+        b"Date,Account,Description,Amount\n"
+        b"12/11/2026,,Corner Shop,-4.10\n"
+        b"14/11/2026,,Kite Fuel,-30.00\n"
+    )
+    files = [("a.csv", named), ("b.csv", blank)]
+    picked = {"a.csv::40-11-22 33334471": kite["id"]}
+    shown = post(client, "preview", files, picked).json()
+    assert target(shown, "b.csv")["account_id"] is None
+    done = post(client, "commit", files, picked).json()
+    assert target(done, "a.csv")["result"]["status"] == "imported"
+    blank_target = target(done, "b.csv")
+    assert blank_target["account_id"] is None  # as the preview said
+    assert blank_target["result"]["status"] == "needs account"
+    assert payments(client, kite["id"]) == 1
+
+
+def test_a_deleted_formats_id_is_never_given_to_a_new_bank(client):
+    alex = make_account(client, "Alex Current")
+    harbour = save_format(client, HARBOUR_NOV, HARBOUR, "Harbour")
+    post(client, "commit", [("alex.csv", HARBOUR_NOV)], {"alex.csv::": alex["id"]})
+    assert client.delete(f"/api/imports/formats/{harbour}").status_code == 204
+    kite = save_format(client, HARBOUR_NOV, HARBOUR, "Kite")
+    assert kite != harbour
+    t = target(post(client, "preview", [("dec.csv", DEC)]).json(), "dec.csv")
+    assert t["summary"]["read_as"] == "Kite"
+    assert t["account_id"] is None and t["suggested_account_id"] is None  # Kite's first file
+    listed = {f["bank"]: f for f in client.get("/api/imports/formats").json()}
+    assert listed["Kite"]["used"]["files"] == 0
+
+
+def test_a_closed_account_is_never_chosen_by_itself(client):
+    old = make_account(client, "Old Joint")
+    save_format(client, HARBOUR_NOV, HARBOUR, "Harbour")
+    post(client, "commit", [("nov.csv", HARBOUR_NOV)], {"nov.csv::": old["id"]})
+    assert client.post(f"/api/accounts/{old['id']}/close", json={"on": "2026-11-30"}).is_success
+    t = target(post(client, "preview", [("dec.csv", DEC)]).json(), "dec.csv")
+    assert t["account_id"] is None and t["suggested_account_id"] is None
+    done = post(client, "commit", [("dec.csv", DEC)]).json()
+    assert target(done, "dec.csv")["result"]["status"] == "needs account"
+    assert payments(client, old["id"]) == 6
+
+
+def test_a_closed_account_still_counts_among_those_a_format_served(client):
+    alex_id, sam_id = members(client)
+    alex = owned_by(client, "Alex Current", alex_id)
+    sam = owned_by(client, "Sam Current", sam_id)
+    save_format(client, HARBOUR_NOV, HARBOUR, "Harbour")
+    post(client, "commit", [("sam.csv", SAM_NOV)], {"sam.csv::": sam["id"]})
+    post(client, "commit", [("alex.csv", HARBOUR_NOV)], {"alex.csv::": alex["id"]})
+    assert client.post(f"/api/accounts/{alex['id']}/close", json={"on": "2026-11-30"}).is_success
+    t = target(post(client, "preview", [("dec.csv", DEC)]).json(), "dec.csv")
+    # Two accounts were served, one since closed: it still asks, and never picks Sam's by itself.
+    # The latest import into an account still open (Sam's; Alex's came later) is preselected.
+    assert t["account_id"] is None and t["suggested_account_id"] == sam["id"]
+
+
+def test_a_target_says_when_the_format_chose_its_account(client):
+    alex = make_account(client, "Alex Current")
+    pay = make_account(client, "Barclays Pay")
+    save_format(client, HARBOUR_NOV, HARBOUR, "Harbour")
+    done = post(client, "commit", [("nov.csv", HARBOUR_NOV)], {"nov.csv::": alex["id"]}).json()
+    assert target(done, "nov.csv")["matched_by"] is None  # the person chose it
+    key = target(post(client, "preview", [("b.csv", BARCLAYS_CSV.encode())]).json(), "b.csv")["key"]
+    post(client, "commit", [("b.csv", BARCLAYS_CSV.encode())], {key: pay["id"]})
+    files = [("dec.csv", DEC), ("b.csv", BARCLAYS_CSV.encode()), ("y.csv", YONDER.encode())]
+    body = post(client, "preview", files).json()
+    by_format = target(body, "dec.csv")
+    assert by_format["account_id"] == alex["id"] and by_format["matched_by"] == "format"
+    by_ref = target(body, "b.csv")
+    assert by_ref["account_id"] == pay["id"] and by_ref["matched_by"] is None
+    assert target(body, "y.csv")["account_id"] is None  # no Yonder card: no account at all
+    assert target(body, "y.csv")["matched_by"] is None
+    assigned = target(
+        post(client, "preview", [("dec.csv", DEC)], {"dec.csv::": alex["id"]}).json(), "dec.csv"
+    )
+    assert assigned["account_id"] == alex["id"] and assigned["matched_by"] is None
 
 
 # --- the account choices ----------------------------------------------------------------------

@@ -386,6 +386,9 @@ class ImportFormat(Base):
     __table_args__ = (
         UniqueConstraint("bank", "header_key"),
         Index("ix_import_format_header_key", "header_key"),
+        # Import batches name the format that read them by id ("tx_format:<id>/1"), so a deleted
+        # format's id is never given to another bank's.
+        {"sqlite_autoincrement": True},
     )
     id: Mapped[int] = mapped_column(Integer, primary_key=True)
     bank: Mapped[str] = mapped_column(String(120))
