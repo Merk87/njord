@@ -13,12 +13,12 @@ import { ImportsList } from './ImportsList'
 import { UndoImport } from './UndoImport'
 
 const rec = (batch_id: number, extra: Partial<ImportRecord> = {}): ImportRecord => ({
-  batch_id, created_at: '2026-12-08T11:20:00', kind: 'Kite CSV', file_name: 'kite-transactions.csv', period_start: '2026-11-01', period_end: '2026-11-30', transactions: 84, balances: 29, undone_at: null, ...extra,
+  batch_id, created_at: '2026-12-08T11:20:00', kind: 'Kite CSV', file_name: 'kite-transactions.csv', accounts: ['Sam Current'], period_start: '2026-11-01', period_end: '2026-11-30', transactions: 84, balances: 29, undone_at: null, ...extra,
 })
 const imports = [
   rec(12),
   rec(11, { created_at: '2026-11-08T19:05:00', period_start: '2026-10-01', period_end: '2026-10-31', transactions: 77, balances: 27 }),
-  rec(10, { created_at: '2026-10-06T08:47:00', kind: 'Kite statement', file_name: null, period_start: '2026-09-01', period_end: '2026-09-30', transactions: 80, balances: 1 }),
+  rec(10, { created_at: '2026-10-06T08:47:00', kind: 'Kite statement', file_name: null, accounts: ['Sam Current'], period_start: '2026-09-01', period_end: '2026-09-30', transactions: 80, balances: 1 }),
 ]
 
 beforeEach(() => {
@@ -74,6 +74,36 @@ describe('ImportsList', () => {
     expect(within(rows[0]).queryByRole('button')).not.toBeInTheDocument()
     expect(rows[0]).toHaveTextContent('Removed: 84 payments, 29 balances')
     expect(within(rows[1]).getByRole('button', { name: /^Undo/ })).toBeInTheDocument()
+  })
+
+  it('says which accounts a balances file touched, in the row and in the confirm', async () => {
+    const three = ['Joint Savings', 'Kite Card', 'Sam Current']
+    vi.mocked(api.get).mockResolvedValue([rec(30, { kind: 'Balances CSV', file_name: 'balances.csv', transactions: 0, balances: 9, accounts: three }), imports[1]])
+    show()
+    const rows = await screen.findAllByRole('listitem')
+    expect(rows[0]).toHaveTextContent('Balances for Joint Savings, Kite Card and Sam Current')
+    expect(rows[1]).not.toHaveTextContent('Balances for')
+    await userEvent.click(within(rows[0]).getByRole('button', { name: /^Undo/ }))
+    const dialog = await screen.findByRole('dialog')
+    expect(dialog).toHaveTextContent('It added to 3 accounts: Joint Savings, Kite Card and Sam Current. Undoing removes them from all three.')
+    expect(dialog).toHaveTextContent('The 9 balances it added are removed.')
+  })
+
+  it('says both, never "all two", for an import into two accounts', async () => {
+    vi.mocked(api.get).mockResolvedValue([rec(31, { kind: 'Balances CSV', accounts: ['Joint Savings', 'Sam Current'] })])
+    show()
+    await userEvent.click(await screen.findByRole('button', { name: /^Undo/ }))
+    const dialog = await screen.findByRole('dialog')
+    expect(dialog).toHaveTextContent('It added to 2 accounts: Joint Savings and Sam Current. Undoing removes them from both.')
+    expect(dialog).not.toHaveTextContent('all two')
+  })
+
+  it('says nothing about accounts for an import into one', async () => {
+    show()
+    await userEvent.click((await screen.findAllByRole('button', { name: /^Undo/ }))[0])
+    const dialog = await screen.findByRole('dialog')
+    expect(dialog).not.toHaveTextContent('It added to')
+    expect(screen.getAllByRole('listitem')[0]).not.toHaveTextContent('Balances for')
   })
 
   it('leaves everything as it was on Cancel', async () => {

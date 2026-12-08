@@ -13,6 +13,18 @@ export function removedLine({ transactions, balances }: Removed): string {
   return `The ${body} it added ${transactions + balances === 1 ? 'is' : 'are'} removed.`
 }
 
+const list = new Intl.ListFormat('en-GB', { style: 'long', type: 'conjunction' })
+// "Joint Savings, Kite Card and Sam Current"
+export const nameList = (names: string[]) => list.format(names)
+const WORDS = ['', 'one', 'two', 'three', 'four', 'five', 'six', 'seven', 'eight', 'nine', 'ten']
+
+// "It added to 3 accounts: A, B and C. Undoing removes them from all three." Only when it was several.
+export function accountsLine(accounts: string[]): string | null {
+  if (accounts.length < 2) return null
+  const n = accounts.length
+  return `It added to ${n} accounts: ${nameList(accounts)}. Undoing removes them from ${n === 2 ? 'both' : `all ${WORDS[n] || n}`}.`
+}
+
 // Confirms undoing one import: it repeats exactly what goes (and which file, when known), and the
 // one filled button is the destructive one. `onDone` gets the counts the server says it removed.
 export function UndoImport({
@@ -21,6 +33,7 @@ export function UndoImport({
   balances,
   fileName,
   detail,
+  accounts = [],
   onDone,
   onCancel,
   onAlreadyUndone,
@@ -30,6 +43,7 @@ export function UndoImport({
   balances: number
   fileName?: string
   detail?: string
+  accounts?: string[] // every account the import touched; named when there are several
   onDone: (removed: Removed) => void
   onCancel: () => void
   onAlreadyUndone?: () => void // given: a 409 (undone elsewhere) closes the dialog through this instead of showing the error
@@ -59,6 +73,7 @@ export function UndoImport({
           {detail}
         </p>
       )}
+      {accountsLine(accounts) && <p className="mt-3 text-sm text-ink">{accountsLine(accounts)}</p>}
       {error && (
         <div className="mt-3">
           <ErrorText>{error}</ErrorText>
