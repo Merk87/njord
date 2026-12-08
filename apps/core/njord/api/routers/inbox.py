@@ -31,21 +31,35 @@ def _read(files: list[UploadFile]) -> list[tuple[str, bytes]]:
 def preview(
     files: list[UploadFile],
     assignments: str = Form(default="{}"),
+    formats: str = Form(default="{}"),
     _: AuthContext = Depends(csrf_protected),
     db: Session = Depends(get_db),
 ):
-    return inbox.process(db, _read(files), inbox.parse_assignments(assignments), False, None)
+    return inbox.process(
+        db,
+        _read(files),
+        inbox.parse_assignments(assignments),
+        False,
+        None,
+        inbox.parse_formats(formats),
+    )
 
 
 @router.post("/commit")
 def commit(
     files: list[UploadFile],
     assignments: str = Form(default="{}"),
+    formats: str = Form(default="{}"),
     ctx: AuthContext = Depends(csrf_protected),
     db: Session = Depends(get_db),
 ):
     result = inbox.process(
-        db, _read(files), inbox.parse_assignments(assignments), True, ctx.user.id
+        db,
+        _read(files),
+        inbox.parse_assignments(assignments),
+        True,
+        ctx.user.id,
+        inbox.parse_formats(formats),
     )
     db.commit()
     return result

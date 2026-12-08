@@ -98,6 +98,8 @@ def test_choices_list_every_active_account_bank_first(client):
         "id": pay["id"],
         "name": "Barclays Pay",
         "institution": "Bank Barclays Pay",
+        "owners": [_members(client)[0]],  # R5: who owns it and its last four digits
+        "last4": None,
     }
 
 

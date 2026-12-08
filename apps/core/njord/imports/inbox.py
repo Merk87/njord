@@ -4,6 +4,12 @@ An account is recognised by the bank's own identifier remembered from its first 
 code and number, or "Revolut GBP"); a first file from an unknown account asks which account it is
 and remembers the answer. Mortgage summaries go to the mortgage at that lender, a Yonder CSV to
 the Yonder card. Nothing is guessed when there is more than one candidate.
+
+A CSV no built-in reader knows is read through the format saved for its bank's columns. One that
+no saved format reads comes back with Njord's guess of its columns (`format_needed`), and one whose
+columns several banks share asks which bank it is. A file read through a format that names no
+account of its own goes to an account by itself only while every earlier file of that format went
+to that one account; otherwise it asks, the account of the format's latest import preselected.
 """
 
 import json
@@ -20,16 +26,25 @@ from njord.accounts.types import ACCOUNT_TYPES
 from njord.documents.pdf_text import read_pages
 from njord.imports import transactions as tx_import
 from njord.imports.barclays_statement import parse_statement
+from njord.imports.formats import guess_mapping
 from njord.imports.mortgage_pdf import MortgageDoc, parse_mortgage
 from njord.imports.revolut_statement import is_revolut, parse_revolut
 from njord.imports.snapshot_csv import ImportBlocked, ImportFormatError
 from njord.ledger.snapshots import SnapshotConflict
-from njord.models import Account, Institution
+from njord.models import (
+    Account,
+    AccountOwner,
+    BankTransaction,
+    ImportBatch,
+    ImportFormat,
+    Institution,
+)
 from njord.mortgage import pdf_import
 from njord.security.audit import record_audit
 
 MAX_FILES = 100
 MAX_TOTAL_BYTES = 60_000_000
+MAX_FORMAT_ID = 2**63 - 1  # the largest id SQLite stores
 LENDER_WORDS = {"barclays": "barclays", "lloyds": "lloyds"}
 
 
@@ -43,6 +58,17 @@ class Target:
     use_file_account: bool = False
     mortgage: MortgageDoc | None = None
     currency: str | None = None
+    profile: str = "auto"  # "format:<id>" when a saved format reads the file
+    read_as: str | None = None  # the bank whose saved format read the file
+    suggested: int | None = None  # the account to preselect when the file asks
+
+
+@dataclass(frozen=True)
+class Served:
+    """What a saved format's earlier imports say about the account a file of it belongs to."""
+
+    accounts: frozenset[int]  # the accounts holding payments read with the format
+    latest: int | None  # the account of the format's most recent import that was not undone
 
 
 def _at(
@@ -64,6 +90,8 @@ def _at(
 
 def _bank(t: Target) -> str:
     """The institution a file says it comes from."""
+    if t.read_as:
+        return t.read_as
     if t.kind == "Revolut statement":
         return "Revolut"
     if t.kind == "Yonder CSV":
@@ -76,6 +104,12 @@ def _bank(t: Target) -> str:
 def _last_four(ref: str | None) -> str | None:
     digits = re.sub(r"\D", "", ref.split()[-1]) if ref and ref.split() else ""
     return digits[-4:] or None
+
+
+def _last4(ref: str | None) -> str | None:
+    """The last four digits of an account's bank reference, when it has at least four."""
+    digits = re.sub(r"\D", "", ref or "")
+    return digits[-4:] if len(digits) >= 4 else None
 
 
 def _unique_name(db: Session, institution: str, base: str) -> str:
@@ -97,7 +131,8 @@ def propose(db: Session, t: Target) -> dict | None:
     if t.account is not None:
         return None
     bank = _bank(t)
-    currency, kind, ref = "GBP", "current", t.ref
+    # A saved format says its currency; a bank reference is kept as an account stores it.
+    currency, kind, ref = t.currency or "GBP", "current", t.ref[:40] if t.ref else None
     if t.kind == "Revolut statement":
         # "Revolut GBP" names a currency, not an account or a person: it is never stored.
         currency, base, ref = t.currency or "GBP", t.ref or "Revolut", None
@@ -117,17 +152,43 @@ def propose(db: Session, t: Target) -> dict | None:
     }
 
 
-def _choices(db: Session, t: Target) -> list[dict]:
-    """Every active account, the file's bank first."""
-    word = _bank(t).lower()
+def _fill_choices(db: Session, asking: list[tuple[dict, str]]) -> None:
+    """Give each target (its item and the bank its file says) every active account, that bank's
+    first, with who owns each and its last four digits. Two queries, however many targets."""
+    if not asking:
+        return
     rows = db.execute(
         select(Account, Institution.name)
         .join(Institution, Institution.id == Account.institution_id)
         .where(Account.status == "active")
         .order_by(Account.id)
     ).all()
-    rows.sort(key=lambda r: not (word in r[1].lower() or word in r[0].name.lower()))
-    return [{"id": a.id, "name": a.name, "institution": inst} for a, inst in rows]
+    owners: dict[int, list[int]] = {}
+    for account_id, member_id in db.execute(
+        select(AccountOwner.account_id, AccountOwner.member_id)
+        .join(Account, Account.id == AccountOwner.account_id)
+        .where(Account.status == "active")
+        .order_by(AccountOwner.member_id)
+    ):
+        owners.setdefault(account_id, []).append(member_id)
+    every = [
+        (
+            {
+                "id": a.id,
+                "name": a.name,
+                "institution": inst,
+                "owners": owners.get(a.id, []),
+                "last4": _last4(a.source_ref),
+            },
+            inst.lower(),
+            a.name.lower(),
+        )
+        for a, inst in rows
+    ]
+    for item, bank in asking:
+        word = bank.lower()
+        ordered = sorted(every, key=lambda c: not (word in c[1] or word in c[2]))
+        item["choices"] = [choice for choice, _, _ in ordered]
 
 
 def _by_ref(db: Session, ref: str) -> Account | None:
@@ -147,7 +208,77 @@ def _resolve(
     return Target(key, kind, ref, account, candidates)
 
 
-def _targets(db: Session, name: str, data: bytes, assignments: dict) -> list[Target]:
+def _format_parser(format_id: int) -> str:
+    """The parser an import batch records for a file read through a saved format."""
+    return f"tx_{tx_import.FORMAT_PREFIX}{format_id}/1"
+
+
+def _served(db: Session, format_id: int) -> Served:
+    parser = _format_parser(format_id)
+    accounts = db.scalars(
+        select(BankTransaction.account_id)
+        .join(ImportBatch, ImportBatch.id == BankTransaction.import_batch_id)
+        .where(ImportBatch.parser == parser)
+        .distinct()
+    )
+    latest = db.scalar(
+        select(ImportBatch.account_id)
+        .where(
+            ImportBatch.parser == parser,
+            ImportBatch.status != "undone",
+            ImportBatch.account_id.is_not(None),
+        )
+        .order_by(ImportBatch.id.desc())
+        .limit(1)
+    )
+    return Served(frozenset(accounts), latest)
+
+
+def _format_targets(
+    db: Session,
+    name: str,
+    profile: str,
+    refs: list[str],
+    assignments: dict,
+    served: dict[int, Served],
+) -> list[Target]:
+    """The targets of a CSV read through a saved format (`profile` is "format:<id>")."""
+    found = db.get(ImportFormat, int(profile.removeprefix(tx_import.FORMAT_PREFIX)))
+    if found is None:  # `file_refs` has just read the file with it, so it is there
+        raise ImportFormatError("unknown format")
+    bank, kind = found.bank, f"{found.bank} CSV"
+    currency = json.loads(found.mapping).get("currency") or "GBP"
+    if refs:
+        # The file names its accounts: each is matched by its own identifier, as for any bank.
+        out = []
+        for ref in refs:
+            t = _resolve(db, f"{name}::{ref}", kind, ref, [], assignments)
+            t.use_file_account = len(refs) > 1
+            t.profile, t.read_as, t.currency = profile, bank, currency
+            out.append(t)
+        return out
+    # No identifier of its own: the person's answer, else the format's only account so far.
+    # Earlier imports are read once per request, so a commit does what its preview showed.
+    if found.id not in served:
+        served[found.id] = _served(db, found.id)
+    history = served[found.id]
+    key = f"{name}::"
+    account = db.get(Account, int(assignments[key])) if assignments.get(key) else None
+    if account is None and len(history.accounts) == 1:
+        account = db.get(Account, next(iter(history.accounts)))
+    t = Target(key, kind, None, account, profile=profile, read_as=bank, currency=currency)
+    t.suggested = history.latest if account is None else None
+    return [t]
+
+
+def _targets(
+    db: Session,
+    name: str,
+    data: bytes,
+    assignments: dict,
+    format_id: int | None = None,
+    served: dict[int, Served] | None = None,
+) -> list[Target]:
     if data.startswith(b"%PDF-"):
         pages = read_pages(data)
         if is_revolut(pages):
@@ -196,7 +327,13 @@ def _targets(db: Session, name: str, data: bytes, assignments: dict) -> list[Tar
                 assignments,
             )
         ]
-    profile, refs = tx_import.file_refs(data)
+    if format_id is not None and not 0 < format_id <= MAX_FORMAT_ID:
+        raise ImportFormatError("unknown format")
+    profile, refs = tx_import.file_refs(data, db, format_id)
+    if profile.startswith(tx_import.FORMAT_PREFIX):
+        return _format_targets(
+            db, name, profile, refs, assignments, served if served is not None else {}
+        )
     if profile == "yonder":
         return [
             _resolve(
@@ -245,7 +382,9 @@ def _summary(db: Session, data: bytes, t: Target) -> dict:
             "matches": None,  # a summary lists no payments to check against
             "balances_new": len(plan.new_snapshots),
         }
-    pre = tx_import.preview(db, data, t.account.id, "auto", t.ref if t.use_file_account else None)
+    pre = tx_import.preview(
+        db, data, t.account.id, t.profile, t.ref if t.use_file_account else None
+    )
     stmt = pre.statement
     return {
         "new": pre.counts["new"],
@@ -266,46 +405,108 @@ def _summary(db: Session, data: bytes, t: Target) -> dict:
     }
 
 
-def _commit(db: Session, data: bytes, t: Target, actor: int | None, name: str | None) -> dict:
+def _result(
+    status: str,
+    added: int,
+    message: str,
+    batch_id: int | None = None,
+    balances_recorded: bool = False,
+) -> dict:
+    return {
+        "status": status,
+        "added": added,
+        "message": message,
+        "batch_id": batch_id,
+        "balances_recorded": balances_recorded,
+    }
+
+
+def _commit(
+    db: Session,
+    data: bytes,
+    t: Target,
+    actor: int | None,
+    name: str | None,
+    balances_new: int = 0,
+) -> dict:
+    """Import one target. `balances_new` is how many balances its statement would add (the
+    preview's count); a file's running balance column counts for itself."""
     if t.account is None:
-        return {"status": "needs account", "added": 0, "message": "choose which account this is"}
+        return _result("needs account", 0, "choose which account this is")
+    batch_id = None
     try:
         with db.begin_nested():
             if t.mortgage is not None:
                 plan = pdf_import.plan_import(db, t.account.id, t.mortgage)
                 pdf_import.apply_import(db, t.account.id, plan)
-                added = len(plan.new_snapshots)
+                added = len(plan.new_snapshots)  # a summary brings balances only
+                recorded = added > 0
                 # Audited as from the mortgage's own page (transactions audit in their commit).
                 record_audit(db, actor, "mortgage.import", f"account:{t.account.id}")
             else:
-                _, added = tx_import.commit(
+                done = tx_import.commit_detailed(
                     db,
                     data,
                     t.account.id,
-                    "auto",
+                    t.profile,
                     actor,
                     t.ref if t.use_file_account else None,
                     name,
                 )
+                added, batch_id = done.added, done.batch.id
+                recorded = done.balances_recorded + balances_new > 0
     except (ImportBlocked, ImportFormatError, SnapshotConflict, AccountError) as exc:
-        return {"status": "blocked", "added": 0, "message": str(exc)}
-    return {"status": "imported" if added else "nothing new", "added": added, "message": ""}
+        return _result("blocked", 0, str(exc))
+    # The commit's warnings are the preview's, already in the target's summary.
+    return _result("imported" if added else "nothing new", added, "", batch_id, recorded)
+
+
+def _format_needed(exc: tx_import.UnknownCsv) -> dict:
+    """What the person needs to show Njord a CSV's columns, or to say which bank's it is: its
+    header, Njord's guess (as the columns sheet's preview gives it) and the banks sharing it."""
+    guess = guess_mapping(exc.csv)
+    return {
+        "header": exc.csv.header,
+        "mapping": guess.mapping.model_dump(mode="json"),
+        "check": guess.check,
+        "unplaced": guess.unplaced,
+        "banks": [{"id": f.id, "bank": f.bank} for f in exc.formats],
+    }
 
 
 def process(
-    db: Session, files: list[tuple[str, bytes]], assignments: dict, commit: bool, actor: int | None
+    db: Session,
+    files: list[tuple[str, bytes]],
+    assignments: dict,
+    commit: bool,
+    actor: int | None,
+    formats: dict[str, int] | None = None,
 ) -> dict:
-    """Analyse every file; with `commit`, import the ready ones. A bad file never stops the rest."""
+    """Analyse every file; with `commit`, import the ready ones. A bad file never stops the rest.
+
+    `formats` names, by file name, the saved format to read a CSV with (the bank the person
+    chose for columns several banks share)."""
     if len(files) > MAX_FILES:
         raise ImportFormatError(f"too many files (maximum {MAX_FILES})")
+    formats = formats or {}
+    served: dict[int, Served] = {}
+    asking: list[tuple[dict, str]] = []  # every target's item and its file's bank
     results = []
     for name, data in files:
-        entry: dict = {"name": name, "error": None, "targets": []}
+        entry: dict = {"name": name, "error": None, "targets": [], "format_needed": None}
+        results.append(entry)
         try:
-            targets = _targets(db, name, data, assignments)
+            targets = _targets(db, name, data, assignments, formats.get(name), served)
+        except tx_import.UnknownCsv as unknown:
+            try:
+                entry["format_needed"] = _format_needed(unknown)
+            except ImportFormatError as exc:
+                entry["error"] = str(exc)
+            except ValueError:
+                entry["error"] = "Njord cannot find the columns of this file"
+            continue
         except (ImportFormatError, ImportBlocked) as exc:
             entry["error"] = str(exc)
-            results.append(entry)
             continue
         for t in targets:
             item = {
@@ -315,13 +516,13 @@ def process(
                 "account_id": t.account.id if t.account else None,
                 "account_name": t.account.name if t.account else None,
                 "proposal": propose(db, t),
-                "suggested_account_id": None,  # Task 5
-                "choices": _choices(db, t),
-                "summary": {},
+                "suggested_account_id": t.suggested,
+                "choices": [],  # filled in below, once for every target
+                "summary": {"read_as": t.read_as},
                 "error": None,
             }
             try:
-                item["summary"] = _summary(db, data, t)
+                item["summary"] = _summary(db, data, t) | {"read_as": t.read_as}
             except (ImportFormatError, ImportBlocked, AccountError) as exc:
                 item["error"] = str(exc)
             if commit:
@@ -329,26 +530,34 @@ def process(
                     "can_commit", t.account is None
                 )
                 item["result"] = (
-                    _commit(db, data, t, actor, name)
+                    _commit(db, data, t, actor, name, item["summary"].get("balances_new", 0))
                     if ready
-                    else {
-                        "status": "blocked",
-                        "added": 0,
-                        "message": item["error"] or "fix the file first",
-                    }
+                    else _result("blocked", 0, item["error"] or "fix the file first")
                 )
             entry["targets"].append(item)
-        results.append(entry)
+            asking.append((item, _bank(t)))
+    _fill_choices(db, asking)
     return {"files": results}
 
 
 def parse_assignments(text: str) -> dict:
     try:
         data = json.loads(text or "{}")
-    except ValueError:
+    except ValueError, RecursionError:
         raise ImportFormatError("the account choices are not valid") from None
     if not isinstance(data, dict) or not all(isinstance(v, int) for v in data.values()):
         raise ImportFormatError("the account choices are not valid")
+    return data
+
+
+def parse_formats(text: str) -> dict[str, int]:
+    """The `formats` form field: {file name: the id of the saved format to read it with}."""
+    try:
+        data = json.loads(text or "{}")
+    except ValueError, RecursionError:
+        raise ImportFormatError("the bank choices are not valid") from None
+    if not isinstance(data, dict) or not all(type(v) is int for v in data.values()):
+        raise ImportFormatError("the bank choices are not valid")
     return data
 
 
