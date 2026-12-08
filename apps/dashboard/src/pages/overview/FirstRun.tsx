@@ -3,11 +3,11 @@ import { RouterLink } from '../../components/shell/RouterLink'
 import type { Member } from '../../types'
 
 // The Overview before there are any accounts: four steps, the first one done when the
-// household has its people. "Load the demo household" is left out: nothing in the browser loads it.
+// household has its people, and the way in: Start with your statements. "Load the demo household" is left out: nothing in the browser loads it.
 export function FirstRun({ members }: { members: Member[] }) {
   const steps = [
     { title: 'Add your household', detail: 'Who shares the money. Two people, or one, or more.', done: members.length > 0 },
-    { title: 'Add your accounts', detail: 'Current accounts, savings, mortgage, pensions. A name and a starting balance is enough.', done: false },
+    { title: 'Add your accounts', detail: 'Njord makes them from your statements. Property, pensions and loans are added by hand, with a balance.', done: false },
     { title: 'Drop your first statements', detail: 'PDFs and CSVs from your banks. Njord reads them and asks before saving anything.', done: false },
     { title: 'Close your first month', detail: 'Type the balances no file gives you, then see the month on one page.', done: false },
   ]
@@ -34,9 +34,12 @@ export function FirstRun({ members }: { members: Member[] }) {
           </li>
         ))}
       </ol>
-      <div className="mt-6 flex flex-wrap gap-2">
-        <RouterLink href="/accounts?add=1" className="inline-flex items-center rounded-control bg-accent px-3.5 py-2 text-sm font-semibold text-page hover:opacity-90 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent">
-          Add an account
+      <div className="mt-6 flex flex-wrap items-center gap-4">
+        <RouterLink href="/start" className="inline-flex items-center rounded-control bg-accent px-3.5 py-2 text-sm font-semibold text-page hover:opacity-90 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent">
+          Start with your statements
+        </RouterLink>
+        <RouterLink href="/accounts?add=1" className="text-sm font-semibold text-ink underline hover:no-underline focus-visible:outline-2 focus-visible:outline-accent">
+          Add an account by hand
         </RouterLink>
       </div>
     </section>

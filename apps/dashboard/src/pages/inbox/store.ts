@@ -7,6 +7,7 @@ import type { InboxResult } from '../../types'
 export interface StatementsState {
   files: File[]
   assign: Record<string, number>
+  formats: Record<string, number> // the bank chosen for a file whose header several formats share
   preview: InboxResult | null
   picked: string[]
   committed: InboxResult | null
@@ -14,7 +15,7 @@ export interface StatementsState {
 }
 
 const memory = new Map<string, StatementsState>()
-export const emptyStatements = (): StatementsState => ({ files: [], assign: {}, preview: null, picked: [], committed: null, undone: [] })
+export const emptyStatements = (): StatementsState => ({ files: [], assign: {}, formats: {}, preview: null, picked: [], committed: null, undone: [] })
 export const loadStatements = (month: string) => memory.get(month) ?? emptyStatements()
 export const saveStatements = (month: string, state: StatementsState) => memory.set(month, state)
 export const forgetStatements = () => memory.clear()

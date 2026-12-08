@@ -116,8 +116,8 @@ export default function Setup({ onDone, onSignIn }: { onDone: (user: User, next?
       if (session) {
         setCsrfToken(session.csrf_token)
         // Phones chosen: straight to Phones and other devices, which turns sharing on and adds one.
-        if (fromHost && reach === 'home') onDone(session.user, '/settings/devices?share=1')
-        else onDone(session.user)
+        // Otherwise the next page is the guided first run: Start with your statements.
+        onDone(session.user, fromHost && reach === 'home' ? '/settings/devices?share=1' : '/start')
       }
     }
   }

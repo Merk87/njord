@@ -54,6 +54,11 @@ describe('App', () => {
     expect(screen.getByRole('link', { name: 'Settings' })).toHaveAttribute('href', '/settings')
   })
 
+  it('has an address for Start with your statements', async () => {
+    mount('/start')
+    expect(await screen.findByRole('heading', { name: 'Start with your statements', level: 1 })).toBeInTheDocument()
+  })
+
   it('has no sidebar', async () => {
     mount('/accounts')
     await screen.findByRole('heading', { name: 'Accounts' })

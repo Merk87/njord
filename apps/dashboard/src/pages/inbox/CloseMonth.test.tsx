@@ -133,7 +133,12 @@ describe('Close the month: statements (moved from Inbox)', () => {
     await userEvent.upload(await screen.findByLabelText(/Statements/), pdf('nov.pdf'))
     const list = await screen.findByRole('region', { name: /Files added/ })
     expect(list).toHaveTextContent('Alex Current')
-    expect(list).toHaveTextContent('Northbank statement, 1 to 30 Nov. nov.pdf')
+    // The card: the bank's kind of statement, the period, what is new, and the file name.
+    expect(list).toHaveTextContent('Northbank statement')
+    expect(list).toHaveTextContent('1 to 30 Nov')
+    expect(list).toHaveTextContent('38 new, 2 already in')
+    expect(list).toHaveTextContent('nov.pdf')
+    expect(within(list).getByText('Ready')).toBeInTheDocument()
     expect(screen.getByText(/Not here yet:/)).toHaveTextContent('Not here yet: Sam Current.')
     expect(api.post).not.toHaveBeenCalled()
   })

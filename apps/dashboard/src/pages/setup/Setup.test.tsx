@@ -112,7 +112,8 @@ describe('Setting Njord up', () => {
         await waitFor(() => expect(onDone).toHaveBeenCalled())
         return onDone
       }
-      expect((await finish()).mock.calls[0][1]).toBeUndefined()
+      // Without phones the next page is Start with your statements; with phones, Phones and other devices first.
+      expect((await finish()).mock.calls[0][1]).toBe('/start')
       document.body.innerHTML = ''
       expect((await finish('Phones at home too')).mock.calls[0][1]).toBe('/settings/devices?share=1')
     } finally {
@@ -168,7 +169,7 @@ describe('Setting Njord up', () => {
     expect(screen.getByText('Njord cannot recover this password.')).toBeInTheDocument()
   })
 
-  it('finishes with the currency and signs you in; the demo is a link to the website', async () => {
+  it('setup without phones goes to /start: finishes with the currency and signs you in; the demo is a link to the website', async () => {
     const { onDone } = open()
     await throughCode()
     await throughHousehold()
@@ -181,7 +182,7 @@ describe('Setting Njord up', () => {
     expect(screen.getByRole('link', { name: 'Open the demo in a new tab' })).toHaveAttribute('target', '_blank')
     await userEvent.selectOptions(screen.getByLabelText('Reporting currency'), 'EUR')
     await userEvent.click(screen.getByRole('button', { name: 'Finish setup' }))
-    await waitFor(() => expect(onDone).toHaveBeenCalledWith(user))
+    await waitFor(() => expect(onDone).toHaveBeenCalledWith(user, '/start'))
     expect(api.post).toHaveBeenLastCalledWith('/setup', {
       code: '7kq4-m2xp',
       people: ['Priya', 'Tom', 'Ines'],

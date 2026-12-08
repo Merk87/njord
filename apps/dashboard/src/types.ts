@@ -182,15 +182,19 @@ export interface InboxProposal { institution: string; type: string; currency: st
 export interface InboxTarget {
   key: string; kind: string; file_account: string | null; account_id: number | null; account_name: string | null
   proposal?: InboxProposal | null; suggested_account_id?: number | null
-  choices: { id: number; name: string; institution?: string }[] // every active account, the bank's first
+  // every active account, the bank's first, with who owns it and its last four digits
+  choices: { id: number; name: string; institution?: string; owners?: number[]; last4?: string | null }[]
   summary: {
     new?: number; duplicate?: number; error?: number; warnings?: string[]; can_commit?: boolean; detail?: string
     period_start?: string; period_end?: string; end_minor?: number; currency?: string; matches?: boolean | null; balances_new?: number
+    read_as?: string | null // the bank whose learned columns read this CSV
   }
   error: string | null
-  result?: { status: string; added: number; message: string; batch_id?: number | null }
+  result?: { status: string; added: number; message: string; batch_id?: number | null; balances_recorded?: boolean }
 }
-export interface InboxFile { name: string; error: string | null; targets: InboxTarget[] }
+// A CSV Njord cannot read yet: its columns, Njord's guess, and the banks whose columns it shares.
+export interface FormatNeeded { header: string[]; mapping: ImportMapping; check: string[]; unplaced: string[]; banks: { id: number; bank: string }[] }
+export interface InboxFile { name: string; error: string | null; targets: InboxTarget[]; format_needed?: FormatNeeded | null }
 export interface InboxResult { files: InboxFile[] }
 
 // One file's import into an account (GET /accounts/{id}/imports); an undone one stays, with when.

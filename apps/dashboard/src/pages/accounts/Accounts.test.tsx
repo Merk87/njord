@@ -156,6 +156,15 @@ describe('Accounts', () => {
     await waitFor(() => expect(api.post).toHaveBeenCalledWith('/accounts', expect.objectContaining({ name: 'New Saver', owners: [{ member_id: 1, share_bp: 6000 }, { member_id: 2, share_bp: 4000 }] })))
   })
 
+  it('the empty Accounts page leads to /start and keeps adding by hand', async () => {
+    handlers['/reports/overview'] = () => ({ ...overviewFixture, accounts: [] })
+    handlers['/accounts'] = () => []
+    renderAt(<Accounts />, '/accounts')
+    expect(await screen.findByText(/No accounts yet/)).toBeInTheDocument()
+    expect(screen.getByRole('link', { name: 'Start with your statements' })).toHaveAttribute('href', '/start')
+    expect(screen.getByRole('button', { name: 'Add account' })).toBeInTheDocument()
+  })
+
   it('opens Add account straight from the address (first run)', async () => {
     renderAt(<Accounts />, '/accounts?add=1')
     expect(await screen.findByRole('dialog', { name: 'Add an account' })).toBeInTheDocument()
