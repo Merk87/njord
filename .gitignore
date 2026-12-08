@@ -57,6 +57,7 @@ njord-snapshots.csv
 *.mt940
 *.camt
 !**/tests/fixtures/synthetic/**
+!**/tests/fixtures/csv/**
 
 # Provider research output
 docs/integrations/aspsps-*.json
