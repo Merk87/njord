@@ -93,6 +93,9 @@ class TxPreview:
     needs_account_choice: bool
     statement: StatementInfo | None = None
     warnings: list[str] = field(default_factory=list)
+    # What will happen to the file's balances when it will not record them all. Never a warning:
+    # it does not stop or question the import.
+    balance_note: str | None = None
 
 
 def _parse_date(text: str) -> date | None:
@@ -292,7 +295,9 @@ def _parse(profile: str, header: list[str], line: int, record: list[str], curren
             # The bank pads the memo with spaces and tabs between its parts.
             description, category = " ".join(cell["memo"].split()), cell.get("subcategory") or None
     except AmountError as exc:
-        return TxRow(line, "error", message=str(exc), file_account=owner)
+        # The problem, not the cell ("not a valid amount: '12.3x5'"): a row's message may reach a
+        # file's summary, which never repeats what the file holds.
+        return TxRow(line, "error", message=str(exc).split(": ", 1)[0], file_account=owner)
     if posted is None:
         return TxRow(
             line,
@@ -521,7 +526,16 @@ class FormatBalances:
     """The balances a file read through a format would record, and why not when it would not."""
 
     days: list[tuple[date, int]]  # (day, closing balance), every day but the file's newest
-    warnings: list[str]
+    reason: str | None = None  # why it records none: "this file has no balance column."
+
+
+def _will_not_record(reason: str) -> str:
+    """A preview's note: nothing is recorded yet, so it says what the import will do."""
+    return f"Njord will not record balances from this file: {reason}"
+
+
+def _not_recorded(reason: str) -> str:
+    return f"Balances were not recorded: {reason}"
 
 
 def _format_balances(
@@ -533,30 +547,23 @@ def _format_balances(
 
     mapping = read.mapping
     if mapping.balance is None:
-        return FormatBalances([], ["Balances were not recorded: this file has no balance column."])
+        return FormatBalances([], "this file has no balance column.")
     owed_account = ACCOUNT_TYPES[account.type].kind == "liability"
     if mapping.balance_owed != owed_account:
         what = "money owed" if mapping.balance_owed else "money held"
         return FormatBalances(
             [],
-            [
-                f"Balances were not recorded: {read.bank}'s balance column is read as {what}, "
-                "which does not suit this account."
-            ],
+            f"{read.bank}'s balance column is read as {what}, which does not suit this account.",
         )
     rows = [r for r in read.rows if file_account is None or _format_ref(r.account) == file_account]
     check = balance_check(rows, mapping.balance_owed)
     if check.state == "none":
-        return FormatBalances(
-            [], ["Balances were not recorded: there are not enough rows to check them."]
-        )
+        return FormatBalances([], "there are not enough rows to check them.")
     if check.state == "bad":
         return FormatBalances(
             [],
-            [
-                f"Balances were not recorded: {check.bad} "
-                f"{'row does' if check.bad == 1 else 'rows do'} not add up with the balance column."
-            ],
+            f"{check.bad} {'row does' if check.bad == 1 else 'rows do'} not add up with the "
+            "balance column.",
         )
     # The file's rows in time order: a file that runs newest first is read from its end.
     ordered = [r for r in rows if r.error is None and r.posted_on is not None]
@@ -564,13 +571,7 @@ def _format_balances(
         ordered.reverse()
     days = [r.posted_on for r in ordered]
     if any(later < earlier for earlier, later in zip(days, days[1:], strict=False)):
-        return FormatBalances(
-            [],
-            [
-                "Balances were not recorded: the dates in this file are out of order, "
-                "so Njord did not record balances from it."
-            ],
-        )
+        return FormatBalances([], "the dates in this file are out of order.")
     # The last row of a day closes it, whatever its balance: a day whose last row has no balance
     # has no known close and is left out. The file's newest day may be part of a day, so it is too.
     last: dict[date, int | None] = {}
@@ -578,18 +579,38 @@ def _format_balances(
         last[r.posted_on] = r.balance_minor
     newest = max(last, default=None)
     closing = {day: bal for day, bal in last.items() if bal is not None and day != newest}
-    return FormatBalances(sorted(closing.items()), [])
+    return FormatBalances(sorted(closing.items()))
 
 
-def _conflict_warning(day: date) -> str:
+def _conflict_note(days: list[date], *, done: bool) -> str | None:
+    """What happens to the days whose balance disagrees with one already stored: they are
+    skipped, the rest recorded. Days only, never amounts."""
+    if not days:
+        return None
+    first = min(days).isoformat()
+    if len(days) == 1:
+        if done:
+            return (
+                f"The balance for {first} was not recorded: a different one is already stored "
+                "for that day."
+            )
+        return (
+            f"Njord will not record the balance for {first}: a different one is already stored "
+            "for that day."
+        )
+    if done:
+        return (
+            f"The balances for {len(days)} days, the first {first}, were not recorded: "
+            "different ones are already stored for those days."
+        )
     return (
-        f"The balance for {day.isoformat()} was not recorded: a different one is already "
-        "stored for that day."
+        f"Njord will not record the balances for {len(days)} days, the first {first}: "
+        "different ones are already stored for those days."
     )
 
 
-def _balance_conflicts(db: Session, account_id: int, days: list[tuple[date, int]]) -> list[str]:
-    """Warnings for the days whose balance disagrees with a real one already stored."""
+def _balance_conflicts(db: Session, account_id: int, days: list[tuple[date, int]]) -> list[date]:
+    """The days whose balance disagrees with a real one already stored."""
     stored: dict[date, set[int]] = {}
     for as_of, amount in db.execute(
         select(BalanceSnapshot.as_of, BalanceSnapshot.amount_minor).where(
@@ -599,11 +620,7 @@ def _balance_conflicts(db: Session, account_id: int, days: list[tuple[date, int]
         )
     ):
         stored.setdefault(as_of, set()).add(amount)
-    return [
-        _conflict_warning(day)
-        for day, amount in days
-        if stored.get(day) and stored[day] != {amount}
-    ]
+    return [day for day, amount in days if stored.get(day) and stored[day] != {amount}]
 
 
 def _overlap_warnings(db: Session, account_id: int, detected: str, rows: list[TxRow]) -> list[str]:
@@ -644,9 +661,14 @@ def preview(
         db, data, account_id, profile, file_account
     )
     warnings = _overlap_warnings(db, account_id, detected, rows)
+    note = None
     if format_read is not None and not needs_choice:
         balances = _format_balances(account, format_read, file_account)
-        warnings += balances.warnings + _balance_conflicts(db, account_id, balances.days)
+        note = (
+            _will_not_record(balances.reason)
+            if balances.reason
+            else _conflict_note(_balance_conflicts(db, account_id, balances.days), done=False)
+        )
     counts = {s: sum(1 for r in rows if r.status == s) for s in ("new", "duplicate", "error")}
     shown = [r for r in rows if r.status == "error"] + [r for r in rows if r.status != "error"][
         :PREVIEW_ROWS
@@ -672,6 +694,7 @@ def preview(
         if statement
         else None,
         warnings,
+        note,
     )
 
 
@@ -679,8 +702,10 @@ def preview(
 class Committed:
     batch: ImportBatch
     added: int
-    balances_recorded: int = 0  # balances from the file's running balance column
-    warnings: list[str] = field(default_factory=list)
+    # The balances this import recorded: a statement's, or a running balance column's. Undoing
+    # the import removes exactly these.
+    balances_recorded: int = 0
+    balance_note: str | None = None  # why some or all of its balances were not recorded
 
 
 def commit(
@@ -696,6 +721,19 @@ def commit(
     return done.batch, done.added
 
 
+def _record_balance(db: Session, account_id: int, when: date, amount: int, batch_id: int) -> bool:
+    """Record one of a file's balances; True when this import recorded it (a day already stored
+    with the same balance is not recorded again). Raises SnapshotConflict for a different one."""
+    had = set(
+        db.scalars(
+            select(BalanceSnapshot.id).where(
+                BalanceSnapshot.account_id == account_id, BalanceSnapshot.as_of == when
+            )
+        )
+    )
+    return add_snapshot(db, account_id, when, amount, SNAPSHOT_SOURCE, batch_id).id not in had
+
+
 def commit_detailed(
     db: Session,
     data: bytes,
@@ -705,7 +743,8 @@ def commit_detailed(
     file_account: str | None = None,
     file_name: str | None = None,
 ) -> Committed:
-    """`commit`, also saying how many balances a saved format recorded and what it warned of."""
+    """`commit`, also saying how many balances it recorded, and why not when a file read through
+    a saved format recorded fewer than it gives."""
     account, detected, rows, _, needs_choice, statement, ref, format_read = _analyse(
         db, data, account_id, profile, file_account
     )
@@ -730,6 +769,7 @@ def commit_detailed(
         )
         db.add(batch)
         db.flush()
+    recorded = 0
     if statement is not None:
         # The statement's end balance is a fact about the account: record it as a snapshot. A
         # different value already stored for that date blocks the import.
@@ -738,7 +778,7 @@ def commit_detailed(
             # balance as the previous day's end balance: it gives a month with no earlier
             # statement its opening figure, and a break in the chain blocks the import.
             for when, amount in statement_balances(statement):
-                add_snapshot(db, account.id, when, amount, SNAPSHOT_SOURCE, batch.id)
+                recorded += _record_balance(db, account.id, when, amount, batch.id)
         except SnapshotConflict as exc:
             raise ImportBlocked(str(exc)) from None
     if ref and account.source_ref is None:
@@ -758,28 +798,20 @@ def commit_detailed(
             )
         )
     db.flush()
-    warnings: list[str] = []
-    recorded = 0
+    note = None
     if format_read is not None:
         balances = _format_balances(account, format_read, file_account)
-        warnings += balances.warnings
+        note = _not_recorded(balances.reason) if balances.reason else None
+        skipped: list[date] = []
         for when, amount in balances.days:
             # A balance that disagrees with a stored one skips that day; it never blocks the file.
-            had = set(
-                db.scalars(
-                    select(BalanceSnapshot.id).where(
-                        BalanceSnapshot.account_id == account.id, BalanceSnapshot.as_of == when
-                    )
-                )
-            )
             try:
-                snap = add_snapshot(db, account.id, when, amount, SNAPSHOT_SOURCE, batch.id)
+                recorded += _record_balance(db, account.id, when, amount, batch.id)
             except SnapshotConflict:
-                warnings.append(_conflict_warning(when))
-            else:
-                recorded += snap.id not in had  # a day already stored is not recorded again
+                skipped.append(when)
+        note = note or _conflict_note(skipped, done=True)
     apply_rules(db, account.id)  # new payments to a payee the owner already named
     record_audit(
         db, actor_user_id, "import.transactions", f"account:{account.id}", {"rows": len(new_rows)}
     )
-    return Committed(batch, len(new_rows), recorded, warnings)
+    return Committed(batch, len(new_rows), recorded, note)

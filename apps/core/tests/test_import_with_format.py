@@ -107,7 +107,7 @@ def test_balances_recorded_except_the_newest_day(client, app):
     acct = make_account(client, "Current", "current")
     store(app, "harbour_split.csv", HARBOUR, "Harbour")
     done = run(app, acct["id"], "harbour_split.csv")
-    assert done.warnings == [] and done.balances_recorded == 5
+    assert done.balance_note is None and done.balances_recorded == 5
     assert snapshots(app, acct["id"]) == [
         (date(2026, 11, 1), 320000, "statement"),
         (date(2026, 11, 3), 315440, "statement"),
@@ -149,17 +149,23 @@ def test_a_newest_first_file_closes_each_day_on_its_first_row(client, app):
     ]
 
 
-def test_a_conflicting_balance_skips_that_day_with_a_warning(client, app):
+def test_a_conflicting_balance_skips_that_day_with_a_note(client, app):
     acct = make_account(client, "Current", "current")
     store(app, "harbour_split.csv", HARBOUR, "Harbour")
     with session_scope(app.state.engine) as s:
         add_snapshot(s, acct["id"], date(2026, 11, 14), 111111, "manual")
     pre = run(app, acct["id"], "harbour_split.csv", commit=False)
-    assert any("2026-11-14" in w for w in pre.warnings)
+    assert pre.warnings == []  # a balance skipped is a note, never a warning
+    assert pre.balance_note == (
+        "Njord will not record the balance for 2026-11-14: a different one is already stored "
+        "for that day."
+    )
     done = run(app, acct["id"], "harbour_split.csv")
     assert done.added == 6 and done.balances_recorded == 4
-    assert len(done.warnings) == 1 and "2026-11-14" in done.warnings[0]
-    assert "3354.40" not in done.warnings[0] and "335440" not in done.warnings[0]
+    assert done.balance_note == (
+        "The balance for 2026-11-14 was not recorded: a different one is already stored for "
+        "that day."
+    )
     days = {d: (a, src) for d, a, src in snapshots(app, acct["id"])}
     assert days[date(2026, 11, 14)] == (111111, "manual")
     assert len(days) == 5 and date(2026, 11, 3) in days
@@ -174,7 +180,7 @@ def test_no_balances_when_the_check_fails_or_kind_mismatches(client, app, accoun
     store(app, name, mapping, "Bank")
     done = run(app, acct["id"], name)
     assert done.added > 0 and done.balances_recorded == 0
-    assert len(done.warnings) == 1 and "not recorded" in done.warnings[0]
+    assert done.balance_note.startswith("Balances were not recorded: ")
     assert snapshots(app, acct["id"]) == []
 
 
@@ -186,7 +192,9 @@ def test_no_balances_when_the_balances_do_not_add_up(client, app):
         save_format(s, "Harbour", csv, Mapping.for_header(HARBOUR, csv.header), None)
         done = tx.commit_detailed(s, text, acct["id"], "auto", None)
     assert done.added == 6 and done.balances_recorded == 0
-    assert len(done.warnings) == 1 and "add up" in done.warnings[0]
+    assert done.balance_note == (
+        "Balances were not recorded: 2 rows do not add up with the balance column."
+    )
     assert snapshots(app, acct["id"]) == []
 
 
@@ -194,12 +202,25 @@ def test_card_balances_are_stored_owed_positive(client, app):
     acct = make_account(client, "Card", "credit_card")
     store(app, "kite_card.csv", KITE_CARD, "Kite")
     done = run(app, acct["id"], "kite_card.csv")
-    assert done.added == 4 and done.warnings == []
+    assert done.added == 4 and done.balance_note is None
     assert snapshots(app, acct["id"]) == [
         (date(2026, 11, 3), 1250, "statement"),
         (date(2026, 11, 9), 2070, "statement"),
         (date(2026, 11, 15), 6570, "statement"),
     ]
+
+
+def test_a_format_without_a_balance_column_notes_it_and_warns_of_nothing(client, app):
+    acct = make_account(client, "Current", "current")
+    store(app, "harbour_split.csv", {**HARBOUR, "balance": None}, "Harbour")
+    pre = run(app, acct["id"], "harbour_split.csv", commit=False)
+    assert pre.warnings == [] and pre.can_commit
+    assert pre.balance_note == (
+        "Njord will not record balances from this file: this file has no balance column."
+    )
+    done = run(app, acct["id"], "harbour_split.csv")
+    assert done.added == 6 and done.balances_recorded == 0
+    assert done.balance_note == "Balances were not recorded: this file has no balance column."
 
 
 def test_unknown_header_raises_unknown_csv(client, app):
@@ -255,7 +276,7 @@ def test_the_account_column_feeds_file_refs_and_splits_the_file(client, app):
         ]
         done = tx.commit_detailed(s, text, acct["id"], "auto", None, "20-00-00 11111111")
     assert done.added == 2
-    assert done.warnings == ["Balances were not recorded: this file has no balance column."]
+    assert done.balance_note == "Balances were not recorded: this file has no balance column."
 
 
 def test_a_format_in_another_currency_needs_a_matching_account(client, app):
@@ -342,7 +363,7 @@ def test_several_rows_on_one_day_close_it_on_the_last_one_oldest_first(client, a
         b"02/11/2026,C,-1.00,74.00\n"
         b"03/11/2026,D,-1.00,73.00\n",
     )
-    assert done.balances_recorded == 2 and done.warnings == []
+    assert done.balances_recorded == 2 and done.balance_note is None
     assert snapshots(app, acct["id"]) == [
         (date(2026, 11, 1), 10000, "statement"),
         (date(2026, 11, 2), 7400, "statement"),
@@ -361,7 +382,9 @@ def test_dates_out_of_order_record_no_balances(client, app):
         b"04/11/2026,C,-1.00,84.00\n",
     )
     assert done.added == 4 and done.balances_recorded == 0
-    assert len(done.warnings) == 1 and "out of order" in done.warnings[0]
+    assert done.balance_note == (
+        "Balances were not recorded: the dates in this file are out of order."
+    )
     assert snapshots(app, acct["id"]) == []
 
 
@@ -370,7 +393,7 @@ def test_balances_recorded_counts_only_new_days(client, app):
     store(app, "harbour_split.csv", HARBOUR, "Harbour")
     assert run(app, acct["id"], "harbour_split.csv").balances_recorded == 5
     again = run(app, acct["id"], "harbour_split.csv")
-    assert again.added == 0 and again.balances_recorded == 0 and again.warnings == []
+    assert again.added == 0 and again.balances_recorded == 0 and again.balance_note is None
     # A later file overlapping the first on its last two days adds only its new days.
     text = (
         b"Date,Description,Paid in,Paid out,Balance\n"

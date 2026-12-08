@@ -47,6 +47,8 @@ MAX_FILES = 100
 MAX_TOTAL_BYTES = 60_000_000
 MAX_FORMAT_ID = 2**63 - 1  # the largest id SQLite stores
 LENDER_WORDS = {"barclays": "barclays", "lloyds": "lloyds"}
+# A bank's name as an institution holds it (a saved format's bank may be longer).
+INSTITUTION_MAX = Institution.__table__.c.name.type.length
 
 
 @dataclass
@@ -63,6 +65,7 @@ class Target:
     read_as: str | None = None  # the bank whose saved format read the file
     suggested: int | None = None  # the account to preselect when the file asks
     matched_by: str | None = None  # "format" when the format's history chose the account
+    owed: bool = False  # the saved format reads the balance as money owed: a card or a loan
 
 
 @dataclass(frozen=True)
@@ -132,12 +135,17 @@ def _unique_name(db: Session, institution: str, base: str) -> str:
 
 
 def propose(db: Session, t: Target) -> dict | None:
-    """The account a file with no account of its own would be, from what the file already said."""
-    if t.account is not None:
+    """The account a file with no account of its own would be, from what the file already said.
+
+    A file the format's history sent to an account proposes one too: the person may say it is not
+    that account ("Not this account?") but a new one, such as a second person's first file."""
+    if t.account is not None and t.matched_by != "format":
         return None
-    bank = _bank(t)
-    # A saved format says its currency; a bank reference is kept as an account stores it.
-    currency, kind, ref = t.currency or "GBP", "current", t.ref[:40] if t.ref else None
+    bank = _bank(t)[:INSTITUTION_MAX]
+    # A saved format says its currency and, with "Card or loan", that it is a card; a bank
+    # reference is kept as an account stores it.
+    currency, ref = t.currency or "GBP", t.ref[:40] if t.ref else None
+    kind = "credit_card" if t.owed else "current"
     if t.kind == "Revolut statement":
         # "Revolut GBP" names a currency, not an account or a person: it is never stored.
         currency, base, ref = t.currency or "GBP", t.ref or "Revolut", None
@@ -257,7 +265,8 @@ def _format_targets(
     if found is None:  # `file_refs` has just read the file with it, so it is there
         raise ImportFormatError("unknown format")
     bank, kind = found.bank, f"{found.bank} CSV"
-    currency = json.loads(found.mapping).get("currency") or "GBP"
+    mapping = json.loads(found.mapping)
+    currency, owed = mapping.get("currency") or "GBP", mapping.get("balance_owed") is True
     # The format's earlier imports, read the first time the request meets the format, before any
     # of its files is committed: so a commit does what its preview showed, whichever file of the
     # format (with an identifier or without) comes first.
@@ -270,7 +279,7 @@ def _format_targets(
         for ref in refs:
             t = _resolve(db, f"{name}::{ref}", kind, ref, [], assignments)
             t.use_file_account = len(refs) > 1
-            t.profile, t.read_as, t.currency = profile, bank, currency
+            t.profile, t.read_as, t.currency, t.owed = profile, bank, currency, owed
             out.append(t)
         return out
     # No identifier of its own: the person's answer, else the format's only (open) account so far.
@@ -279,7 +288,9 @@ def _format_targets(
     matched_by = None
     if account is None and history.only is not None:
         account, matched_by = db.get(Account, history.only), "format"
-    t = Target(key, kind, None, account, profile=profile, read_as=bank, currency=currency)
+    t = Target(
+        key, kind, None, account, profile=profile, read_as=bank, currency=currency, owed=owed
+    )
     t.suggested = history.latest if account is None else None
     t.matched_by = matched_by if account is not None else None
     return [t]
@@ -395,20 +406,23 @@ def _summary(db: Session, data: bytes, t: Target) -> dict:
             "currency": t.account.currency,
             "matches": None,  # a summary lists no payments to check against
             "balances_new": len(plan.new_snapshots),
+            "balance_note": None,
         }
     pre = tx_import.preview(
         db, data, t.account.id, t.profile, t.ref if t.use_file_account else None
     )
     stmt = pre.statement
+    if pre.counts["error"]:
+        detail = _unreadable(pre.rows, pre.counts["error"])  # why the file is held back
+    else:
+        detail = f"{stmt.period_start.isoformat()} to {stmt.period_end.isoformat()}" if stmt else ""
     return {
         "new": pre.counts["new"],
         "duplicate": pre.counts["duplicate"],
         "error": pre.counts["error"],
         "warnings": pre.warnings,
         "can_commit": pre.can_commit,
-        "detail": f"{stmt.period_start.isoformat()} to {stmt.period_end.isoformat()}"
-        if stmt
-        else "",
+        "detail": detail,
         # What the statement says, when the file is a statement (a CSV export is not).
         "period_start": stmt.period_start.isoformat() if stmt else None,
         "period_end": stmt.period_end.isoformat() if stmt else None,
@@ -416,7 +430,35 @@ def _summary(db: Session, data: bytes, t: Target) -> dict:
         "currency": stmt.currency if stmt else None,
         "matches": stmt.reconciles if stmt else None,
         "balances_new": stmt.balances_new if stmt else 0,
+        # What happens to the file's balances, when not all are recorded: never a warning.
+        "balance_note": pre.balance_note,
     }
+
+
+def _unreadable(rows: list[tx_import.TxRow], errors: int) -> str:
+    """Why a file with rows Njord cannot read is held back: how many, and the first one's line and
+    problem. A row's message names the problem, never what its cells hold."""
+    first = min((r for r in rows if r.status == "error"), key=lambda r: r.line, default=None)
+    if first is None:  # rows of several accounts the file has not been split into yet
+        return f"{errors} {'row' if errors == 1 else 'rows'} cannot be read"
+    # A statement's own checks (its closing balance) have no line of their own.
+    if errors == 1:
+        where = f"line {first.line}: " if first.line > 0 else ""
+    else:
+        where = f"first at line {first.line}: " if first.line > 0 else "first: "
+    return f"{errors} {'row' if errors == 1 else 'rows'} cannot be read ({where}{first.message})"
+
+
+def _held_back(item: dict, t: Target) -> str:
+    """Why a target is not imported, in the words its card gives."""
+    s = item["summary"]
+    if item["error"]:
+        return item["error"]
+    if t.mortgage is not None and s.get("warnings"):
+        return s["warnings"][0]  # a balance that disagrees with one already stored
+    if s.get("error") and s.get("detail"):
+        return s["detail"]
+    return "fix the file first"
 
 
 def _result(
@@ -424,37 +466,33 @@ def _result(
     added: int,
     message: str,
     batch_id: int | None = None,
-    balances_recorded: bool = False,
+    balances: int = 0,
+    balance_note: str | None = None,
 ) -> dict:
     return {
         "status": status,
         "added": added,
         "message": message,
         "batch_id": batch_id,
-        "balances_recorded": balances_recorded,
+        # The balances the import recorded, what undoing it removes besides its payments.
+        "balances": balances,
+        "balances_recorded": balances > 0,
+        "balance_note": balance_note,
     }
 
 
-def _commit(
-    db: Session,
-    data: bytes,
-    t: Target,
-    actor: int | None,
-    name: str | None,
-    balances_new: int = 0,
-) -> dict:
-    """Import one target. `balances_new` is how many balances its statement would add (the
-    preview's count); a file's running balance column counts for itself."""
+def _commit(db: Session, data: bytes, t: Target, actor: int | None, name: str | None) -> dict:
+    """Import one target, saying what it added: payments, and the balances it recorded."""
     if t.account is None:
         return _result("needs account", 0, "choose which account this is")
-    batch_id = None
+    batch_id, note = None, None
     try:
         with db.begin_nested():
             if t.mortgage is not None:
                 plan = pdf_import.plan_import(db, t.account.id, t.mortgage)
                 pdf_import.apply_import(db, t.account.id, plan)
                 added = len(plan.new_snapshots)  # a summary brings balances only
-                recorded = added > 0
+                recorded = added
                 # Audited as from the mortgage's own page (transactions audit in their commit).
                 record_audit(db, actor, "mortgage.import", f"account:{t.account.id}")
             else:
@@ -467,12 +505,12 @@ def _commit(
                     t.ref if t.use_file_account else None,
                     name,
                 )
-                added, batch_id = done.added, done.batch.id
-                recorded = done.balances_recorded + balances_new > 0
+                added, batch_id, note = done.added, done.batch.id, done.balance_note
+                recorded = done.balances_recorded
     except (ImportBlocked, ImportFormatError, SnapshotConflict, AccountError) as exc:
         return _result("blocked", 0, str(exc))
     # The commit's warnings are the preview's, already in the target's summary.
-    return _result("imported" if added else "nothing new", added, "", batch_id, recorded)
+    return _result("imported" if added else "nothing new", added, "", batch_id, recorded, note)
 
 
 def _format_needed(exc: tx_import.UnknownCsv) -> dict:
@@ -547,9 +585,9 @@ def process(
                     "can_commit", t.account is None
                 )
                 item["result"] = (
-                    _commit(db, data, t, actor, name, item["summary"].get("balances_new", 0))
+                    _commit(db, data, t, actor, name)
                     if ready
-                    else _result("blocked", 0, item["error"] or "fix the file first")
+                    else _result("blocked", 0, _held_back(item, t))
                 )
             entry["targets"].append(item)
             asking.append((item, _bank(t)))
@@ -589,7 +627,7 @@ class ProposalIn(BaseModel):
     name: str = Field(min_length=1, max_length=120)
     type: str
     currency: str = Field(min_length=3, max_length=3)
-    institution: str = Field(min_length=1, max_length=100)
+    institution: str = Field(min_length=1, max_length=INSTITUTION_MAX)
     ref: str | None = Field(default=None, max_length=40)
     owners: list[OwnerShare] = Field(min_length=1)
 

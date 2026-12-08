@@ -5,7 +5,7 @@ from pathlib import Path
 
 from api_helpers import make_account
 from sqlalchemy import event
-from test_inbox import BARCLAYS_CSV, BARCLAYS_STATEMENT, REVOLUT, YONDER, target
+from test_inbox import BARCLAYS_CSV, BARCLAYS_STATEMENT, MORTGAGE, REVOLUT, YONDER, target
 
 FIXTURES = Path(__file__).parent / "fixtures" / "synthetic" / "csv"
 HARBOUR_NOV = (FIXTURES / "harbour_split.csv").read_bytes()  # Alex's November
@@ -200,11 +200,36 @@ def test_a_format_file_goes_to_its_only_account_by_itself(client):
     assert target(done, "nov.csv")["result"]["status"] == "imported"
     t = target(post(client, "preview", [("dec.csv", DEC)]).json(), "dec.csv")
     assert t["account_id"] == acct["id"] and t["account_name"] == "Joint Savings"
-    assert t["suggested_account_id"] is None and t["proposal"] is None
+    assert t["suggested_account_id"] is None and t["matched_by"] == "format"
     assert t["summary"]["new"] == 3 and t["summary"]["read_as"] == "Harbour"
     done = post(client, "commit", [("dec.csv", DEC)]).json()
     assert target(done, "dec.csv")["result"]["status"] == "imported"
     assert payments(client, acct["id"]) == 9
+
+
+def test_a_file_the_format_sent_to_an_account_can_still_become_a_new_one(client):
+    alex_id, _ = members(client)
+    alex = owned_by(client, "Alex Current", alex_id)
+    save_format(client, HARBOUR_NOV, HARBOUR, "Harbour")
+    post(client, "commit", [("nov.csv", HARBOUR_NOV)], {"nov.csv::": alex["id"]})
+    # Sam's first Harbour file goes to Alex's by the format's history: "Not this account?" can
+    # offer to create Sam's, so the file proposes the account it would be.
+    t = target(post(client, "preview", [("sam.csv", SAM_NOV)]).json(), "sam.csv")
+    assert t["account_id"] == alex["id"] and t["matched_by"] == "format"
+    assert t["proposal"] == {
+        "institution": "Harbour",
+        "type": "current",
+        "currency": "GBP",
+        "name": "Harbour account",
+        "ref": None,
+    }
+
+
+def test_a_format_whose_balance_is_owed_proposes_a_credit_card(client):
+    save_format(client, HARBOUR_NOV, {**HARBOUR, "balance_owed": True}, "Kite")
+    t = target(post(client, "preview", [("kite.csv", HARBOUR_NOV)]).json(), "kite.csv")
+    assert t["account_id"] is None and t["proposal"]["type"] == "credit_card"
+    assert t["proposal"]["institution"] == "Kite"
 
 
 def test_two_people_one_format_always_asks(client):
@@ -371,6 +396,22 @@ def test_a_target_says_when_the_format_chose_its_account(client):
     assert assigned["account_id"] == alex["id"] and assigned["matched_by"] is None
 
 
+def test_a_balance_note_is_not_a_warning(client):
+    alex = make_account(client, "Alex Current")
+    save_format(client, HARBOUR_NOV, {**HARBOUR, "balance": None}, "Harbour")
+    answer = {"nov.csv::": alex["id"]}
+    t = target(post(client, "preview", [("nov.csv", HARBOUR_NOV)], answer).json(), "nov.csv")
+    assert t["summary"]["warnings"] == [] and t["summary"]["can_commit"] is True
+    assert t["summary"]["balance_note"] == (
+        "Njord will not record balances from this file: this file has no balance column."
+    )
+    done = target(post(client, "commit", [("nov.csv", HARBOUR_NOV)], answer).json(), "nov.csv")
+    assert done["result"]["status"] == "imported"
+    assert done["result"]["balance_note"] == (
+        "Balances were not recorded: this file has no balance column."
+    )
+
+
 # --- the account choices ----------------------------------------------------------------------
 
 
@@ -481,3 +522,75 @@ def test_commit_result_carries_the_batch_id(client):
     held = target(post(client, "commit", [("bad.csv", bad)]).json(), "bad.csv")
     assert held["account_id"] == savings["id"] and held["result"]["status"] == "blocked"
     assert held["result"]["batch_id"] is None and held["result"]["balances_recorded"] is False
+
+
+def test_a_file_with_rows_it_cannot_read_says_why_it_is_left_out(client):
+    alex = make_account(client, "Alex Current")
+    save_format(client, HARBOUR_NOV, HARBOUR, "Harbour")
+    answer = {"dec.csv::": alex["id"]}
+    total = DEC + b"Total,,1800.00,77.19,\n"  # a bank's closing line under the rows: line 5
+    t = target(post(client, "preview", [("dec.csv", total)], answer).json(), "dec.csv")
+    assert t["summary"]["error"] == 1 and t["summary"]["can_commit"] is False
+    assert t["summary"]["detail"] == "1 row cannot be read (line 5: the date is not readable)"
+    held = target(post(client, "commit", [("dec.csv", total)], answer).json(), "dec.csv")
+    assert held["result"]["status"] == "blocked"
+    assert held["result"]["message"] == "1 row cannot be read (line 5: the date is not readable)"
+    # Several: the first is named, and never what a cell holds.
+    worse = DEC.replace(b"01/12/2026", b"Opening").replace(b"64.20", b"lots") + b"Total,,,,\n"
+    t = target(post(client, "preview", [("dec.csv", worse)], answer).json(), "dec.csv")
+    assert t["summary"]["detail"] == (
+        "3 rows cannot be read (first at line 2: the date is not readable)"
+    )
+
+
+def test_a_barclays_row_it_cannot_read_never_repeats_the_cell(client):
+    acct = make_account(client, "Barclays Current")
+    text = BARCLAYS_CSV + "2,16/11/2026,20-00-00 12345678,12.3x5,Groceries,SHOP\r\n"
+    files = [("b.csv", text.encode())]
+    key = target(post(client, "preview", files).json(), "b.csv")["key"]
+    t = target(post(client, "preview", files, {key: acct["id"]}).json(), "b.csv")
+    assert t["summary"]["detail"] == "1 row cannot be read (line 3: not a valid amount)"
+
+
+def test_commit_results_count_the_balances_they_recorded(client):
+    card = make_account(client, "Yonder card", "credit_card")
+    pay = make_account(client, "Barclays Pay")
+    savings = make_account(client, "Joint Savings")
+    make_account(client, "Barclays Home", "mortgage")
+    save_format(client, HARBOUR_NOV, HARBOUR, "Harbour")
+    statement_key = target(
+        post(client, "preview", [("jan.pdf", BARCLAYS_STATEMENT)]).json(), "jan.pdf"
+    )["key"]
+    files = [
+        ("y.csv", YONDER.encode()),
+        ("jan.pdf", BARCLAYS_STATEMENT),
+        ("h.csv", HARBOUR_NOV),
+        ("m.pdf", MORTGAGE),
+    ]
+    body = post(
+        client, "commit", files, {statement_key: pay["id"], "h.csv::": savings["id"]}
+    ).json()
+    result = {name: target(body, name)["result"] for name, _ in files}
+    # A CSV read through a saved format: one balance a day but the newest, five here.
+    assert result["h.csv"]["balances"] == 5 == imports(client, savings["id"])[0]["balances"]
+    # A statement: the balances its import made, as undoing it would remove them.
+    assert result["jan.pdf"]["balances"] == imports(client, pay["id"])[0]["balances"] > 0
+    assert result["y.csv"]["balances"] == 0 and payments(client, card["id"]) > 0
+    assert result["m.pdf"]["balances"] == 1  # a mortgage summary brings balances only
+    for r in result.values():
+        assert r["balances_recorded"] is (r["balances"] > 0)
+
+
+def test_a_proposal_from_a_long_bank_name_can_be_created(client):
+    # A format's bank may be named in 120 characters; an institution's name holds 100.
+    bank = "Harbour " + "Building Society " * 7
+    assert len(bank) > 100
+    save_format(client, HARBOUR_NOV, HARBOUR, bank[:120])
+    proposal = target(post(client, "preview", [("h.csv", HARBOUR_NOV)]).json(), "h.csv")["proposal"]
+    alex_id, _ = members(client)
+    r = client.post(
+        "/api/inbox/accounts",
+        json={**proposal, "owners": [{"member_id": alex_id, "share_bp": 10000}]},
+    )
+    assert r.status_code == 201, r.text
+    assert len(proposal["institution"]) == 100
