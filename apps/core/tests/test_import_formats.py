@@ -17,6 +17,7 @@ from njord.imports.formats import (
     guess_mapping,
     read_rows,
 )
+from njord.imports.snapshot_csv import ImportFormatError
 
 FIXTURES = Path(__file__).parent / "fixtures" / "synthetic" / "csv"
 
@@ -386,7 +387,8 @@ def test_guess_kite_signed_uses_the_balance_to_choose_the_sign():
     assert m.date == "Completed Date" and m.date_order == "dmy"  # ISO dates need no order check
     assert m.amount.model_dump() == {"signed": "Amount", "flip": False}
     assert m.balance == "Balance" and m.balance_owed is False
-    assert guess.check == []
+    # One signed column: the balance cannot say what a positive means, only the person can.
+    assert guess.check == ["amount"]
 
     # The same file with every sign reversed: only the balance can say so.
     reversed_text = (
@@ -451,7 +453,7 @@ def test_guess_northbank_reads_decimal_commas():
     assert m.date == "Date"
     assert m.amount.model_dump() == {"signed": "Amount (£)", "flip": False}
     assert m.balance == "Balance (£)"
-    assert guess.check == []
+    assert guess.check == ["amount"]
     rows = read_rows(northbank, m)
     assert all(r.error is None for r in rows)
     assert balance_check(rows, owed=m.balance_owed).state == "ok"
@@ -529,30 +531,99 @@ def test_guess_leaves_unknown_columns_unplaced_and_finds_account_and_category():
     assert guess.unplaced == ["Reference"]
 
 
+EVERYTHING = ["date", "date_order", "description", "amount", "decimal", "currency"]
+
+
 def test_header_only_guess():
     empty = load("header_only.csv")
     assert empty.rows == []
     guess = guess_mapping(empty)
-    assert {"date", "date_order", "description", "amount", "decimal"} <= set(guess.check)
+    assert guess.check == EVERYTHING
     assert guess.mapping.date == "Date"
     assert read_rows(empty, guess.mapping) == []
     assert balance_check([], owed=False).state == "none"
+
+    # With a balance column the balance is to check too.
+    with_balance = guess_mapping(csv_of("Date,Description,Paid in,Paid out,Balance\n"))
+    assert with_balance.check == [
+        "date",
+        "date_order",
+        "description",
+        "amount",
+        "balance",
+        "decimal",
+        "currency",
+    ]
 
     # Nothing in the header means anything: still a valid mapping, everything to check.
     odd = csv_of("A,B,C\n")
     guess = guess_mapping(odd)
     Mapping.for_header(guess.mapping.model_dump(), odd.header)
-    assert {"date", "description", "amount"} <= set(guess.check)
+    assert guess.check == EVERYTHING
 
 
 def test_a_file_whose_rows_all_fail_still_guesses():
-    data = csv_of("Date,Description,Amount\nnot a date,x,y\nnor this,x,y\n")
+    for text in (
+        "Date,Description,Amount\nnot a date,x,y\nnor this,x,y\n",  # every date and amount bad
+        "Date,Description,Amount\n01/11/2026,x,y\n02/11/2026,x,z\n",  # every amount bad
+        "Date,Description,Amount\nnot a date,x,-1.00\nnor this,x,-2.00\n",  # every date bad
+    ):
+        data = csv_of(text)
+        guess = guess_mapping(data)
+        assert guess.mapping.date == "Date"
+        assert guess.check == EVERYTHING
+        rows = read_rows(data, guess.mapping)
+        assert len(rows) == 2 and all(r.error for r in rows)
+        assert balance_check(rows, owed=False).state == "none"
+
+
+def test_a_header_with_no_usable_column_is_refused_without_echoing_it():
+    cells = ["a" * 201, "b" * 201, "c" * 201]
+    data = csv_of(",".join(cells) + "\n1,2,3\n")
+    with pytest.raises(ImportFormatError) as error:
+        guess_mapping(data)
+    message = str(error.value)
+    assert message == "this file has no columns Njord can use"
+    assert not any(cell[:10] in message for cell in cells)
+
+
+def test_a_signed_amount_is_always_put_to_the_person():
+    # A card: two purchases are positive, a refund and a payment are negative. The balance adds up
+    # either way round, so the guess may well be right, but only the person can say.
+    card = csv_of(
+        "Date,Description,Amount,Balance\n"
+        "03/11/2026,Cinema,12.50,12.50\n"
+        "09/11/2026,Shop,8.20,20.70\n"
+        "15/11/2026,Refund,-5.00,15.70\n"
+        "20/11/2026,Payment,-15.70,0.00\n"
+    )
+    assert "amount" in guess_mapping(card).check
+    # Even a file the balance fully agrees with.
+    assert "amount" in guess_mapping(load("kite_signed.csv")).check
+    # The other two shapes are settled by their structure and the balance.
+    assert guess_mapping(load("harbour_split.csv")).check == []
+
+
+def test_a_wide_file_is_guessed_without_a_blow_up():
+    import time
+
+    width = 200
+    header = ",".join(
+        ["Date", "Description", "Amount", "Balance"] + [f"Extra {i}" for i in range(width - 4)]
+    )
+    lines = [header]
+    balance = 10_000_000
+    for i in range(20_000):
+        balance -= 150
+        lines.append(
+            f"{1 + i % 28:02d}/{1 + i % 12:02d}/2026,Shop,-1.50,{balance // 100}.{balance % 100:02d}"
+        )
+    data = csv_of("\n".join(lines) + "\n")
+    started = time.perf_counter()
     guess = guess_mapping(data)
-    assert guess.mapping.date == "Date"
-    assert "date" in guess.check
-    rows = read_rows(data, guess.mapping)
-    assert len(rows) == 2 and all(r.error for r in rows)
-    assert balance_check(rows, owed=False).state == "none"
+    assert time.perf_counter() - started < 2
+    assert guess.mapping.amount.model_dump() == {"signed": "Amount", "flip": False}
+    assert len(guess.unplaced) == width - 4
 
 
 def test_read_row_is_plain_data():

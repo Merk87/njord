@@ -27,6 +27,7 @@ from pydantic import (
 )
 
 from njord.imports.any_csv import DATE_ORDERS, AnyCsv, parse_any_amount, parse_any_date
+from njord.imports.snapshot_csv import ImportFormatError
 from njord.money import CURRENCY_EXPONENT, AmountError
 
 MAX_COLUMN_NAME = 200
@@ -232,31 +233,33 @@ def read_rows(csv: AnyCsv, mapping: Mapping) -> list[ReadRow]:
         error: str | None = None
         if len(cells) > width and any(cell.strip() for cell in cells[width:]):
             error = "the row has more cells than the header"
-        padded = [cell.strip() for cell in cells[:width]]
-        padded += [""] * (width - len(padded))
+        have = min(len(cells), width)
 
-        posted_on = parse_any_date(padded[date_at], mapping.date_order)
+        def at(position: int, cells=cells, have=have) -> str:
+            return cells[position].strip() if position < have else ""
+
+        posted_on = parse_any_date(at(date_at), mapping.date_order)
         if posted_on is None and error is None:
-            error = "the date is missing" if not padded[date_at] else "the date is not readable"
+            error = "the date is missing" if not at(date_at) else "the date is not readable"
 
         amount_minor: int | None = None
         try:
             if isinstance(amount, SignedAmount):
-                text = padded[signed_at]
+                text = at(signed_at)
                 if not text:
                     raise _Missing("the amount is missing")
                 amount_minor = money(text)
                 if amount.flip:
                     amount_minor = -amount_minor
             elif isinstance(amount, SplitAmount):
-                money_in, money_out = padded[in_at], padded[out_at]
+                money_in, money_out = at(in_at), at(out_at)
                 if not money_in and not money_out:
                     raise _Missing("the amount is missing")
                 amount_minor = abs(money(money_in) if money_in else 0) - abs(
                     money(money_out) if money_out else 0
                 )
             else:
-                text, direction = padded[value_at], padded[direction_at].lower()
+                text, direction = at(value_at), at(direction_at).lower()
                 if not text:
                     raise _Missing("the amount is missing")
                 if not direction:
@@ -270,9 +273,9 @@ def read_rows(csv: AnyCsv, mapping: Mapping) -> list[ReadRow]:
             error = error or "the amount is not readable"
 
         balance_minor: int | None = None
-        if balance_at is not None and padded[balance_at]:
+        if balance_at is not None and at(balance_at):
             try:
-                balance_minor = money(padded[balance_at])
+                balance_minor = money(at(balance_at))
             except AmountError:
                 error = error or "the balance is not readable"
 
@@ -280,13 +283,11 @@ def read_rows(csv: AnyCsv, mapping: Mapping) -> list[ReadRow]:
             ReadRow(
                 line=line,
                 posted_on=posted_on,
-                description=" ".join(
-                    padded[position] for position in description_at if padded[position]
-                ),
+                description=" ".join(at(position) for position in description_at if at(position)),
                 amount_minor=amount_minor,
                 balance_minor=balance_minor,
-                account=padded[account_at] if account_at is not None else "",
-                category=(padded[category_at] or None) if category_at is not None else None,
+                account=at(account_at) if account_at is not None else "",
+                category=(at(category_at) or None) if category_at is not None else None,
                 error=error,
             )
         )
@@ -466,16 +467,17 @@ class _Columns:
     def __init__(self, csv: AnyCsv) -> None:
         self.header = csv.header
         self.names = [_norm(cell) for cell in csv.header]
-        width = len(csv.header)
-        self.cells = [
-            [(cells[i].strip() if i < len(cells) else "") for _, cells in csv.rows]
-            for i in range(width)
-        ]
-        self.usable = [
-            i
-            for i, cell in enumerate(csv.header)
-            if cell and len(cell) <= MAX_COLUMN_NAME and csv.keys.index(csv.keys[i]) == i
-        ]
+        seen: set[str] = set()
+        self.usable: list[int] = []
+        for i, cell in enumerate(csv.header):
+            if cell and len(cell) <= MAX_COLUMN_NAME and csv.keys[i] not in seen:
+                self.usable.append(i)
+            seen.add(csv.keys[i])
+        # Cells by column, for the columns the guess can use only.
+        self.cells: dict[int, list[str]] = {
+            i: [(cells[i].strip() if i < len(cells) else "") for _, cells in csv.rows]
+            for i in self.usable
+        }
 
     def named(self, synonyms: tuple[str, ...]) -> list[int]:
         """Usable columns whose name is a synonym, in the order of the synonyms."""
@@ -528,11 +530,11 @@ def guess_mapping(csv: AnyCsv) -> Guess:
     what is owed, are decided by the balance check; anything the file cannot prove is in `check`.
     """
     cols = _Columns(csv)
+    if not cols.usable:
+        raise ImportFormatError("this file has no columns Njord can use")
     check: set[str] = set()
     used: set[int] = set()
     has_rows = bool(csv.rows)
-    if not has_rows:
-        check.update(("date", "date_order", "description", "amount", "decimal", "currency"))
 
     # --- the date, by name then by value ---
     date_at: int | None = None
@@ -697,8 +699,15 @@ def guess_mapping(csv: AnyCsv) -> Guess:
         check.add("amount")  # nothing in the file says which sign is spending
     if shape == "directed" and (balance_at is None or "amount" in check):
         check.add("out_words")  # which words mean money out is unproven
-    if not has_rows and balance_at is not None:
-        check.add("balance")
+    if shape == "signed":
+        check.add("amount")  # one signed column: only the person can say what a positive means
+    if not any(row.error is None for row in read_rows(csv, mapping)):
+        # No rows, or none that reads: nothing is confirmed, so everything applicable is to check.
+        check.update(("date", "date_order", "description", "amount", "decimal", "currency"))
+        if mapping.balance:
+            check.add("balance")
+        if shape == "directed":
+            check.update(("direction", "out_words"))
 
     unplaced = [
         cell
