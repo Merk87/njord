@@ -228,7 +228,9 @@ export default function Accounts() {
           )}
           {o && list.length === 0 && (
             <Card>
-              <EmptyState action={{ label: 'Add an account', onClick: () => setAdding(true) }}>No accounts yet. Add the first one to start.</EmptyState>
+              <EmptyState action={{ label: 'Start with your statements', href: '/start' }} link={RouterLink}>
+                No accounts yet. The quickest way in is to start with your statements: Njord makes each account from its file, with the bank, the type and the last four digits filled in. Property, pensions and loans without statements are added by hand with Add account.
+              </EmptyState>
             </Card>
           )}
           {sections.map((s) => (

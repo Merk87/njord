@@ -15,6 +15,7 @@ import PlanPage from './pages/plan/PlanPage'
 import SettingsPage from './pages/settings/SettingsPage'
 import TransactionsPage from './pages/transactions/TransactionsPage'
 import SignedOut from './pages/setup/SignedOut'
+import StartPage from './pages/start/StartPage'
 
 // Every screen has an address. The addresses of the pages the redesign replaced redirect to the
 // screen that took their place, so old bookmarks still land somewhere sensible.
@@ -42,6 +43,7 @@ export default function App() {
         <Routes>
           <Route path="/" element={<Overview />} />
           <Route path="/flow" element={<MoneyFlow />} />
+          <Route path="/start" element={<StartPage />} />
           <Route path="/inbox" element={<CloseMonth />} />
           <Route path="/accounts" element={<Accounts />} />
           <Route path="/accounts/:id" element={<AccountDetail />} />

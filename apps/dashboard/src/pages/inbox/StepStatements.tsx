@@ -1,13 +1,11 @@
 import clsx from 'clsx'
 import { useState } from 'react'
-import { CreateAccountSheet } from '../../components/imports/CreateAccountSheet'
+import { AccountChoice, NewAccount } from '../../components/imports/CardQuestions'
+import { FileCardList } from '../../components/imports/FileCardList'
+import { cardsOf, endsLine, period, proposalLine, sourceLine } from '../../components/imports/fileCards'
 import { UndoImport } from '../../components/imports/UndoImport'
 import { isDemo } from '../../demo/mode'
-import { accountTypeName } from '../../lib/labels'
-import { useHousehold } from '../../lib/household'
-import { Badge, Button, Card, ErrorText, Select } from '../../components/ui'
-import { dayMonth } from '../../lib/dates'
-import { formatMinor } from '../../lib/money'
+import { Badge, Button, Card, ErrorText } from '../../components/ui'
 import type { CloseStatus } from '../../lib/household'
 import type { InboxFile, InboxTarget } from '../../types'
 import { useApi } from '../../lib/useApi'
@@ -24,100 +22,11 @@ const FileIcon = () => (
   </svg>
 )
 
-const period = (t: InboxTarget) => {
-  const s = t.summary
-  if (s.period_start && s.period_end) {
-    const a = dayMonth(s.period_start)
-    const b = dayMonth(s.period_end)
-    return a.split(' ')[1] === b.split(' ')[1] ? `${a.split(' ')[0]} to ${b}` : `${a} to ${b}`
-  }
-  return s.detail ?? ''
-}
-export const sourceLine = (t: InboxTarget, file: string) => [t.kind, period(t)].filter(Boolean).join(', ') + `. ${file}`
-
-export function endsLine(t: InboxTarget): { text: string; ok: boolean | null } | null {
-  const s = t.summary
-  if (s.end_minor === undefined || s.end_minor === null || !s.currency) return null
-  const base = `Ends at ${formatMinor(s.end_minor, s.currency)}`
-  if (s.matches === true) return { text: `${base}, matches the statement`, ok: true }
-  if (s.matches === false) return { text: `${base}, does not match the statement`, ok: false }
-  return { text: base, ok: null }
-}
-
 // Accounts whose statement is due and not among the files: "Still missing: Sam Current."
 export function stillMissing(status: CloseStatus | null, files: InboxFile[]): string[] {
   if (!status) return []
   const covered = new Set(files.flatMap((f) => f.targets.map((t) => t.account_id)).filter((id): id is number => id !== null))
   return status.accounts.filter((a) => a.needs_statement && !a.has_statement && !covered.has(a.account_id)).map((a) => a.name)
-}
-
-const proposalLine = (p: NonNullable<InboxTarget['proposal']>) => `New account: ${p.name} · ${p.currency} · ${accountTypeName(p.type)}`
-
-// Pick any account for a file that matched none. With a proposal ("It’s one I have") the bank's own
-// accounts come first, and the account Njord suggests is already chosen: Use it, or pick another.
-function AccountChoice({ t, file, onAssign }: { t: InboxTarget; file: string; onAssign: (t: InboxTarget, id: number) => void }) {
-  const proposal = t.proposal ?? null
-  const suggested = t.suggested_account_id ?? null
-  const [value, setValue] = useState(suggested === null ? '' : String(suggested))
-  const option = (c: InboxTarget['choices'][number]) => (
-    <option key={c.id} value={c.id}>
-      {c.name}
-    </option>
-  )
-  const bank = proposal ? t.choices.filter((c) => c.institution === proposal.institution) : []
-  const others = proposal ? t.choices.filter((c) => c.institution !== proposal.institution) : t.choices
-  const chosen = t.choices.find((c) => String(c.id) === value)
-  return (
-    <>
-      <Select
-        aria-label={proposal ? `It’s one I have (${file})` : `Account for ${file}`}
-        className="w-full medium:w-56"
-        value={value}
-        onChange={(e) => {
-          setValue(e.target.value)
-          if (e.target.value) onAssign(t, Number(e.target.value))
-        }}
-      >
-        <option value="">{proposal ? 'It’s one I have' : 'Choose the account…'}</option>
-        {bank.length > 0 && <optgroup label={proposal?.institution}>{bank.map(option)}</optgroup>}
-        {proposal && others.length > 0 ? <optgroup label={bank.length > 0 ? 'Other banks' : 'Accounts'}>{others.map(option)}</optgroup> : others.map(option)}
-      </Select>
-      {chosen && suggested !== null && value === String(suggested) && (
-        <Button variant="ghost" onClick={() => onAssign(t, chosen.id)}>
-          Use {chosen.name}
-        </Button>
-      )}
-    </>
-  )
-}
-
-// A file that matched no account, with Njord's proposal: make the account from the file, or say it
-// is one that already exists. The demo only shows the proposal.
-function NewAccount({ t, file, onAssign, onCreated }: { t: InboxTarget; file: string; onAssign: (t: InboxTarget, id: number) => void; onCreated: () => void }) {
-  const { members } = useHousehold()
-  const [open, setOpen] = useState(false)
-  if (!t.proposal || isDemo()) return null
-  return (
-    <div className="mt-2 flex flex-wrap items-center gap-2">
-      <Button variant="ghost" onClick={() => setOpen(true)}>
-        Create this account
-      </Button>
-      <AccountChoice t={t} file={file} onAssign={onAssign} />
-      {open && (
-        <CreateAccountSheet
-          proposal={t.proposal}
-          members={members}
-          fileName={file}
-          onClose={() => setOpen(false)}
-          onCreated={(account) => {
-            setOpen(false)
-            onCreated()
-            onAssign(t, account.id)
-          }}
-        />
-      )}
-    </div>
-  )
 }
 
 // Step 1: add the month's statements. Njord works out which account each file is.
@@ -131,41 +40,18 @@ export function StepAdd({ s, status, compact, onImported }: { s: Statements; sta
       <DropZone onFiles={s.add} busy={s.busy} compact={compact} />
       {s.error && <ErrorText>{s.error}</ErrorText>}
       {files.length > 0 && (
-        <Card title="Files added" subtitle={plural(files.length, 'file')}>
-          <ul className="divide-y divide-line">
-            {files.map((f) => (
-              <li key={f.name} className="flex flex-wrap items-start gap-3 py-3">
-                <FileIcon />
-                <div className="min-w-0 flex-1">
-                  {f.error ? (
-                    <>
-                      <p className="text-sm font-semibold text-ink">{f.name}</p>
-                      <ErrorText>{f.error}</ErrorText>
-                    </>
-                  ) : (
-                    f.targets.map((t) => (
-                      <div key={t.key} className="mb-1">
-                        <p className="text-sm font-semibold text-ink">{t.account_id === null && t.proposal ? proposalLine(t.proposal) : (t.account_name ?? 'Which account is this?')}</p>
-                        <p className="text-small text-muted">{sourceLine(t, f.name)}</p>
-                        {t.account_id === null &&
-                          (t.proposal ? (
-                            <NewAccount t={t} file={f.name} onAssign={s.assignTo} onCreated={accounts.reload} />
-                          ) : (
-                            <div className="mt-2">
-                              <AccountChoice t={t} file={f.name} onAssign={s.assignTo} />
-                            </div>
-                          ))}
-                      </div>
-                    ))
-                  )}
-                </div>
-                <Button variant="ghost" className="px-2.5 py-1" aria-label={`Remove ${f.name}`} onClick={() => s.remove(f.name)}>
-                  Remove
-                </Button>
-              </li>
-            ))}
-          </ul>
-        </Card>
+        <section aria-labelledby="files-added">
+          <h2 id="files-added" className="mb-2 text-heading font-semibold text-ink">
+            Files added<span className="ml-2 text-small font-normal text-muted">{plural(files.length, 'file')}</span>
+          </h2>
+          <FileCardList
+            cards={cardsOf(files, s.picked, s.undone)}
+            reading={s.busy ? s.files.filter((f) => !files.some((p) => p.name === f.name)).map((f) => f.name) : []}
+            files={s.files}
+            variant="inbox"
+            actions={{ assign: s.assignTo, remove: s.remove, pick: s.pick, chooseBank: s.chooseBank, reread: s.reread, created: accounts.reload }}
+          />
+        </section>
       )}
       {missing.length > 0 && (
         <p className="text-sm text-muted">
