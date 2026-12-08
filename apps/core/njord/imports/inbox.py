@@ -99,7 +99,8 @@ def propose(db: Session, t: Target) -> dict | None:
     bank = _bank(t)
     currency, kind, ref = "GBP", "current", t.ref
     if t.kind == "Revolut statement":
-        currency, base = t.currency or "GBP", t.ref or "Revolut"
+        # "Revolut GBP" names a currency, not an account or a person: it is never stored.
+        currency, base, ref = t.currency or "GBP", t.ref or "Revolut", None
     elif t.kind == "Yonder CSV":
         kind, base = "credit_card", "Yonder card"
     elif t.mortgage is not None:

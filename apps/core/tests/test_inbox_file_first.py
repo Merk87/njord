@@ -57,7 +57,7 @@ def test_revolut_and_yonder_and_mortgage_proposals(client):
         "type": "current",
         "currency": "GBP",
         "name": "Revolut GBP",
-        "ref": "Revolut GBP",
+        "ref": None,  # a currency, not an account: nothing to remember
     }
     assert rev["Revolut USD"]["currency"] == "USD" and rev["Revolut USD"]["name"] == "Revolut USD"
     y = target(body, "y.csv")["proposal"]
@@ -189,3 +189,26 @@ def test_create_needs_csrf(client):
     assert client.post("/api/inbox/accounts", json=_body(client)).status_code == 403
     r = client.post("/api/inbox/accounts", json=_body(client), headers={"X-CSRF-Token": token})
     assert r.status_code == 201
+
+
+def _revolut_gbp_proposal(client):
+    body = post(client, "preview", [("rev.pdf", REVOLUT)]).json()
+    return next(t for t in body["files"][0]["targets"] if t["file_account"] == "Revolut GBP")
+
+
+def test_a_revolut_statement_proposes_no_reference(client):
+    assert _revolut_gbp_proposal(client)["proposal"]["ref"] is None
+
+
+def test_two_people_can_each_create_a_revolut_gbp_account_and_the_next_file_asks(client):
+    alex, sam = _members(client)
+    p = _revolut_gbp_proposal(client)["proposal"]
+    for who, name in ((alex, "Alex Revolut GBP"), (sam, "Sam Revolut GBP")):
+        r = client.post(
+            "/api/inbox/accounts",
+            json=p | {"name": name, "owners": [{"member_id": who, "share_bp": 10000}]},
+        )
+        assert r.status_code == 201, r.text
+    t = _revolut_gbp_proposal(client)
+    assert t["account_id"] is None and t["proposal"] is not None  # asked, never merged silently
+    assert len(t["choices"]) == 2
