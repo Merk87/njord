@@ -28,6 +28,7 @@ KINDS = {
     "tx_barclays_pdf": "Barclays statement",
     "tx_revolut_pdf": "Revolut statement",
     "tx_yonder": "Yonder CSV",
+    "demo": "Example statement",  # the public demo's household, as if from its statements
 }
 FORMAT_PARSER = re.compile(r"^tx_format:(\d+)(?:/\d+)?$")
 
@@ -167,9 +168,48 @@ def list_imports(db: Session, account_id: int) -> list[dict]:
                 "undone_at": batch.undone_at,
                 "file_name": batch.file_name,
                 "accounts": sorted(names[a] for a in touched[batch.id] if a in names),
+                # Read through a saved format: wrong columns are mapped again after undoing it.
+                "format": FORMAT_PARSER.match(batch.parser) is not None,
             }
         )
     return out
+
+
+def _take_back_ref(db: Session, account_id: int | None) -> None:
+    """Clear the bank reference an import gave the account once no import stands on it.
+
+    A file put in the wrong account gave that account its reference, and later files naming it
+    would go there by themselves: undone, the file asks again. A reference the account was made
+    with (no batch gave it) stays, and so does one while any import of the account stands."""
+    account = db.get(Account, account_id) if account_id is not None else None
+    if account is None or account.source_ref is None:
+        return
+    given = db.scalar(
+        select(ImportBatch.id)
+        .where(
+            ImportBatch.account_id == account.id,
+            ImportBatch.status == "undone",
+            ImportBatch.ref_set == account.source_ref,
+        )
+        .limit(1)
+    )
+    standing = db.scalar(
+        select(ImportBatch.id)
+        .where(
+            ImportBatch.status != "undone",
+            or_(
+                ImportBatch.account_id == account.id,
+                ImportBatch.id.in_(
+                    select(BankTransaction.import_batch_id).where(
+                        BankTransaction.account_id == account.id
+                    )
+                ),
+            ),
+        )
+        .limit(1)
+    )
+    if given is not None and standing is None:
+        account.source_ref = None
 
 
 def undo_import(db: Session, batch_id: int, actor: int | None) -> tuple[int, int]:
@@ -210,6 +250,7 @@ def undo_import(db: Session, batch_id: int, actor: int | None) -> tuple[int, int
     # The digest is what stops a file being imported twice: freeing it lets this file come back.
     batch.file_sha256 = f"undone:{batch.id}:{batch.file_sha256}"[:64]
     db.flush()
+    _take_back_ref(db, batch.account_id)
     record_audit(
         db,
         actor,

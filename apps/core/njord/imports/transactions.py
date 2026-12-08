@@ -742,7 +742,8 @@ def commit_detailed(
         except SnapshotConflict as exc:
             raise ImportBlocked(str(exc)) from None
     if ref and account.source_ref is None:
-        account.source_ref = ref
+        # The batch remembers the reference it gave, so undoing it can take the reference back.
+        account.source_ref = batch.ref_set = ref
     for r in new_rows:
         db.add(
             BankTransaction(

@@ -8,7 +8,7 @@ from api_helpers import audit_actions, make_account
 from sqlalchemy import select
 
 from njord.db import session_scope
-from njord.models import AuditEvent, BalanceSnapshot, BankTransaction, ImportBatch
+from njord.models import Account, AuditEvent, BalanceSnapshot, BankTransaction, ImportBatch
 
 BARCLAYS = (
     "Number,Date,Account,Amount,Subcategory,Memo\r\n"
@@ -144,6 +144,7 @@ def test_imports_listed_newest_first_with_counts(client, app):
         "undone_at",
         "file_name",
         "accounts",
+        "format",
     }
     assert body[1]["accounts"] == ["Alex Current"]
 
@@ -232,17 +233,20 @@ def test_kind_follows_the_parser(client, app):
             "tx_revolut_pdf/1",
             "tx_yonder/1",
             "demo/1",
+            "something_else/1",
         ]
         for i, parser in enumerate(parsers):
             s.add(ImportBatch(file_sha256=f"{i:064d}", parser=parser, account_id=acct["id"]))
-    kinds = {i["kind"] for i in client.get(f"/api/accounts/{acct['id']}/imports").json()}
-    assert kinds == {
-        "Harbour CSV",
-        "CSV",
-        "Barclays statement",
-        "Revolut statement",
-        "Yonder CSV",
-        "Import",
+    listed = client.get(f"/api/accounts/{acct['id']}/imports").json()
+    assert {i["kind"]: i["format"] for i in listed} == {
+        # Only a file read through a saved format can be mapped again after undoing it.
+        "Harbour CSV": True,
+        "CSV": True,
+        "Barclays statement": False,
+        "Revolut statement": False,
+        "Yonder CSV": False,
+        "Example statement": False,  # the public demo's household
+        "Import": False,
     }
 
 
@@ -282,3 +286,72 @@ def test_undoing_a_several_account_file_from_one_account_removes_all_its_balance
         (item,) = client.get(f"/api/accounts/{account_id}/imports").json()
         assert item["undone_at"] is not None and item["balances"] == 3
         assert item["accounts"] == ["Alex Current", "Joint Savings, Premier", "Sam USD"]
+
+
+# --- the bank reference an import gave its account --------------------------------------------
+
+REF = "20-00-00 12345678"
+
+
+def inbox(client, path, text, assignments=None):
+    r = client.post(
+        f"/api/inbox/{path}",
+        files=[("files", ("nov.csv", text.encode(), "text/csv"))],
+        data={"assignments": json.dumps(assignments or {})},
+    )
+    assert r.status_code == 200, r.text
+    (t,) = r.json()["files"][0]["targets"]
+    return t
+
+
+def source_ref(app, account_id):
+    with session_scope(app.state.engine) as s:
+        return s.get(Account, account_id).source_ref
+
+
+def test_undo_takes_back_the_bank_reference_its_import_gave_the_wrong_account(client, app):
+    wrong = make_account(client, "Joint Bills")
+    right = make_account(client, "Alex Current")
+    key = inbox(client, "preview", BARCLAYS)["key"]
+    done = inbox(client, "commit", BARCLAYS, {key: wrong["id"]})
+    assert done["result"]["status"] == "imported" and source_ref(app, wrong["id"]) == REF
+    batch = done["result"]["batch_id"]
+    assert client.delete(f"/api/imports/{batch}").status_code == 200
+    # The same file asks again, and the answer is the one used.
+    again = inbox(client, "preview", BARCLAYS)
+    assert again["account_id"] is None and again["matched_by"] is None
+    fixed = inbox(client, "commit", BARCLAYS, {key: right["id"]})
+    assert fixed["account_id"] == right["id"] and fixed["result"]["status"] == "imported"
+    assert total(client, right["id"]) == 3 and total(client, wrong["id"]) == 0
+    assert source_ref(app, wrong["id"]) is None and source_ref(app, right["id"]) == REF
+    with session_scope(app.state.engine) as s:
+        assert s.get(ImportBatch, batch).ref_set == REF  # what the undone import had given
+
+
+def test_an_account_with_another_live_import_keeps_its_reference(client, app):
+    acct = make_account(client, "Alex Current")
+    first = import_csv(client, BARCLAYS, acct["id"])["batch_id"]  # gives the account its ref
+    second = import_csv(client, OTHER, acct["id"], "december.csv")["batch_id"]
+    assert client.delete(f"/api/imports/{first}").status_code == 200
+    assert source_ref(app, acct["id"]) == REF  # December's import still stands on it
+    # Once no import stands on the account, the reference an import gave it goes too.
+    assert client.delete(f"/api/imports/{second}").status_code == 200
+    assert source_ref(app, acct["id"]) is None
+
+
+def test_a_reference_given_when_the_account_was_made_stays_after_undo(client, app):
+    member = client.get("/api/members").json()[0]["id"]
+    made = client.post(
+        "/api/inbox/accounts",
+        json={
+            "name": "Alex Current",
+            "type": "current",
+            "currency": "GBP",
+            "institution": "Northbank",
+            "ref": REF,
+            "owners": [{"member_id": member, "share_bp": 10000}],
+        },
+    ).json()
+    batch = import_csv(client, BARCLAYS, made["id"])["batch_id"]
+    assert client.delete(f"/api/imports/{batch}").status_code == 200
+    assert source_ref(app, made["id"]) == REF

@@ -1,4 +1,4 @@
-"""import formats: how a bank's CSV is read; import batches remember their account and file
+"""import formats: how a bank's CSV is read; import batches remember their account, file and ref
 
 Revision ID: 0016
 Revises: 0015
@@ -40,6 +40,8 @@ def upgrade() -> None:
         op.execute("ALTER TABLE import_batch ADD COLUMN account_id INTEGER REFERENCES account (id)")
     op.add_column("import_batch", sa.Column("file_name", sa.String(length=255), nullable=True))
     op.add_column("import_batch", sa.Column("undone_at", sa.DateTime(), nullable=True))
+    # The bank reference a batch gave its account, taken back when its last import is undone.
+    op.add_column("import_batch", sa.Column("ref_set", sa.String(length=100), nullable=True))
     # Existing batches: the account of their payments, else of their balances (when all of a
     # batch's balances belong to one account). Temporary indexes keep this one pass over each
     # table instead of a scan per batch; a batch that already has an account is left alone.
@@ -64,6 +66,7 @@ def upgrade() -> None:
 def downgrade() -> None:
     # SQLite cannot drop a column that has a foreign key, and the table cannot be rebuilt (see
     # upgrade), so account_id stays: it is empty-able, unused by older code, and upgrade copes.
+    op.drop_column("import_batch", "ref_set")
     op.drop_column("import_batch", "undone_at")
     op.drop_column("import_batch", "file_name")
     op.drop_index("ix_import_format_header_key", table_name="import_format")
