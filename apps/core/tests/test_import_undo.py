@@ -72,6 +72,7 @@ def test_undo_removes_the_batch_payments_and_balances(client, app):
             "batch": batch,
             "transactions": 3,
             "balances": 0,
+            "accounts": [acct["id"]],
         }
 
 
@@ -142,7 +143,9 @@ def test_imports_listed_newest_first_with_counts(client, app):
         "balances",
         "undone_at",
         "file_name",
+        "accounts",
     }
+    assert body[1]["accounts"] == ["Alex Current"]
 
 
 def test_an_undone_import_is_listed_with_what_it_removed(client):
@@ -241,3 +244,41 @@ def test_kind_follows_the_parser(client, app):
         "Yonder CSV",
         "Import",
     }
+
+
+def three_accounts(client):
+    made = {}
+    for name, currency, type_ in (
+        ("Alex Current", "GBP", "current"),
+        ("Joint Savings, Premier", "GBP", "savings"),
+        ("Sam USD", "USD", "current"),
+    ):
+        made[name] = make_account(client, name, type_, currency)["id"]
+    return made
+
+
+def test_a_balances_file_of_several_accounts_is_listed_under_each(client, app):
+    ids = three_accounts(client)
+    batch = import_balances(client)["batch_id"]
+    with session_scope(app.state.engine) as s:
+        assert s.get(ImportBatch, batch).account_id is None
+    names = ["Alex Current", "Joint Savings, Premier", "Sam USD"]
+    for account_id in ids.values():
+        (item,) = client.get(f"/api/accounts/{account_id}/imports").json()
+        assert item["batch_id"] == batch and item["kind"] == "Balances CSV"
+        assert item["accounts"] == names
+        assert (item["transactions"], item["balances"]) == (0, 3)
+        assert item["file_name"] == "balances.csv"
+
+
+def test_undoing_a_several_account_file_from_one_account_removes_all_its_balances(client, app):
+    ids = three_accounts(client)
+    batch = import_balances(client)["batch_id"]
+    other = make_account(client, "Unrelated")
+    assert client.get(f"/api/accounts/{other['id']}/imports").json() == []
+    assert client.delete(f"/api/imports/{batch}").json() == {"transactions": 0, "balances": 3}
+    assert counts(app) == (0, 0)
+    for account_id in ids.values():
+        (item,) = client.get(f"/api/accounts/{account_id}/imports").json()
+        assert item["undone_at"] is not None and item["balances"] == 3
+        assert item["accounts"] == ["Alex Current", "Joint Savings, Premier", "Sam USD"]
