@@ -9,7 +9,7 @@ export function Button({
   variant = 'primary',
   className,
   ...props
-}: ButtonHTMLAttributes<HTMLButtonElement> & { variant?: 'primary' | 'ghost' | 'danger' }) {
+}: ButtonHTMLAttributes<HTMLButtonElement> & { variant?: 'primary' | 'strong' | 'ghost' | 'danger' }) {
   return (
     <button
       {...props}
@@ -17,6 +17,7 @@ export function Button({
         'inline-flex items-center justify-center rounded-control px-3.5 py-2 text-sm font-semibold transition-colors duration-150 ease-corriente',
         'focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent disabled:cursor-not-allowed disabled:opacity-50',
         variant === 'primary' && 'bg-accent text-page hover:opacity-90',
+        variant === 'strong' && 'bg-ink text-page hover:opacity-90',
         variant === 'ghost' && 'border border-line bg-surface text-ink hover:bg-surface-2',
         variant === 'danger' && 'border border-danger text-danger hover:bg-surface-2',
         className,
@@ -161,7 +162,7 @@ export function Modal({ title, onClose, children, wide }: { title: string; onClo
     }
   }
   return createPortal(
-    <div data-testid="modal-backdrop" className="fixed inset-0 z-50 flex items-start justify-center overflow-y-auto bg-black/50 p-4 medium:p-10" onMouseDown={(e) => { if (e.target === e.currentTarget) onClose() }}>
+    <div data-testid="modal-backdrop" className="fixed inset-0 z-50 flex items-start justify-center overflow-y-auto bg-scrim p-4 medium:p-10" onMouseDown={(e) => { if (e.target === e.currentTarget) onClose() }}>
       <div
         ref={box}
         role="dialog"

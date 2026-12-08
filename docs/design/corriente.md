@@ -31,6 +31,7 @@ Rule: **no raw hex values or pixel radii in components.** Use a Tailwind utility
 | `line` | `#e2e2ea` | `#2e2e3a` | Dividers and input borders. Tiles have no border. |
 | `ink` | `#17171f` | `#ededf3` | Text and figures |
 | `muted` | `#5c5c6e` | `#a3a3b5` | Secondary text. Passes 4.5:1 on `page`, `surface` and `surface2`. |
+| `scrim` | `#0a0a1070` | `#000000a0` | The dimming layer behind a sheet or dialog (`Modal`). An 8-digit hex: the last pair is the opacity (44%, 63%). Not for text. |
 | `accent` | `#5b3df5` | `#9d8cff` | Electric violet. Primary action, focus ring, selection. One accented thing per view. |
 | `ok` | `#0f7a55` | `#4fd1a0` | Gains, success |
 | `danger` | `#c2361f` | `#ff7d6b` | Losses, errors, destructive actions |
@@ -120,7 +121,7 @@ Every token has a light and a dark value (`palette.ts`), and every screen is des
 
 Hand-written in `components/ui` (ADR 0007), styled from the tokens:
 
-- `Button`: `rounded-control`, semibold. The primary variant is the accent; at most one per view.
+- `Button`: `rounded-control`, semibold. The primary variant is the accent; at most one per view. `strong` (`bg-ink text-page`) is a step below it, for the secondary actions on a page whose accent is taken (the start page's file cards).
 - `Card`: the bento tile. `rounded-tile`, `bg-surface`, `shadow-tile`, no border.
 - `Badge`: a pill.
 - `Input`, `Select` (with `Label` around them): `rounded-control`, `border-line`, focus ring in `accent`.

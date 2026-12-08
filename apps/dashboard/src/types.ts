@@ -177,9 +177,12 @@ export interface CashPlanData {
   transfers: PlannerTransfer[]; accounts: PlannerAccount[]; items: PlannerItem[]
 }
 
+// What Njord would make of a statement that matches no account.
+export interface InboxProposal { institution: string; type: string; currency: string; name: string; ref: string | null }
 export interface InboxTarget {
   key: string; kind: string; file_account: string | null; account_id: number | null; account_name: string | null
-  choices: { id: number; name: string }[]
+  proposal?: InboxProposal | null; suggested_account_id?: number | null
+  choices: { id: number; name: string; institution?: string }[] // every active account, the bank's first
   summary: {
     new?: number; duplicate?: number; error?: number; warnings?: string[]; can_commit?: boolean; detail?: string
     period_start?: string; period_end?: string; end_minor?: number; currency?: string; matches?: boolean | null; balances_new?: number

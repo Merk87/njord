@@ -1,4 +1,9 @@
 import clsx from 'clsx'
+import { useState } from 'react'
+import { CreateAccountSheet } from '../../components/imports/CreateAccountSheet'
+import { isDemo } from '../../demo/mode'
+import { accountTypeName } from '../../lib/labels'
+import { useHousehold } from '../../lib/household'
 import { Badge, Button, Card, ErrorText, Select } from '../../components/ui'
 import { dayMonth } from '../../lib/dates'
 import { formatMinor } from '../../lib/money'
@@ -45,16 +50,72 @@ export function stillMissing(status: CloseStatus | null, files: InboxFile[]): st
   return status.accounts.filter((a) => a.needs_statement && !a.has_statement && !covered.has(a.account_id)).map((a) => a.name)
 }
 
+const proposalLine = (p: NonNullable<InboxTarget['proposal']>) => `New account: ${p.name} · ${p.currency} · ${accountTypeName(p.type)}`
+
+// Pick any account for a file that matched none. With a proposal ("It’s one I have") the bank's own
+// accounts come first, and the account Njord suggests is already chosen: Use it, or pick another.
 function AccountChoice({ t, file, onAssign }: { t: InboxTarget; file: string; onAssign: (t: InboxTarget, id: number) => void }) {
+  const proposal = t.proposal ?? null
+  const suggested = t.suggested_account_id ?? null
+  const [value, setValue] = useState(suggested === null ? '' : String(suggested))
+  const option = (c: InboxTarget['choices'][number]) => (
+    <option key={c.id} value={c.id}>
+      {c.name}
+    </option>
+  )
+  const bank = proposal ? t.choices.filter((c) => c.institution === proposal.institution) : []
+  const others = proposal ? t.choices.filter((c) => c.institution !== proposal.institution) : t.choices
+  const chosen = t.choices.find((c) => String(c.id) === value)
   return (
-    <Select aria-label={`Account for ${file}`} className="w-full medium:w-56" value="" onChange={(e) => e.target.value && onAssign(t, Number(e.target.value))}>
-      <option value="">Choose the account…</option>
-      {t.choices.map((c) => (
-        <option key={c.id} value={c.id}>
-          {c.name}
-        </option>
-      ))}
-    </Select>
+    <>
+      <Select
+        aria-label={proposal ? `It’s one I have (${file})` : `Account for ${file}`}
+        className="w-full medium:w-56"
+        value={value}
+        onChange={(e) => {
+          setValue(e.target.value)
+          if (e.target.value) onAssign(t, Number(e.target.value))
+        }}
+      >
+        <option value="">{proposal ? 'It’s one I have' : 'Choose the account…'}</option>
+        {bank.length > 0 && <optgroup label={proposal?.institution}>{bank.map(option)}</optgroup>}
+        {proposal && others.length > 0 ? <optgroup label={bank.length > 0 ? 'Other banks' : 'Accounts'}>{others.map(option)}</optgroup> : others.map(option)}
+      </Select>
+      {chosen && suggested !== null && value === String(suggested) && (
+        <Button variant="ghost" onClick={() => onAssign(t, chosen.id)}>
+          Use {chosen.name}
+        </Button>
+      )}
+    </>
+  )
+}
+
+// A file that matched no account, with Njord's proposal: make the account from the file, or say it
+// is one that already exists. The demo only shows the proposal.
+function NewAccount({ t, file, onAssign, onCreated }: { t: InboxTarget; file: string; onAssign: (t: InboxTarget, id: number) => void; onCreated: () => void }) {
+  const { members } = useHousehold()
+  const [open, setOpen] = useState(false)
+  if (!t.proposal || isDemo()) return null
+  return (
+    <div className="mt-2 flex flex-wrap items-center gap-2">
+      <Button variant="ghost" onClick={() => setOpen(true)}>
+        Create this account
+      </Button>
+      <AccountChoice t={t} file={file} onAssign={onAssign} />
+      {open && (
+        <CreateAccountSheet
+          proposal={t.proposal}
+          members={members}
+          fileName={file}
+          onClose={() => setOpen(false)}
+          onCreated={(account) => {
+            setOpen(false)
+            onCreated()
+            onAssign(t, account.id)
+          }}
+        />
+      )}
+    </div>
   )
 }
 
@@ -83,13 +144,16 @@ export function StepAdd({ s, status, compact, onImported }: { s: Statements; sta
                   ) : (
                     f.targets.map((t) => (
                       <div key={t.key} className="mb-1">
-                        <p className="text-sm font-semibold text-ink">{t.account_name ?? 'Which account is this?'}</p>
+                        <p className="text-sm font-semibold text-ink">{t.account_id === null && t.proposal ? proposalLine(t.proposal) : (t.account_name ?? 'Which account is this?')}</p>
                         <p className="text-small text-muted">{sourceLine(t, f.name)}</p>
-                        {t.account_id === null && (
-                          <div className="mt-2">
-                            <AccountChoice t={t} file={f.name} onAssign={s.assignTo} />
-                          </div>
-                        )}
+                        {t.account_id === null &&
+                          (t.proposal ? (
+                            <NewAccount t={t} file={f.name} onAssign={s.assignTo} onCreated={accounts.reload} />
+                          ) : (
+                            <div className="mt-2">
+                              <AccountChoice t={t} file={f.name} onAssign={s.assignTo} />
+                            </div>
+                          ))}
                       </div>
                     ))
                   )}
@@ -155,7 +219,7 @@ export function StepCheck({ s, status, onImported }: { s: Statements; status: Cl
                     <li key={t.key} className="grid grid-cols-[auto_1fr] items-start gap-x-3 gap-y-1 py-3 medium:grid-cols-[auto_1fr_10rem_auto]">
                       <FileIcon />
                       <div className="min-w-0">
-                        <p className="text-sm font-semibold text-ink">{t.account_name ?? 'Which account is this?'}</p>
+                        <p className="text-sm font-semibold text-ink">{t.account_id === null && t.proposal ? proposalLine(t.proposal) : (t.account_name ?? 'Which account is this?')}</p>
                         <p className="text-small text-muted">{sourceLine(t, f.name)}</p>
                         {ends && <p className={clsx('text-small', ends.ok === true ? 'text-ok' : ends.ok === false ? 'text-warn' : 'text-muted')}>{ends.text}</p>}
                         {(t.summary.warnings ?? []).map((w) => (
@@ -177,7 +241,7 @@ export function StepCheck({ s, status, onImported }: { s: Statements; status: Cl
                         )}
                       </p>
                       <div className="col-start-2 flex items-center gap-2 medium:col-start-auto medium:justify-end">
-                        {!done && t.account_id === null && <AccountChoice t={t} file={f.name} onAssign={s.assignTo} />}
+                        {!done && t.account_id === null && (t.proposal ? <NewAccount t={t} file={f.name} onAssign={s.assignTo} onCreated={() => {}} /> : <AccountChoice t={t} file={f.name} onAssign={s.assignTo} />)}
                         {!done && t.account_id !== null && i === 0 && (
                           <>
                             {ready && s.picked.includes(f.name) && <Badge tone="ok">Ready</Badge>}

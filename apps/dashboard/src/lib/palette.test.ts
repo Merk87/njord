@@ -48,3 +48,29 @@ describe.each(['light', 'dark'] as const)('%s Corriente data colours', (mode) =>
     expect(contrastRatio(p.page, p.accent)).toBeGreaterThanOrEqual(4.5)
   })
 })
+
+describe.each(['light', 'dark'] as const)('%s scrim (the dimming behind sheets and dialogs)', (mode) => {
+  const p = palette[mode]
+  const alpha = (hex: string) => parseInt(hex.slice(7, 9), 16) / 255
+  const over = (scrim: string, base: string) => {
+    const a = alpha(scrim)
+    const mix = [1, 3, 5].map((i) => Math.round(parseInt(scrim.slice(i, i + 2), 16) * a + parseInt(base.slice(i, i + 2), 16) * (1 - a)))
+    return `#${mix.map((c) => c.toString(16).padStart(2, '0')).join('')}`
+  }
+  it('is an 8-digit hex, translucent but dimming clearly (30% to 70%)', () => {
+    expect(p.scrim).toMatch(/^#[0-9a-f]{8}$/)
+    expect(alpha(p.scrim)).toBeGreaterThanOrEqual(0.3)
+    expect(alpha(p.scrim)).toBeLessThanOrEqual(0.7)
+  })
+  it('leaves the page behind darker than the sheet that sits on it', () => {
+    expect(contrastRatio(p.surface, over(p.scrim, p.page))).toBeGreaterThan(contrastRatio(p.surface, p.page))
+  })
+  it('keeps the sheet text readable on the surface (4.5:1)', () => {
+    expect(contrastRatio(p.ink, p.surface)).toBeGreaterThanOrEqual(4.5)
+  })
+})
+
+it('dims more in the dark theme, where the page is already dark', () => {
+  const a = (hex: string) => parseInt(hex.slice(7, 9), 16)
+  expect(a(palette.dark.scrim)).toBeGreaterThan(a(palette.light.scrim))
+})
