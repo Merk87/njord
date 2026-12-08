@@ -121,7 +121,8 @@ def header_key(keys: list[str]) -> str:
 
 DATE_ORDERS = ("dmy", "mdy", "ymd")
 _TIME = (
-    r"(?:[T ]+\d{1,2}:\d{2}(?::\d{2}(?:[.,]\d+)?)?\s*(?:[AaPp][Mm])?\s*(?:Z|[+-]\d{2}:?\d{2})?)?"
+    r"(?:[T ]+\d{1,2}:\d{2}(?::\d{2}(?:[.,]\d+)?)?"
+    r"(?:\s*[AaPp][Mm])?(?:\s*(?:Z|[+-]\d{2}:?\d{2}))?)?"
 )
 _NUMERIC_DATE = re.compile(r"^(\d{1,4})([/.\-])(\d{1,2})\2(\d{1,4})" + _TIME + "$")
 _NAMED_DATE = re.compile(r"^(\d{1,2})[ \-/]+([A-Za-z]{3,9})\.?,?[ \-/]+(\d{2,4})" + _TIME + "$")

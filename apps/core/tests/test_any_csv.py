@@ -1,5 +1,6 @@
 """Reading any bank's CSV: header, delimiter, encoding, dates and amounts."""
 
+import time
 from datetime import date
 from pathlib import Path
 
@@ -16,7 +17,7 @@ from njord.imports.snapshot_csv import ImportFormatError
 from njord.imports.transactions import MAX_BYTES, MAX_ROWS
 from njord.money import AmountError
 
-FIXTURES = Path(__file__).parent / "fixtures" / "csv"
+FIXTURES = Path(__file__).parent / "fixtures" / "synthetic" / "csv"
 
 
 def fixture(name: str) -> bytes:
@@ -201,3 +202,15 @@ def test_other_fixtures_read():
         result = read_any_csv(fixture(name))
         assert result.delimiter == "," and result.rows
     assert read_any_csv(fixture("kite_signed.csv")).keys[0] == "completed date"
+
+
+def test_hostile_date_cells_are_read_quickly():
+    for text in (
+        "1/1/2026 14:32" + " " * 20_000 + "x",
+        "1/1/2026 14:32" + " " * 20_000 + "10:00 x",
+        "1 Nov 2026 14:32" + " " * 20_000 + "x",
+        "1/1/2026" + " " * 20_000 + "x",
+    ):
+        started = time.perf_counter()
+        assert parse_any_date(text, "dmy") is None
+        assert time.perf_counter() - started < 0.5
