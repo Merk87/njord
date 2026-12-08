@@ -266,7 +266,7 @@ def _summary(db: Session, data: bytes, t: Target) -> dict:
     }
 
 
-def _commit(db: Session, data: bytes, t: Target, actor: int | None) -> dict:
+def _commit(db: Session, data: bytes, t: Target, actor: int | None, name: str | None) -> dict:
     if t.account is None:
         return {"status": "needs account", "added": 0, "message": "choose which account this is"}
     try:
@@ -279,7 +279,13 @@ def _commit(db: Session, data: bytes, t: Target, actor: int | None) -> dict:
                 record_audit(db, actor, "mortgage.import", f"account:{t.account.id}")
             else:
                 _, added = tx_import.commit(
-                    db, data, t.account.id, "auto", actor, t.ref if t.use_file_account else None
+                    db,
+                    data,
+                    t.account.id,
+                    "auto",
+                    actor,
+                    t.ref if t.use_file_account else None,
+                    name,
                 )
     except (ImportBlocked, ImportFormatError, SnapshotConflict, AccountError) as exc:
         return {"status": "blocked", "added": 0, "message": str(exc)}
@@ -323,7 +329,7 @@ def process(
                     "can_commit", t.account is None
                 )
                 item["result"] = (
-                    _commit(db, data, t, actor)
+                    _commit(db, data, t, actor, name)
                     if ready
                     else {
                         "status": "blocked",

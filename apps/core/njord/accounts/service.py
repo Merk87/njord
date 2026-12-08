@@ -11,6 +11,7 @@ from njord.models import (
     BalanceSnapshot,
     BankTransaction,
     HouseholdMember,
+    ImportBatch,
     Institution,
     MortgageOverpayment,
     MortgageTerm,
@@ -185,6 +186,9 @@ def delete_account(s: Session, account_id: int) -> None:
         raise NotFound("no such account")
     s.execute(
         update(ScheduledFlow).where(ScheduledFlow.account_id == account_id).values(account_id=None)
+    )
+    s.execute(
+        update(ImportBatch).where(ImportBatch.account_id == account_id).values(account_id=None)
     )
     s.execute(delete(BankTransaction).where(BankTransaction.account_id == account_id))
     s.execute(delete(BalanceSnapshot).where(BalanceSnapshot.account_id == account_id))

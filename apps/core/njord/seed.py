@@ -410,6 +410,7 @@ def _add_transactions(
                 file_sha256=hashlib.sha256(f"njord-demo|{t.account}|{month}".encode()).hexdigest(),
                 parser="demo/1",
                 row_count=sizes[(t.account, month)],
+                account_id=accounts[t.account].id,
                 created_at=datetime.combine(min(made, today), time(9)),
             )
             s.add(batch)

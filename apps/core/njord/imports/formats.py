@@ -11,6 +11,7 @@ wrong decimal mark shows up as rows that do not add up.
 Nothing here logs, and row errors never repeat what was in a cell.
 """
 
+import json
 import re
 from dataclasses import dataclass, field, replace
 from datetime import date
@@ -23,12 +24,24 @@ from pydantic import (
     Field,
     StringConstraints,
     Tag,
+    ValidationError,
     field_validator,
 )
+from sqlalchemy import select
+from sqlalchemy.orm import Session
 
-from njord.imports.any_csv import DATE_ORDERS, AnyCsv, parse_any_amount, parse_any_date
+from njord.dates import utc_now
+from njord.imports.any_csv import (
+    DATE_ORDERS,
+    AnyCsv,
+    header_key,
+    parse_any_amount,
+    parse_any_date,
+)
 from njord.imports.snapshot_csv import ImportFormatError
+from njord.models import Account, ImportBatch, ImportFormat
 from njord.money import CURRENCY_EXPONENT, AmountError
+from njord.security.audit import record_audit
 
 MAX_COLUMN_NAME = 200
 MAX_DESCRIPTION_COLUMNS = 5
@@ -776,3 +789,220 @@ def _prove(csv: AnyCsv, mapping: Mapping, shape: str) -> tuple[Mapping, set[str]
         flipped_amount = mapping.amount.model_copy(update={"flip": True})
         updated = updated.model_copy(update={"amount": flipped_amount})
     return updated, trouble
+
+
+# --- the preview ---------------------------------------------------------------------------
+
+PREVIEW_ROWS = 20
+PREVIEW_RAW_ROWS = 5
+MAX_DIRECTION_VALUES = 20
+MAX_BANK_LENGTH = 120
+
+
+def mapping_from_json(text: str, header: list[str]) -> Mapping:
+    """A mapping the person sent as JSON text, checked against the file's header.
+
+    Raises `ImportFormatError` with a plain message that never repeats anything from the file.
+    """
+    try:
+        data = json.loads(text)
+    except ValueError:
+        raise ImportFormatError("the mapping is not valid JSON") from None
+    if not isinstance(data, dict):
+        raise ImportFormatError("the mapping must be an object")
+    try:
+        return Mapping.for_header(data, header)
+    except ValidationError as exc:
+        # Field names and messages only: the error's input values are left out.
+        places = sorted({".".join(str(p) for p in e["loc"]) or "mapping" for e in exc.errors()})
+        raise ImportFormatError("the mapping is not valid: " + ", ".join(places)) from None
+    except ValueError as exc:
+        raise ImportFormatError(f"the mapping is not valid: {exc}") from None
+
+
+def _date_cells(csv: AnyCsv, mapping: Mapping) -> list[str]:
+    at = _lookup(csv.keys).get(mapping.date.strip().lower())
+    if at is None:
+        return []
+    cells = (cells[at].strip() for _, cells in csv.rows if at < len(cells))
+    return [cell for cell in cells if cell]
+
+
+def date_summary(csv: AnyCsv, mapping: Mapping) -> dict:
+    """The first and last dates under the mapping's order, and under the other reading.
+
+    `both_ways` when every date cell reads in both day-first and month-first and at least one of
+    them gives a different date under each: the person should look at the dates and say which way
+    round they are written. `other_*` are the first and last dates of the other reading.
+    """
+    order = mapping.date_order
+    other_order = {"dmy": "mdy", "mdy": "dmy"}.get(order)
+    cells = _date_cells(csv, mapping)
+    chosen = [parse_any_date(cell, order) for cell in cells]
+    read = [d for d in chosen if d is not None]
+    summary = {
+        "both_ways": False,
+        "first": min(read).isoformat() if read else None,
+        "last": max(read).isoformat() if read else None,
+        "other_first": None,
+        "other_last": None,
+    }
+    if other_order is None or not cells:
+        return summary
+    others = [parse_any_date(cell, other_order) for cell in cells]
+    if any(a is None or b is None for a, b in zip(chosen, others, strict=True)):
+        return summary
+    if all(a == b for a, b in zip(chosen, others, strict=True)):
+        return summary
+    summary.update(
+        both_ways=True, other_first=min(others).isoformat(), other_last=max(others).isoformat()
+    )
+    return summary
+
+
+def _direction_values(csv: AnyCsv, mapping: Mapping) -> list[str]:
+    if not isinstance(mapping.amount, DirectedAmount):
+        return []
+    at = _lookup(csv.keys).get(mapping.amount.direction.strip().lower())
+    if at is None:
+        return []
+    seen: dict[str, None] = {}
+    for _, cells in csv.rows:
+        if at < len(cells) and cells[at].strip():
+            seen.setdefault(cells[at].strip(), None)
+            if len(seen) >= MAX_DIRECTION_VALUES:
+                break
+    return list(seen)
+
+
+def build_preview(csv: AnyCsv, mapping: Mapping | None) -> dict:
+    """What the "Show Njord the columns" sheet shows: the mapping read over the file's rows.
+
+    With no `mapping`, Njord's guess is used (and says what it is unsure of). Cell contents reach
+    the response only as values the person is looking at; row errors never repeat them.
+    """
+    if mapping is None:
+        guess = guess_mapping(csv)
+        mapping, check, unplaced = guess.mapping, guess.check, guess.unplaced
+        roles = column_roles(mapping, csv.header)
+    else:
+        roles = column_roles(mapping, csv.header)
+        check = []
+        unplaced = [name for name, role in zip(csv.header, roles, strict=True) if role is None]
+    rows = read_rows(csv, mapping)
+    balance = balance_check(rows, mapping.balance_owed)
+    width = len(csv.header)
+    return {
+        "header": csv.header,
+        "mapping": mapping.model_dump(mode="json"),
+        "check": check,
+        "unplaced": unplaced,
+        "rows": [
+            {
+                "line": r.line,
+                "posted_on": r.posted_on.isoformat() if r.posted_on else None,
+                "description": r.description,
+                "amount_minor": r.amount_minor,
+                "balance_minor": r.balance_minor,
+                "error": r.error,
+            }
+            for r in rows[:PREVIEW_ROWS]
+        ],
+        "row_count": len(rows),
+        "errors": sum(r.error is not None for r in rows),
+        "balance_check": {
+            "state": balance.state,
+            "checked": balance.checked,
+            "bad": balance.bad,
+            "bad_lines": balance.bad_lines,
+        },
+        "columns": [{"name": n, "role": r} for n, r in zip(csv.header, roles, strict=True)],
+        "direction_values": _direction_values(csv, mapping),
+        "dates": date_summary(csv, mapping),
+        "raw_rows": [(cells + [""] * width)[:width] for _, cells in csv.rows[:PREVIEW_RAW_ROWS]],
+    }
+
+
+# --- stored formats ------------------------------------------------------------------------
+
+
+class FormatExists(Exception):
+    """The bank already has a format for this header."""
+
+
+def formats_for(db: Session, key: str) -> list[ImportFormat]:
+    """The formats stored for a header (see `header_key`), oldest first."""
+    return list(
+        db.scalars(
+            select(ImportFormat).where(ImportFormat.header_key == key).order_by(ImportFormat.id)
+        )
+    )
+
+
+def save_format(
+    db: Session, bank: str, csv: AnyCsv, mapping: Mapping, actor: int | None
+) -> ImportFormat:
+    """Store how `bank`'s CSV with this header is read. `ImportFormatError` for a bad bank name;
+    `FormatExists` when the bank already has this header."""
+    bank = bank.strip()
+    if not bank:
+        raise ImportFormatError("give the bank's name")
+    if len(bank) > MAX_BANK_LENGTH:
+        raise ImportFormatError(f"the bank's name is longer than {MAX_BANK_LENGTH} characters")
+    key = header_key(csv.keys)
+    if any(f.bank.lower() == bank.lower() for f in formats_for(db, key)):
+        raise FormatExists(f"Njord already knows {bank}'s CSV")
+    made = ImportFormat(
+        bank=bank,
+        header_key=key,
+        header=json.dumps(csv.header),
+        mapping=mapping.model_dump_json(),
+        created_by=actor,
+        created_at=utc_now(),
+    )
+    db.add(made)
+    db.flush()
+    record_audit(db, actor, "import.format.add", f"import_format:{made.id}", {"format": made.id})
+    return made
+
+
+def delete_format(db: Session, format_id: int, actor: int | None) -> bool:
+    """Forget a format; payments already imported with it stay. False when there is none."""
+    found = db.get(ImportFormat, format_id)
+    if found is None:
+        return False
+    db.delete(found)
+    db.flush()
+    record_audit(
+        db, actor, "import.format.delete", f"import_format:{format_id}", {"format": format_id}
+    )
+    return True
+
+
+def format_usage(db: Session, format_ids: list[int]) -> dict[int, dict]:
+    """For each format: how many imported files used it (undone ones do not count) and the
+    names of the accounts they went into."""
+    usage = {i: {"files": 0, "accounts": []} for i in format_ids}
+    parsers = {f"tx_format:{i}/1": i for i in format_ids}
+    if not parsers:
+        return usage
+    batches = db.execute(
+        select(ImportBatch.parser, ImportBatch.account_id).where(
+            ImportBatch.parser.in_(list(parsers)), ImportBatch.status != "undone"
+        )
+    ).all()
+    accounts: dict[int, set[int]] = {i: set() for i in format_ids}
+    for parser, account_id in batches:
+        usage[parsers[parser]]["files"] += 1
+        if account_id is not None:
+            accounts[parsers[parser]].add(account_id)
+    names = dict(
+        db.execute(
+            select(Account.id, Account.name).where(
+                Account.id.in_({a for ids in accounts.values() for a in ids})
+            )
+        ).all()
+    )
+    for i, ids in accounts.items():
+        usage[i]["accounts"] = sorted(names[a] for a in ids if a in names)
+    return usage
