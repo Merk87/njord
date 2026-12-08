@@ -31,9 +31,9 @@ DEC = (
 # A bank whose CSV names the account on every row: the file has an identifier of its own.
 KITE_ACCOUNTS = (
     b"Date,Account,Description,Amount\n"
-    b"03/11/2026,40-11-22 33334471,Kite Cinema,-12.50\n"
-    b"09/11/2026,40-11-22 33334471,Corner Shop,-8.20\n"
-    b"10/11/2026,40-11-22 55552290,Salary Alex,1800.00\n"
+    b"03/11/2026,99-88-77 33334471,Kite Cinema,-12.50\n"
+    b"09/11/2026,99-88-77 33334471,Corner Shop,-8.20\n"
+    b"10/11/2026,99-88-77 55552290,Salary Alex,1800.00\n"
 )
 KITE = {
     "date": "Date",
@@ -261,15 +261,15 @@ def test_a_format_file_with_its_own_account_column_matches_by_it(client):
     save_format(client, KITE_ACCOUNTS, KITE, "Kite")
     body = post(client, "preview", [("k.csv", KITE_ACCOUNTS)]).json()
     found = {t["file_account"]: t for t in entry(body, "k.csv")["targets"]}
-    assert set(found) == {"40-11-22 33334471", "40-11-22 55552290"}
-    first = found["40-11-22 33334471"]
+    assert set(found) == {"99-88-77 33334471", "99-88-77 55552290"}
+    first = found["99-88-77 33334471"]
     assert first["account_id"] is None and first["suggested_account_id"] is None
     assert first["proposal"] == {
         "institution": "Kite",
         "type": "current",
         "currency": "EUR",
         "name": "Kite ••4471",
-        "ref": "40-11-22 33334471",
+        "ref": "99-88-77 33334471",
     }
     r = client.post(
         "/api/inbox/accounts",
@@ -279,11 +279,11 @@ def test_a_format_file_with_its_own_account_column_matches_by_it(client):
     made = r.json()["id"]
     done = post(client, "commit", [("k.csv", KITE_ACCOUNTS)]).json()
     found = {t["file_account"]: t for t in entry(done, "k.csv")["targets"]}
-    assert found["40-11-22 33334471"]["account_id"] == made
-    assert found["40-11-22 33334471"]["result"]["added"] == 2
+    assert found["99-88-77 33334471"]["account_id"] == made
+    assert found["99-88-77 33334471"]["result"]["added"] == 2
     # The other account in the file has an identifier of its own: it is never sent to the one
     # account the format has served.
-    other = found["40-11-22 55552290"]
+    other = found["99-88-77 55552290"]
     assert other["account_id"] is None and other["suggested_account_id"] is None
     assert other["result"]["status"] == "needs account"
 
@@ -291,14 +291,14 @@ def test_a_format_file_with_its_own_account_column_matches_by_it(client):
 def test_a_file_naming_its_account_does_not_answer_for_a_blank_file_of_its_format(client):
     kite = make_account(client, "Kite Current", currency="EUR")
     save_format(client, KITE_ACCOUNTS, KITE, "Kite")
-    named = b"Date,Account,Description,Amount\n03/11/2026,40-11-22 33334471,Kite Cinema,-12.50\n"
+    named = b"Date,Account,Description,Amount\n03/11/2026,99-88-77 33334471,Kite Cinema,-12.50\n"
     blank = (
         b"Date,Account,Description,Amount\n"
         b"12/11/2026,,Corner Shop,-4.10\n"
         b"14/11/2026,,Kite Fuel,-30.00\n"
     )
     files = [("a.csv", named), ("b.csv", blank)]
-    picked = {"a.csv::40-11-22 33334471": kite["id"]}
+    picked = {"a.csv::99-88-77 33334471": kite["id"]}
     shown = post(client, "preview", files, picked).json()
     assert target(shown, "b.csv")["account_id"] is None
     done = post(client, "commit", files, picked).json()
