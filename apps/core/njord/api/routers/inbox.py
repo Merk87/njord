@@ -2,6 +2,8 @@ from fastapi import APIRouter, Depends, Form, UploadFile
 from sqlalchemy.orm import Session
 
 from njord.api.deps import AuthContext, csrf_protected, get_db
+from njord.api.routers.accounts import _out
+from njord.api.schemas import AccountOut
 from njord.imports import inbox
 from njord.imports import transactions as tx_import
 from njord.imports.snapshot_csv import ImportFormatError
@@ -47,3 +49,14 @@ def commit(
     )
     db.commit()
     return result
+
+
+@router.post("/accounts", response_model=AccountOut, status_code=201)
+def create_account(
+    body: inbox.ProposalIn,
+    ctx: AuthContext = Depends(csrf_protected),
+    db: Session = Depends(get_db),
+):
+    account = inbox.create_from_proposal(db, body, ctx.user.id)
+    db.commit()
+    return _out(db, account)

@@ -73,9 +73,8 @@ def test_a_barclays_statement_for_an_unknown_account_asks_which_one(client):
     body = post(client, "preview", [("jan.pdf", BARCLAYS_STATEMENT)]).json()
     t = target(body, "jan.pdf")
     assert t["account_id"] is None and t["kind"] == "Barclays statement"
-    assert [c["id"] for c in t["choices"]] == [
-        a["id"]
-    ]  # only accounts at a Barclays-named institution
+    assert [c["id"] for c in t["choices"]][0] == a["id"]  # every account, the bank's first
+    assert len(t["choices"]) == 2
 
 
 def test_an_assignment_imports_it_and_the_next_file_finds_its_account_alone(client):
