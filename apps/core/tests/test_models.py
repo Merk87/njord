@@ -109,6 +109,23 @@ def test_migrations_create_every_table_and_match_the_models(tmp_path):
     command.check(cfg)  # raises if models.py and migrations drift
 
 
+def test_migration_0016_never_reuses_an_import_format_id(tmp_path):
+    """A deleted format's id is never given to another bank's: batches name formats by id."""
+    from sqlalchemy import text
+
+    db = tmp_path / "ids.db"
+    command.upgrade(_alembic_config(db), "head")
+    insert = text(
+        "INSERT INTO import_format (bank, header_key, header, mapping, created_at)"
+        " VALUES (:bank, 'k', '[]', '{}', '2026-12-08')"
+    )
+    with engine_at(db) as engine, engine.begin() as c:
+        first = c.execute(insert, {"bank": "Harbour"}).lastrowid
+        c.execute(text("DELETE FROM import_format"))
+        second = c.execute(insert, {"bank": "Kite"}).lastrowid
+    assert second != first
+
+
 def test_migration_0016_gives_existing_batches_their_account(tmp_path):
     from sqlalchemy import text
 
