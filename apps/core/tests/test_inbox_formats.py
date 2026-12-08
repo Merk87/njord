@@ -156,7 +156,7 @@ def test_a_format_id_that_is_not_the_files_is_the_files_error(client):
 
 
 def test_the_formats_field_must_map_file_names_to_format_ids(client):
-    deep = "[" * 100_000  # too deeply nested for the JSON reader: refused, never a 500
+    deep = "[" * 1_000_000  # overflows the JSON reader's stack: refused, never a 500
     bad_fields = ("not json", "[1]", '{"h.csv": "3"}', '{"h.csv": true}', '{"h.csv": 1.5}', deep)
     for bad in bad_fields:
         for path in ("preview", "commit"):
