@@ -84,6 +84,20 @@ describe('Close the month: steps', () => {
     expect(await screen.findByRole('region', { name: /Type the balances/ })).toBeInTheDocument()
   })
 
+  // The Inbox count includes them, so every step says where they are, not only right after an import.
+  it.each(['1', '3', '4'])('says on step %s how many payees need a category, with a link to name them', async (step) => {
+    renderAt(<CloseMonth />, `/inbox?step=${step}`)
+    expect(await screen.findByText(/3 payees need a category/)).toBeInTheDocument()
+    expect(screen.getByRole('link', { name: 'Name them' })).toHaveAttribute('href', '/transactions?needs=category')
+  })
+
+  it('says nothing about payees when every payee has a category', async () => {
+    handlers['/close/status'] = () => ({ ...status, payees_need_category: 0 })
+    renderAt(<CloseMonth />, '/inbox?step=3')
+    await screen.findByRole('region', { name: /Type the balances/ })
+    expect(screen.queryByText(/need a category/)).not.toBeInTheDocument()
+  })
+
   it('shows "Step 2 of 4" and a progress bar on a phone, with Back and the next step below', async () => {
     vi.stubGlobal('matchMedia', windowWidth(390))
     renderAt(<CloseMonth />, '/inbox?step=2')

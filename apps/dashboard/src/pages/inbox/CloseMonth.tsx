@@ -102,18 +102,19 @@ export default function CloseMonth() {
               {importLabel(added)} imported.
             </p>
           )}
-          {s.committed && payees > 0 && (
-            <p className="mt-3 text-sm text-ink">
-              {plural(payees, 'payee')} {payees === 1 ? 'needs' : 'need'} a category.{' '}
-              <RouterLink href="/transactions?needs=category" className="font-semibold text-accent hover:underline">
-                Name them
-              </RouterLink>
-            </p>
-          )}
         </>
       )}
       {step === '3' && <StepBalances month={month} monthEnd={monthEnd(month)} onSaved={refresh} />}
       {step === '4' && <StepMonth month={month} status={st} members={members} onClosed={refresh} />}
+      {/* Counted in the Inbox number, so every step says where they are */}
+      {payees > 0 && (
+        <p className="mt-3 text-sm text-ink">
+          {plural(payees, 'payee')} {payees === 1 ? 'needs' : 'need'} a category.{' '}
+          <RouterLink href="/transactions?needs=category" className="font-semibold text-accent hover:underline">
+            Name them
+          </RouterLink>
+        </p>
+      )}
     </>
   )
 
