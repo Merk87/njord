@@ -32,6 +32,8 @@ describe('Input with a kind', () => {
     await userEvent.click(screen.getByRole('button', { name: 'next' }))
     expect(screen.getByRole('alert')).toHaveTextContent('45,123 could be 45123 or 45.123. Write 45123 for the whole number, or 45.123 for the decimal')
     expect(el).toHaveAttribute('aria-invalid', 'true')
+    expect(el).toHaveClass('border-danger') // the outline itself turns red, not only the line underneath
+    expect(el).not.toHaveClass('border-line')
     expect(el).toHaveAccessibleDescription('45,123 could be 45123 or 45.123. Write 45123 for the whole number, or 45.123 for the decimal')
     await userEvent.clear(el)
     await userEvent.type(el, '45.123')

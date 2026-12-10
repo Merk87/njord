@@ -72,7 +72,7 @@ export function Badge({ tone = 'neutral', children }: { tone?: Tone; children: R
   return <span className={clsx('inline-block rounded-full border px-2 py-0.5 text-label font-semibold', tones[tone])}>{children}</span>
 }
 
-const field = 'rounded-control border border-line bg-surface px-2.5 py-1.5 text-sm text-ink focus-visible:outline-2 focus-visible:outline-accent'
+const field = 'rounded-control border bg-surface px-2.5 py-1.5 text-sm text-ink focus-visible:outline-2 focus-visible:outline-accent'
 // Fields fill their container unless the caller sets an explicit width (w-*).
 const widthOf = (className?: string) => (className?.split(' ').some((c) => c.startsWith('w-')) ? undefined : 'w-full')
 type RestrictProps = { kind?: Kind } & Opts
@@ -115,7 +115,7 @@ export function Input({ kind, currency, negative, digits, maxLength, onChange, o
         setLeft(true)
         onInvalid?.(e)
       }}
-      className={clsx(field, widthOf(props.className), shown && 'border-danger', props.className)}
+      className={clsx(field, shown ? 'border-danger' : 'border-line', widthOf(props.className), props.className)}
     />
   )
   if (!kind) return input
@@ -123,7 +123,7 @@ export function Input({ kind, currency, negative, digits, maxLength, onChange, o
     <>
       {input}
       {shown && (
-        <span id={reasonId} role="alert" className="mt-1 block basis-full text-label text-danger">
+        <span id={reasonId} role="alert" className="order-last mt-1 block basis-full text-label text-danger">
           {problem}
         </span>
       )}
@@ -131,7 +131,7 @@ export function Input({ kind, currency, negative, digits, maxLength, onChange, o
   )
 }
 export function Select(props: SelectHTMLAttributes<HTMLSelectElement>) {
-  return <select {...props} className={clsx(field, widthOf(props.className), props.className)} />
+  return <select {...props} className={clsx(field, 'border-line', widthOf(props.className), props.className)} />
 }
 export function Label({ text, children }: { text: string; children: ReactNode }) {
   return (
