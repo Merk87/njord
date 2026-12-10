@@ -100,10 +100,11 @@ _SEPARATORS = re.compile(r"[ ,]")
 def typed_number(text: str, *, decimals: int, negative: bool = True) -> str:
     """The plain digits of a number a person typed: '1 234.50' or '1,234.50' -> '1234.50'.
 
-    The point is the decimal mark. Thousands may be grouped in threes with a space (as ISO 80000
-    writes them) or a comma (as Njord shows them). What could be read two ways is refused with what
-    to write instead, never guessed: a decimal comma ('45,67'), one comma group and no point
-    ('45,123': a thousand separator or a decimal comma?), two points, more decimals than the field
+    Reads whatever can mean only one thing, as ISO 80000 allows: the decimal mark is a point, or a
+    comma that cannot be a thousands separator ('45,67', as a phone set to Spanish types it);
+    thousands are grouped in threes with a space or a comma. Refused, with what to write instead:
+    one comma followed by three digits and no point ('45,123': forty-five thousand, or 45.123?),
+    two points, a point before a comma, groups that are not threes, more decimals than the field
     takes. The messages never repeat the number itself.
     """
     s = text.strip()
@@ -116,30 +117,30 @@ def typed_number(text: str, *, decimals: int, negative: bool = True) -> str:
         raise NumberFormatError("Write a number, for example 1234.56")
     if s.count(".") > 1:
         raise NumberFormatError(
-            "Use a point only for the decimals; group thousands with a space or a comma, "
+            "Use a point only once, for the decimals; group thousands with a space, "
             "for example 1 234 567"
         )
     whole, point, frac = s.partition(".")
     if "," in frac or " " in frac:
-        raise NumberFormatError(
-            "Use a point for the decimals and a space or comma for thousands, for example 1,234.56"
-        )
+        raise NumberFormatError("Group thousands with a space, for example 1 234.56")
+    groups = _SEPARATORS.split(whole)
+    if not point and len(groups) > 1 and whole.count(",") == 1:
+        last = groups[-1]
+        if whole[len(whole) - len(last) - 1] == ",":
+            if len(last) == 3:
+                raise NumberFormatError(
+                    "This could be read two ways: leave out the comma for a whole number "
+                    "(45123, or 45 123), or use a point for a decimal (45.123)"
+                )
+            # A comma that cannot be a thousands separator is the decimal mark.
+            point, frac, groups = ".", last, groups[:-1]
+            whole = " ".join(groups)
     if point and not frac:
         raise NumberFormatError("Write the decimals after the point, or leave the point out")
     if not whole:
         raise NumberFormatError("Write a 0 before the point, for example 0.5")
-    groups = _SEPARATORS.split(whole)
-    if len(groups) > 1:
-        last_separator = whole[len(whole) - len(groups[-1]) - 1]
-        if not point and last_separator == "," and len(groups[-1]) != 3:
-            raise NumberFormatError("Use a point for decimals, for example 45.67")
-        if not 1 <= len(groups[0]) <= 3 or any(len(g) != 3 for g in groups[1:]):
-            raise NumberFormatError("Group thousands in threes, for example 1 234 567")
-        if not point and last_separator == "," and whole.count(",") == 1:
-            raise NumberFormatError(
-                "This could be read two ways: leave out the comma for a whole number "
-                "(45123, or 45 123), or use a point for a decimal (45.123)"
-            )
+    if len(groups) > 1 and (not 1 <= len(groups[0]) <= 3 or any(len(g) != 3 for g in groups[1:])):
+        raise NumberFormatError("Group thousands in threes, for example 1 234 567")
     if len(frac) > decimals:
         raise NumberFormatError(
             "No decimals here" if decimals == 0 else f"At most {decimals} decimals"

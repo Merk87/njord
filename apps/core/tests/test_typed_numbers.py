@@ -1,6 +1,6 @@
-"""Numbers a person types: the point is the decimal mark, thousands are grouped in threes with a
-space (as ISO 80000 writes them) or a comma (as Njord shows them), and anything that could be read
-two ways is refused with what to write instead, never guessed."""
+"""Numbers a person types: Njord reads whatever can mean only one thing (a point, or a comma that
+cannot be a thousands separator, as the decimal mark; thousands grouped in threes with a space or a
+comma) and refuses what could be read two ways, saying what to write instead, never guessing."""
 
 import pytest
 
@@ -30,6 +30,10 @@ from njord.money import (
         ("-1,234.5", "-1234.5"),
         ("0.5", "0.5"),
         ("  42  ", "42"),
+        ("45,67", "45.67"),  # a comma that cannot be a thousands separator is the decimal mark
+        ("1,5", "1.5"),
+        ("1 500,50", "1500.50"),
+        ("0,1234", "0.1234"),
     ],
 )
 def test_reads_numbers_that_can_only_mean_one_thing(text, plain):
@@ -39,13 +43,12 @@ def test_reads_numbers_that_can_only_mean_one_thing(text, plain):
 @pytest.mark.parametrize(
     ("text", "reason"),
     [
-        ("45,67", "Use a point for decimals"),
-        ("1,5", "Use a point for decimals"),
-        ("1 500,50", "Use a point for decimals"),
         ("45,123", "could be read two ways"),
+        ("1 234,567", "could be read two ways"),
         ("1,500", "could be read two ways"),
-        ("1.234.567", "Use a point only for the decimals"),
-        ("1.234,56", "Use a point for the decimals and a space or comma for thousands"),
+        ("1.234.567", "Use a point only once"),
+        ("1.234,56", "Group thousands with a space"),
+        ("12,345,67", "Group thousands in threes"),
         ("12 34", "Group thousands in threes"),
         ("1,50,000", "Group thousands in threes"),
         ("1234 567", "Group thousands in threes"),
@@ -84,8 +87,7 @@ def test_share_prices_and_counts_follow_the_same_rule():
     assert parse_shares("1 358.333333") == 1_358_333_333
     with pytest.raises(AccountError, match="could be read two ways"):
         parse_price("45,123")
-    with pytest.raises(AccountError, match="Use a point for decimals"):
-        parse_price("45,67")
+    assert parse_price("45,67") == 45_670_000
     with pytest.raises(AccountError, match="At most 6 decimals"):
         parse_price("31079.166666667")  # used to be cut to six decimals without a word
 
@@ -93,5 +95,6 @@ def test_share_prices_and_counts_follow_the_same_rule():
 def test_percentages_follow_the_same_rule():
     assert parse_percent_ppm("3.95%") == 39500
     assert parse_percent_ppm("-1.5") == -15000
-    with pytest.raises(RateError, match="Use a point for decimals"):
-        parse_percent_ppm("3,95")
+    assert parse_percent_ppm("3,95") == 39500
+    with pytest.raises(RateError, match="could be read two ways"):
+        parse_percent_ppm("3,950")

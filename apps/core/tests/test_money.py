@@ -174,7 +174,7 @@ def test_percent_to_parts_per_million_and_back():
     assert format_ppm(1) == "0.0001"
 
 
-@pytest.mark.parametrize("bad", ["", "abc", "3,5", "3.12345", "1000.1", "--1"])
+@pytest.mark.parametrize("bad", ["", "abc", "3,500", "3.12345", "1000.1", "--1"])
 def test_percent_rejects_malformed_input(bad):
     from njord.money import RateError, parse_percent_ppm
 

@@ -128,9 +128,12 @@ def test_a_typed_amount_that_could_be_misread_is_refused_with_the_reason(client)
     _, joint, _ = household(client)
     r = client.put(f"/api/planner/buffers/{joint['id']}", json={"buffer": "1,500"})
     assert r.status_code == 422 and "could be read two ways" in r.json()["detail"]
-    r = client.put(f"/api/planner/buffers/{joint['id']}", json={"buffer": "45,67"})
-    assert r.status_code == 422 and "Use a point for decimals" in r.json()["detail"]
-    assert client.put(f"/api/planner/buffers/{joint['id']}", json={"buffer": "1 500"}).status_code == 200
+    r = client.put(f"/api/planner/buffers/{joint['id']}", json={"buffer": "1.234,56"})
+    assert r.status_code == 422 and "Group thousands with a space" in r.json()["detail"]
+    assert (
+        client.put(f"/api/planner/buffers/{joint['id']}", json={"buffer": "1 500"}).status_code
+        == 200
+    )
     row = next(a for a in plan(client)["accounts"] if a["account_id"] == joint["id"])
     assert row["buffer_minor"] == 150_000
 
