@@ -193,7 +193,7 @@ export function StepCheck({ s, status, undone, onUndone, onImported }: { s: Stat
               if (r) onImported?.()
             }}
           >
-            {`Import ${importLabel(chosen)}`}
+            {s.importing ? 'Importing…' : `Import ${importLabel(chosen)}`}
           </Button>
         </div>
       )}

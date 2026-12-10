@@ -194,9 +194,10 @@ export default function StartPage() {
                 </section>
               )}
               <div className="flex flex-wrap items-center gap-3">
-                {canImport && (
-                  <Button variant="strong" onClick={() => void s.commit()}>
-                    {`Import ${plural(s.pickedFiles.length, 'file')}`}
+                {/* Stays while the import runs, so it can say so */}
+                {(canImport || s.importing) && (
+                  <Button variant="strong" disabled={s.busy} onClick={() => void s.commit()}>
+                    {s.importing ? 'Importing…' : `Import ${plural(s.pickedFiles.length, 'file')}`}
                   </Button>
                 )}
                 {stand}

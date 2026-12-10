@@ -59,6 +59,7 @@ export const importLabel = (n: { transactions: number; balances: number }) =>
 export function useStatements(month: string, onImported: () => void) {
   const [state, setState] = useState<StatementsState>(() => loadStatements(month))
   const [busy, setBusy] = useState(false)
+  const [importing, setImporting] = useState(false) // the import itself, as against reading files
   const [error, setError] = useState<string | null>(null)
   useEffect(() => setState(loadStatements(month)), [month])
   const update = (next: StatementsState) => {
@@ -118,6 +119,7 @@ export function useStatements(month: string, onImported: () => void) {
   async function commit() {
     const chosen = state.files.filter((f) => state.picked.includes(f.name))
     setBusy(true)
+    setImporting(true)
     setError(null)
     try {
       const result = await api.uploadMany<InboxResult>('/inbox/commit', chosen, { assignments: JSON.stringify(state.assign), ...formField(state.formats, chosen.map((f) => f.name)) })
@@ -129,10 +131,11 @@ export function useStatements(month: string, onImported: () => void) {
       return null
     } finally {
       setBusy(false)
+      setImporting(false)
     }
   }
 
   const pickedFiles = state.preview?.files.filter((f) => state.picked.includes(f.name)) ?? []
-  return { ...state, busy, error, add, remove, assignTo, chooseBank, reread, pick, commit, markUndone, pickedFiles }
+  return { ...state, busy, importing, error, add, remove, assignTo, chooseBank, reread, pick, commit, markUndone, pickedFiles }
 }
 export type Statements = ReturnType<typeof useStatements>

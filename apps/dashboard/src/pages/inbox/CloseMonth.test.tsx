@@ -179,6 +179,20 @@ describe('Close the month: statements (moved from Inbox)', () => {
     expect(screen.getByText(/3 payees need a category/)).toBeInTheDocument()
   })
 
+  it('says it is importing, and cannot be pressed again, while the import is under way', async () => {
+    let finish!: (v: unknown) => void
+    vi.mocked(api.uploadMany)
+      .mockResolvedValueOnce({ files: [{ name: 'nov.pdf', error: null, targets: [ready] }] })
+      .mockImplementationOnce(() => new Promise((r) => (finish = r)))
+    renderAt(<CloseMonth />, '/inbox?step=1')
+    await userEvent.upload(await screen.findByLabelText(/Statements/), [pdf('nov.pdf')])
+    await userEvent.click(await screen.findByRole('button', { name: 'Check what is new' }))
+    await userEvent.click(await screen.findByRole('button', { name: 'Import 38 transactions and 1 balance' }))
+    expect(await screen.findByRole('button', { name: 'Importing…' })).toBeDisabled()
+    finish({ files: [{ name: 'nov.pdf', error: null, targets: [{ ...ready, result: { status: 'imported', added: 38, message: '' } }] }] })
+    expect(await screen.findByText('38 transactions and 1 balance imported.')).toBeInTheDocument()
+  })
+
   it('offers Undo right after an import, and says so once it is undone', async () => {
     vi.mocked(api.uploadMany)
       .mockResolvedValueOnce({ files: [{ name: 'nov.pdf', error: null, targets: [ready] }] })

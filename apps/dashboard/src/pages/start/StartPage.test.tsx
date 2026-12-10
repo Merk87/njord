@@ -167,6 +167,18 @@ describe('Start with your statements', () => {
     expect(screen.queryByText(/marked Needs you/)).not.toBeInTheDocument()
   })
 
+  it('says it is importing, and cannot be pressed again, while the import is under way', async () => {
+    read(file('nov.pdf'))
+    renderAt(<StartPage />, '/start')
+    await drop(upload('nov.pdf'))
+    let finish!: (v: unknown) => void
+    vi.mocked(api.uploadMany).mockImplementationOnce(() => new Promise((r) => (finish = r)))
+    await userEvent.click(await screen.findByRole('button', { name: 'Import 1 file' }))
+    expect(await screen.findByRole('button', { name: 'Importing…' })).toBeDisabled()
+    finish({ files: [file('nov.pdf', { targets: [target({ result: { status: 'imported', added: 84, message: '', batch_id: 11 } })] })] })
+    expect(await screen.findByRole('heading', { name: 'Your statements are in', level: 1 })).toBeInTheDocument()
+  })
+
   it('imports every ready file, then points to the Overview and quietens the drop zone', async () => {
     read(file('nov.pdf'), file('oct.pdf'))
     renderAt(<StartPage />, '/start')
