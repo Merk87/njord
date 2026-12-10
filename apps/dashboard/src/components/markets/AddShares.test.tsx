@@ -144,14 +144,26 @@ describe('AddShares', () => {
     expect(screen.getByRole('button', { name: 'Add' })).toBeEnabled()
   })
 
-  it('admits only the characters each share field really takes', async () => {
+  it('drops what can never be part of a share field, and says why a number cannot be read', async () => {
     open()
     await userEvent.type(screen.getByLabelText('Ticker'), 'mt-ch$ 12345678')
     expect(screen.getByLabelText('Ticker')).toHaveValue('MT-CH1234567')
-    await userEvent.type(screen.getByLabelText('Shares'), '12a.5,5555559')
-    expect(screen.getByLabelText('Shares')).toHaveValue('12.555555')
+    await userEvent.type(screen.getByLabelText('Shares'), '12a.5555559')
+    expect(screen.getByLabelText('Shares')).toHaveValue('12.5555559')
     await userEvent.type(screen.getByLabelText('Price per share'), '-3.2.1')
-    expect(screen.getByLabelText('Price per share')).toHaveValue('3.21')
+    expect(screen.getByLabelText('Price per share')).toHaveValue('3.2.1')
+    await userEvent.tab()
+    const reasons = screen.getAllByRole('alert').map((a) => a.textContent)
+    expect(reasons).toEqual(['At most 6 decimals', 'Use a point only once, for the decimals; group thousands with a space, as in 1 234 567'])
+  })
+
+  it('says a grant price with a comma could be read two ways, instead of reading it as thousands', async () => {
+    open()
+    await kind('RSU')
+    const field = screen.getByLabelText('Grant price per share')
+    await userEvent.type(field, '22,880')
+    await userEvent.tab()
+    expect(field).toHaveAccessibleDescription('22,880 could be 22880 or 22.880. Write 22880 for the whole number, or 22.880 for the decimal')
   })
 
   it('limits blocks to digits and percentages to digits, points, commas and spaces', async () => {

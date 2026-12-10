@@ -178,7 +178,7 @@ describe('Account detail', () => {
   it('records a balance and deletes one only after a second click (moved from Balances)', async () => {
     renderAt(<AccountDetail />, '/accounts/1?tab=balances', '/accounts/:id')
     const field = await screen.findByLabelText('Balance (GBP)')
-    await userEvent.type(field, '12.34a5')
+    await userEvent.type(field, '12.34a')
     expect(field).toHaveValue('12.34')
     await userEvent.click(screen.getByRole('button', { name: 'Save balance' }))
     await waitFor(() => expect(api.post).toHaveBeenCalledWith('/snapshots', expect.objectContaining({ account_id: 1, amount: '12.34' })))

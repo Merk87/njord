@@ -142,12 +142,14 @@ describe('Settings', () => {
     await waitFor(() => expect(api.delete).toHaveBeenCalledWith('/fx-rates/1'))
   })
 
-  it('admits only digits and one point, with at most eight decimals, in the rate field (moved)', async () => {
+  it('drops letters and the minus in the rate field, and says it takes at most eight decimals (moved)', async () => {
     at('rates')
     const field = await screen.findByLabelText(/^Rate \(GBP per 1 unit\)/)
-    await userEvent.type(field, '-0,79e1.234567891')
-    expect(field).toHaveValue('0791.23456789')
+    await userEvent.type(field, '-0.79e1234567')
+    expect(field).toHaveValue('0.791234567')
     expect(field).toHaveAttribute('inputmode', 'decimal')
+    await userEvent.tab()
+    expect(field).toHaveAccessibleDescription('At most 8 decimals')
   })
 
   it('offers the downloads and the backup command, never a passphrase field (moved)', async () => {

@@ -388,14 +388,24 @@ describe('Close the month: typing the rest (moved from Check-in)', () => {
     expect(await screen.findByLabelText('Balance for Alex Pension')).toHaveValue('12.5')
   })
 
-  it('never admits a third decimal or a letter, and shows the server’s message', async () => {
+  it('drops a letter as it is typed, and shows the server’s message', async () => {
     vi.mocked(api.post).mockRejectedValueOnce(new ApiError(409, 'a different value (manual) is already recorded'))
     renderAt(<CloseMonth />, '/inbox?step=3')
     const field = await screen.findByLabelText('Balance for Family Home')
-    await userEvent.type(field, '12.34a5')
+    await userEvent.type(field, '12.34a')
     expect(field).toHaveValue('12.34')
     await userEvent.click(screen.getByRole('button', { name: 'Save 1 balance' }))
     expect(await screen.findByRole('alert')).toHaveTextContent(/already recorded/)
+  })
+
+  it('keeps a third decimal as typed, says why it cannot be saved, and sends nothing', async () => {
+    renderAt(<CloseMonth />, '/inbox?step=3')
+    const field = await screen.findByLabelText('Balance for Family Home')
+    await userEvent.type(field, '1.500')
+    expect(field).toHaveValue('1.500')
+    await userEvent.click(screen.getByRole('button', { name: 'Save 1 balance' }))
+    expect(await screen.findByRole('alert')).toHaveTextContent('GBP amounts have at most 2 decimals')
+    expect(api.post).not.toHaveBeenCalled()
   })
 })
 

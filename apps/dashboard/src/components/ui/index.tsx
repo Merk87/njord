@@ -1,7 +1,7 @@
 import clsx from 'clsx'
 import { useEffect, useId, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
-import { fieldAttrs, restrictEvent } from '../../lib/inputs'
+import { fieldAttrs, numberProblem, restrictEvent } from '../../lib/inputs'
 import type { Kind, Opts } from '../../lib/inputs'
 import type { ButtonHTMLAttributes, InputHTMLAttributes, ReactNode, SelectHTMLAttributes } from 'react'
 
@@ -77,17 +77,57 @@ const field = 'rounded-control border border-line bg-surface px-2.5 py-1.5 text-
 const widthOf = (className?: string) => (className?.split(' ').some((c) => c.startsWith('w-')) ? undefined : 'w-full')
 type RestrictProps = { kind?: Kind } & Opts
 // With `kind`, the field admits only the characters that kind allows (see lib/inputs.ts): typing and
-// pasting are sanitised, and the keyboard, pattern and length attributes are set to match.
-export function Input({ kind, currency, negative, digits, maxLength, onChange, ...props }: InputHTMLAttributes<HTMLInputElement> & RestrictProps) {
+// pasting drop the rest, and the keyboard and length attributes are set to match. A number that
+// could be misread stays as typed: once the person leaves the field (or a form tries to send it)
+// the field says why underneath, and until then the browser will not submit its form.
+export function Input({ kind, currency, negative, digits, maxLength, onChange, onBlur, onInvalid, ...props }: InputHTMLAttributes<HTMLInputElement> & RestrictProps) {
   const opts: Opts = { currency, negative, digits, maxLength }
   const attrs = kind ? fieldAttrs(kind, opts) : { maxLength }
-  return (
+  const ref = useRef<HTMLInputElement>(null)
+  const reasonId = useId()
+  // What an uncontrolled field holds; a controlled one is read from `value`.
+  const [typed, setTyped] = useState(typeof props.defaultValue === 'string' ? props.defaultValue : '')
+  const [left, setLeft] = useState(false)
+  const text = typeof props.value === 'string' ? props.value : typed
+  const problem = kind ? numberProblem(kind, text, opts) : null
+  const shown = left && problem !== null
+  useEffect(() => ref.current?.setCustomValidity(problem ?? ''), [problem])
+  const input = (
     <input
+      ref={ref}
       {...attrs}
       {...props}
-      onChange={kind ? (e) => { restrictEvent(kind, opts, e); onChange?.(e) } : onChange}
-      className={clsx(field, widthOf(props.className), props.className)}
+      aria-invalid={shown ? true : props['aria-invalid']}
+      aria-describedby={shown ? clsx(reasonId, props['aria-describedby']) : props['aria-describedby']}
+      onChange={
+        kind
+          ? (e) => {
+              setTyped(restrictEvent(kind, opts, e))
+              onChange?.(e)
+            }
+          : onChange
+      }
+      onBlur={(e) => {
+        setLeft(true)
+        onBlur?.(e)
+      }}
+      onInvalid={(e) => {
+        setLeft(true)
+        onInvalid?.(e)
+      }}
+      className={clsx(field, widthOf(props.className), shown && 'border-danger', props.className)}
     />
+  )
+  if (!kind) return input
+  return (
+    <>
+      {input}
+      {shown && (
+        <span id={reasonId} role="alert" className="mt-1 block basis-full text-label text-danger">
+          {problem}
+        </span>
+      )}
+    </>
   )
 }
 export function Select(props: SelectHTMLAttributes<HTMLSelectElement>) {

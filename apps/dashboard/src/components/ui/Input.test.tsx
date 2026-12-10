@@ -11,10 +11,45 @@ function Harness({ kind, label = 'f', ...opts }: { kind: Kind; label?: string } 
 }
 
 describe('Input with a kind', () => {
-  it('drops invalid characters as they are typed', async () => {
+  it('drops characters that can never be part of a number as they are typed', async () => {
     render(<Harness kind="money" currency="GBP" />)
-    await userEvent.type(screen.getByLabelText('f'), 'a1b,2c3.456!')
-    expect(screen.getByLabelText('f')).toHaveValue('1,23.45')
+    await userEvent.type(screen.getByLabelText('f'), 'a1b2c3.45!')
+    expect(screen.getByLabelText('f')).toHaveValue('123.45')
+  })
+
+  it('keeps a number that could be misread as typed, and says why once you leave the field', async () => {
+    render(
+      <>
+        <Harness kind="quantity" />
+        <button type="button">next</button>
+      </>,
+    )
+    const el = screen.getByLabelText('f') as HTMLInputElement
+    await userEvent.type(el, '45,123')
+    expect(el).toHaveValue('45,123')
+    expect(screen.queryByRole('alert')).not.toBeInTheDocument() // not while typing
+    expect(el.validationMessage).toBe('45,123 could be 45123 or 45.123. Write 45123 for the whole number, or 45.123 for the decimal') // a form will not send it
+    await userEvent.click(screen.getByRole('button', { name: 'next' }))
+    expect(screen.getByRole('alert')).toHaveTextContent('45,123 could be 45123 or 45.123. Write 45123 for the whole number, or 45.123 for the decimal')
+    expect(el).toHaveAttribute('aria-invalid', 'true')
+    expect(el).toHaveAccessibleDescription('45,123 could be 45123 or 45.123. Write 45123 for the whole number, or 45.123 for the decimal')
+    await userEvent.clear(el)
+    await userEvent.type(el, '45.123')
+    expect(screen.queryByRole('alert')).not.toBeInTheDocument()
+    expect(el.validationMessage).toBe('')
+    expect(el).not.toHaveAttribute('aria-invalid')
+  })
+
+  it('says why when a form is sent with a number it cannot read', async () => {
+    render(
+      <form onSubmit={(e) => e.preventDefault()}>
+        <Harness kind="money" currency="GBP" />
+        <button type="submit">Save</button>
+      </form>,
+    )
+    await userEvent.type(screen.getByLabelText('f'), '1.239')
+    await userEvent.click(screen.getByRole('button', { name: 'Save' }))
+    expect(screen.getByRole('alert')).toHaveTextContent('GBP amounts have at most 2 decimals')
   })
 
   it('sanitises pasted text', async () => {
@@ -39,7 +74,7 @@ describe('Input with a kind', () => {
     const el = screen.getByLabelText('f')
     expect(el).toHaveAttribute('inputmode', 'decimal')
     expect(el).toHaveAttribute('maxlength', '9')
-    expect(el).toHaveAttribute('pattern')
+    expect(el).not.toHaveAttribute('pattern')
   })
 
   it('leaves a plain Input untouched', async () => {
