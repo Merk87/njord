@@ -5,6 +5,7 @@ import { Logo, MainNav, TabBar } from '../ui'
 import { toDoCount, useHousehold } from '../../lib/household'
 import { isWide, useSizeClass } from '../../lib/useUrlState'
 import { AccountsIcon, GearIcon, HomeIcon, InboxIcon, MoreIcon, TransactionsIcon } from './icons'
+import { ActivityBar, useSlowActivity } from './ActivityBar'
 import { PersonSwitchConnected } from './PageHeader'
 import { RouterLink } from './RouterLink'
 
@@ -42,6 +43,7 @@ export function AppShell({ children }: { children: ReactNode }) {
   const wide = isWide(size)
   const count = toDoCount(close)
   const current = sectionOf(pathname)
+  const slow = useSlowActivity()
 
   return (
     <div className="min-h-screen bg-page text-ink">
@@ -56,6 +58,7 @@ export function AppShell({ children }: { children: ReactNode }) {
       >
         Skip to content
       </a>
+      <ActivityBar />
       {isDemo() && <DemoBanner />}
       {wide && (
         <div className="mx-auto flex max-w-page items-center gap-4 px-6 pt-4 large:px-8">
@@ -98,7 +101,7 @@ export function AppShell({ children }: { children: ReactNode }) {
           </p>
         </div>
       )}
-      <main id="content" tabIndex={-1} className="mx-auto max-w-page px-4 pt-2 pb-28 outline-none medium:px-6 expanded:pt-6 expanded:pb-12 large:px-8">
+      <main id="content" tabIndex={-1} aria-busy={slow} className="mx-auto max-w-page px-4 pt-2 pb-28 outline-none medium:px-6 expanded:pt-6 expanded:pb-12 large:px-8">
         {children}
       </main>
       {!wide && (
