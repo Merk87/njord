@@ -88,6 +88,84 @@ def parse_amount(text: str, currency: str) -> int:
     return minor
 
 
+class NumberFormatError(AmountError):
+    """A typed number Njord will not guess at. The message says what to write instead."""
+
+
+# Spaces a person may group thousands with: plain, no-break, thin and narrow no-break.
+_SPACES = ("\u00a0", "\u2009", "\u202f")
+_SEPARATORS = re.compile(r"[ ,]")
+
+
+def typed_number(text: str, *, decimals: int, negative: bool = True) -> str:
+    """The plain digits of a number a person typed: '1 234.50' or '1,234.50' -> '1234.50'.
+
+    The point is the decimal mark. Thousands may be grouped in threes with a space (as ISO 80000
+    writes them) or a comma (as Njord shows them). What could be read two ways is refused with what
+    to write instead, never guessed: a decimal comma ('45,67'), one comma group and no point
+    ('45,123': a thousand separator or a decimal comma?), two points, more decimals than the field
+    takes. The messages never repeat the number itself.
+    """
+    s = text.strip()
+    for space in _SPACES:
+        s = s.replace(space, " ")
+    sign = ""
+    if s[:1] in ("-", "+"):
+        sign, s = s[0], s[1:].lstrip()
+    if not s or not re.fullmatch(r"[0-9., ]+", s) or not any(c.isdigit() for c in s):
+        raise NumberFormatError("Write a number, for example 1234.56")
+    if s.count(".") > 1:
+        raise NumberFormatError(
+            "Use a point only for the decimals; group thousands with a space or a comma, "
+            "for example 1 234 567"
+        )
+    whole, point, frac = s.partition(".")
+    if "," in frac or " " in frac:
+        raise NumberFormatError(
+            "Use a point for the decimals and a space or comma for thousands, for example 1,234.56"
+        )
+    if point and not frac:
+        raise NumberFormatError("Write the decimals after the point, or leave the point out")
+    if not whole:
+        raise NumberFormatError("Write a 0 before the point, for example 0.5")
+    groups = _SEPARATORS.split(whole)
+    if len(groups) > 1:
+        last_separator = whole[len(whole) - len(groups[-1]) - 1]
+        if not point and last_separator == "," and len(groups[-1]) != 3:
+            raise NumberFormatError("Use a point for decimals, for example 45.67")
+        if not 1 <= len(groups[0]) <= 3 or any(len(g) != 3 for g in groups[1:]):
+            raise NumberFormatError("Group thousands in threes, for example 1 234 567")
+        if not point and last_separator == "," and whole.count(",") == 1:
+            raise NumberFormatError(
+                "This could be read two ways: leave out the comma for a whole number "
+                "(45123, or 45 123), or use a point for a decimal (45.123)"
+            )
+    if len(frac) > decimals:
+        raise NumberFormatError(
+            "No decimals here" if decimals == 0 else f"At most {decimals} decimals"
+        )
+    if sign == "-" and not negative:
+        raise NumberFormatError("This cannot be negative")
+    return ("-" if sign == "-" else "") + "".join(groups) + (f".{frac}" if frac else "")
+
+
+def parse_typed_amount(text: str, currency: str) -> int:
+    """An amount a person typed, in minor units, by the rule of `typed_number`. Imports keep
+    `parse_amount`: a statement's own format already says what its commas mean."""
+    exp = exponent(currency)
+    s = text.strip()
+    for symbol in ("£", "$", "€", "¥"):
+        s = s.replace(symbol, "")
+    plain = typed_number(s, decimals=len(s))  # the currency's own limit is checked below
+    if len(plain.partition(".")[2]) > exp:
+        raise NumberFormatError(
+            f"{currency} amounts have no decimals"
+            if exp == 0
+            else f"{currency} amounts have at most {exp} decimals"
+        )
+    return parse_amount(plain, currency)
+
+
 def format_amount(minor: int, currency: str) -> str:
     """Plain decimal string without symbol or thousands separators."""
     exp = exponent(currency)
@@ -190,7 +268,11 @@ _PERCENT_RE = re.compile(r"^(?P<sign>-)?(?P<int>\d{1,3})(?:\.(?P<frac>\d{1,4}))?
 
 def parse_percent_ppm(text: str) -> int:
     """Parse a percentage such as '3.95' or '3.95%' into parts per million (3.95% -> 39500)."""
-    match = _PERCENT_RE.match(text.strip())
+    try:
+        plain = typed_number(text.strip().removesuffix("%"), decimals=4)
+    except NumberFormatError as exc:
+        raise RateError(str(exc)) from None
+    match = _PERCENT_RE.match(plain)
     if not match:
         raise RateError(f"not a valid percentage: {text!r}")
     value = int(match.group("int")) * 10_000 + int((match.group("frac") or "").ljust(4, "0"))

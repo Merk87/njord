@@ -9,7 +9,7 @@ from njord.api.deps import AuthContext, auth, csrf_protected, get_db
 from njord.api.schemas import OwnerShareIn
 from njord.flows import service
 from njord.models import Account, FlowEntry, FlowOwner, HouseholdMember, ScheduledFlow
-from njord.money import parse_amount
+from njord.money import parse_typed_amount
 from njord.security.audit import record_audit
 
 router = APIRouter(prefix="/flows", tags=["flows"])
@@ -96,7 +96,7 @@ def create_flow(
         db,
         name=body.name,
         direction=body.direction,
-        amount_minor=parse_amount(body.amount, currency),
+        amount_minor=parse_typed_amount(body.amount, currency),
         currency=currency,
         frequency=body.frequency,
         day=body.day,
@@ -129,7 +129,7 @@ def put_entry(
 ):
     flow = db.get(ScheduledFlow, flow_id)
     currency = flow.currency if flow else "GBP"
-    service.set_entry(db, flow_id, period, parse_amount(body.amount, currency))
+    service.set_entry(db, flow_id, period, parse_typed_amount(body.amount, currency))
     record_audit(db, ctx.user.id, "flow.entry.set", f"flow:{flow_id}")
     db.commit()
     return {"period": period}

@@ -9,7 +9,7 @@ from njord.api.deps import AuthContext, auth, csrf_protected, get_db
 from njord.api.uploads import read_upload
 from njord.documents.pdf_text import read_pages
 from njord.imports.mortgage_pdf import parse_mortgage
-from njord.money import format_ppm, parse_amount, parse_percent_ppm
+from njord.money import format_ppm, parse_percent_ppm, parse_typed_amount
 from njord.mortgage import pdf_import, service
 from njord.mortgage.engine import Projection, months_between
 from njord.mortgage.service import MortgageView
@@ -120,7 +120,7 @@ def get_mortgage(
     view = service.build_view(db, account_id, today)
     out = _view(view, today)
     if extra_monthly is not None:
-        extra = parse_amount(extra_monthly, view.account.currency)
+        extra = parse_typed_amount(extra_monthly, view.account.currency)
         p = service.what_if(view, extra)
         out["what_if"] = (
             None
@@ -166,7 +166,7 @@ def add_term(
         account_id,
         body.effective_from,
         parse_percent_ppm(body.rate),
-        parse_amount(body.payment, account.currency),
+        parse_typed_amount(body.payment, account.currency),
     )
     record_audit(db, ctx.user.id, "mortgage.term.add", f"account:{account_id}")
     db.commit()
@@ -194,7 +194,7 @@ def add_overpayment(
 ):
     account = service.mortgage_account(db, account_id)  # the currency, without a projection
     row = service.add_overpayment(
-        db, account_id, body.on, parse_amount(body.amount, account.currency), body.note
+        db, account_id, body.on, parse_typed_amount(body.amount, account.currency), body.note
     )
     record_audit(db, ctx.user.id, "mortgage.overpayment.add", f"account:{account_id}")
     db.commit()

@@ -9,7 +9,7 @@ from njord.api.deps import AuthContext, auth, csrf_protected, get_db
 from njord.api.schemas import FxIn, FxOut, SnapshotIn, SnapshotOut
 from njord.ledger.snapshots import add_snapshot, delete_fx_rate, delete_snapshot, set_fx_rate
 from njord.models import BalanceSnapshot, FxRate
-from njord.money import format_rate, parse_amount, parse_rate
+from njord.money import format_rate, parse_rate, parse_typed_amount, typed_number
 from njord.reporting.overview import build_overview
 from njord.security.audit import record_audit
 
@@ -50,7 +50,7 @@ def create_snapshot(
     account = db.get(Account, body.account_id)
     if account is None:
         raise AccountError("unknown account")
-    amount = parse_amount(body.amount, account.currency)
+    amount = parse_typed_amount(body.amount, account.currency)
     snap = add_snapshot(db, account.id, body.as_of, amount, SOURCE_MANUAL)
     record_audit(db, ctx.user.id, "snapshot.create", f"account:{account.id}")
     db.commit()
@@ -92,7 +92,14 @@ def create_fx(
     exponent(base), exponent(quote)  # validates both are known currencies
     if base == quote:
         raise HTTPException(status_code=422, detail="Base and quote currencies must differ")
-    rate = set_fx_rate(db, body.as_of, base, quote, parse_rate(body.rate), SOURCE_MANUAL)
+    rate = set_fx_rate(
+        db,
+        body.as_of,
+        base,
+        quote,
+        parse_rate(typed_number(body.rate, decimals=8, negative=False)),
+        SOURCE_MANUAL,
+    )
     record_audit(db, ctx.user.id, "fx.set", f"{base}/{quote}")
     db.commit()
     return FxOut(

@@ -6,7 +6,6 @@ day), so net worth, history and the dashboard need nothing special to include th
 snapshots carry the `market` source: a real balance the owner types always replaces them.
 """
 
-import re
 from dataclasses import dataclass, field
 from datetime import date, timedelta
 
@@ -17,7 +16,14 @@ from njord.accounts.service import AccountError
 from njord.ledger.snapshots import MARKET_SOURCE, NotFound, add_snapshot, fx_rate_as_of
 from njord.markets.prices import Getter, MarketError, fetch_range, http_get, valid_ticker
 from njord.models import Account, BalanceSnapshot, Position, SecurityPrice
-from njord.money import CURRENCY_EXPONENT, convert, div_half_even, exponent
+from njord.money import (
+    CURRENCY_EXPONENT,
+    NumberFormatError,
+    convert,
+    div_half_even,
+    exponent,
+    typed_number,
+)
 
 SHARE_SCALE = 10**6
 LEAD_DAYS = 7
@@ -27,7 +33,6 @@ MAX_SHARES = 10**9  # a billion shares and ten million a share keep every value 
 MAX_PRICE = 10**7
 KINDS = ("open_market", "rsu")
 SIDES = ("buy", "sell")
-_SHARES = re.compile(r"^(?:\d{1,3}(?:,\d{3})+|\d+)(?:\.\d{1,6})?$")
 
 
 @dataclass
@@ -36,11 +41,16 @@ class Refresh:
     errors: list[str] = field(default_factory=list)
 
 
+def _typed(text: str) -> str:
+    """A share count or price as plain digits, by the typed-number rule, with its reason."""
+    try:
+        return typed_number(text, decimals=6, negative=False)
+    except NumberFormatError as exc:
+        raise AccountError(str(exc)) from None
+
+
 def parse_shares(text: str) -> int:
-    clean = text.strip()
-    if not _SHARES.match(clean):
-        raise AccountError("shares must be a number such as 12 or 12.5, with at most 6 decimals")
-    whole, _, frac = clean.replace(",", "").partition(".")
+    whole, _, frac = _typed(text).partition(".")
     micro = int(whole) * SHARE_SCALE + int(frac.ljust(6, "0") or 0)
     if micro > MAX_SHARES * SHARE_SCALE:
         raise AccountError("that is too many shares")
@@ -49,10 +59,7 @@ def parse_shares(text: str) -> int:
 
 def parse_price(text: str) -> int:
     """A price per share in millionths of a unit. Must be above zero."""
-    clean = text.strip()
-    if not _SHARES.match(clean):
-        raise AccountError("a price is a number such as 30 or 42.12")
-    whole, _, frac = clean.replace(",", "").partition(".")
+    whole, _, frac = _typed(text).partition(".")
     value = int(whole) * SHARE_SCALE + int(frac.ljust(6, "0") or 0)
     if value <= 0:
         raise AccountError("a price must be above zero")
