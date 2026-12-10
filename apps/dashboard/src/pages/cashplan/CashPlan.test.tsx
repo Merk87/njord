@@ -46,17 +46,118 @@ beforeEach(() => {
 afterEach(() => vi.unstubAllGlobals())
 
 describe('Cash plan', () => {
-  it('opens on the account that dips, with each account’s status as a chip', async () => {
+  it('opens on all accounts, with each account’s status as a chip', async () => {
     const page = renderAt(<CashPlan />, '/cash-plan')
     const chips = await screen.findByRole('group', { name: 'Account' })
-    expect(within(chips).getByRole('button', { name: /Joint Bills.*dips/ })).toHaveAttribute('aria-pressed', 'true')
+    const first = within(chips).getAllByRole('button')[0]
+    expect(first).toHaveAccessibleName('All accounts')
+    expect(first).toHaveAttribute('aria-pressed', 'true')
+    expect(within(chips).getByRole('button', { name: /Joint Bills.*dips/ })).toHaveAttribute('aria-pressed', 'false')
     await userEvent.click(within(chips).getByRole('button', { name: /Alex Current.*fine/ }))
     expect(page.params().get('account')).toBe('1')
     expect(screen.getByRole('region', { name: /Alex Current, day by day/ })).toBeInTheDocument()
   })
 
-  it('draws the day by day line with the buffer and labels the lowest point from the plan', async () => {
+  it('goes back to all accounts after choosing one, and the address follows', async () => {
+    const page = renderAt(<CashPlan />, '/cash-plan')
+    const chips = await screen.findByRole('group', { name: 'Account' })
+    await userEvent.click(within(chips).getByRole('button', { name: /Joint Bills/ }))
+    expect(page.params().get('account')).toBe('2')
+    expect(screen.getByRole('region', { name: /Joint Bills, day by day/ })).toBeInTheDocument()
+    await userEvent.click(within(chips).getByRole('button', { name: 'All accounts' }))
+    expect(page.params().get('account')).toBeNull()
+    expect(within(chips).getByRole('button', { name: 'All accounts' })).toHaveAttribute('aria-pressed', 'true')
+    expect(screen.getByRole('region', { name: 'All accounts, day by day' })).toBeInTheDocument()
+    expect(screen.queryByRole('region', { name: /Joint Bills, day by day/ })).not.toBeInTheDocument()
+  })
+
+  it('draws every account on one chart if nothing moves, named in a legend and listed in a table', async () => {
     renderAt(<CashPlan />, '/cash-plan')
+    const chart = await screen.findByRole('region', { name: 'All accounts, day by day' })
+    expect(within(chart).getByRole('img', { name: 'All accounts over 30 days: Joint Bills drops to £259 on 3 Dec, below its £500 buffer; the rest stay above their buffers' })).toBeInTheDocument()
+    const legend = within(chart).getByRole('list', { name: 'Legend' })
+    expect(within(legend).getAllByRole('listitem').map((i) => i.textContent)).toEqual(['Alex Current', 'Joint Bills'])
+    expect(chart).toHaveTextContent('A projection, not a balance.')
+    await userEvent.click(within(chart).getByRole('button', { name: 'View as table' }))
+    const table = within(chart).getByRole('table')
+    expect(within(table).getAllByRole('columnheader').map((h) => h.textContent)).toEqual(['Day', 'Alex Current', 'Joint Bills'])
+    expect(table).toHaveTextContent('1 Dec 2026£2,000.00£1,197.00')
+    expect(table).toHaveTextContent('2 Dec 2026£1,900.00£500.00')
+    expect(table).toHaveTextContent('3 Dec 2026£1,879.00£259.00')
+  })
+
+  it('draws one line per account and marks only the lowest point that dips below its buffer', async () => {
+    // jsdom has no layout: give the chart a size so Recharts draws it
+    const rect = vi.spyOn(HTMLElement.prototype, 'getBoundingClientRect').mockReturnValue(DOMRect.fromRect({ width: 640, height: 260 }))
+    const width = vi.spyOn(HTMLElement.prototype, 'clientWidth', 'get').mockReturnValue(640)
+    const height = vi.spyOn(HTMLElement.prototype, 'clientHeight', 'get').mockReturnValue(260)
+    onTestFinished(() => [rect, width, height].forEach((m) => m.mockRestore()))
+    renderAt(<CashPlan />, '/cash-plan')
+    const chart = await screen.findByRole('region', { name: 'All accounts, day by day' })
+    await waitFor(() => expect(chart.querySelectorAll('.recharts-line')).toHaveLength(2))
+    await waitFor(() => expect(chart.querySelectorAll('.recharts-reference-dot')).toHaveLength(1))
+    expect(chart).toHaveTextContent('£259 on 3 Dec')
+  })
+
+  it('lists every suggested move on all accounts, each hidden on its own, and the dips nothing covers', async () => {
+    const sam = { ...plan.accounts[1], account_id: 3, name: 'Sam Current', opening_as_of: '2026-11-30' }
+    const holiday = { ...plan.accounts[1], account_id: 4, name: 'Holiday' }
+    const toSam = { from_account_id: 1, from_name: 'Alex Current', to_account_id: 3, to_name: 'Sam Current', amount_minor: 20000, suggested_minor: 30000, by: '2026-12-08' }
+    handlers['/planner'] = () => ({ ...plan, transfers: [plan.transfers[0], toSam], accounts: [...plan.accounts, sam, holiday] })
+    renderAt(<CashPlan />, '/cash-plan')
+    const todo = await screen.findByRole('region', { name: 'What to do' })
+    expect(todo).toHaveTextContent('Move £840 from Alex Current to Joint Bills by 10 December.')
+    expect(todo).toHaveTextContent('Move £300 from Alex Current to Sam Current by 8 December.')
+    expect(todo).toHaveTextContent('Then Sam Current stays above its £500 buffer until 31 December.')
+    expect(todo).toHaveTextContent('Holiday dips below its buffer and no other account has room to cover it.')
+    expect(todo).not.toHaveTextContent('Joint Bills dips below its buffer')
+    expect(todo).toHaveTextContent('latest balance is from 2026-11-20')
+    expect(todo).toHaveTextContent('Expected in over 30 days: £10,000.00. Expected out: £12,000.00.')
+    const moved = within(todo).getAllByRole('button', { name: 'I have moved it' })
+    expect(moved).toHaveLength(2)
+    expect(moved[1]).toHaveAccessibleDescription('Move £300 from Alex Current to Sam Current by 8 December.')
+    await userEvent.click(within(todo).getAllByRole('button', { name: 'Not now' })[1])
+    expect(todo).not.toHaveTextContent('Move £300')
+    expect(todo).toHaveTextContent('Move £840 from Alex Current to Joint Bills by 10 December.')
+    expect(within(todo).getAllByRole('button', { name: 'I have moved it' })).toHaveLength(1)
+  })
+
+  it('says nothing needs moving on all accounts when every account stays above its buffer', async () => {
+    const fine = { ...plan.accounts[1], lowest_minor: 60000, lowest_before_minor: 60000, daily: days([119700, 80000, 60000]), daily_before: days([119700, 80000, 60000]) }
+    handlers['/planner'] = () => ({ ...plan, transfers: [], accounts: [plan.accounts[0], fine] })
+    renderAt(<CashPlan />, '/cash-plan')
+    const todo = await screen.findByRole('region', { name: 'What to do' })
+    expect(todo).toHaveTextContent('Nothing to move: every account stays above its buffer until 31 December.')
+    expect(screen.getByRole('img', { name: 'All accounts over 30 days: every account stays above its buffer' })).toBeInTheDocument()
+  })
+
+  it('groups the payments the plan expects by account on all accounts', async () => {
+    renderAt(<CashPlan />, '/cash-plan')
+    const payments = await screen.findByRole('region', { name: /Payments the plan expects.*All accounts/ })
+    const joint = within(payments).getByRole('group', { name: 'Joint Bills' })
+    expect(within(joint).getByRole('switch', { name: 'Counts: Direct Debit to Ikano Bank' })).toBeInTheDocument()
+    expect(within(joint).getByRole('switch', { name: 'Counts: Direct Debit to Paypal Payment' })).toBeInTheDocument()
+    expect(within(joint).queryByRole('switch', { name: 'Counts: Acme Payroll' })).not.toBeInTheDocument()
+    expect(within(within(payments).getByRole('group', { name: 'Alex Current' })).getByRole('switch', { name: 'Counts: Acme Payroll' })).toBeInTheDocument()
+  })
+
+  it('names each converted account on all accounts', async () => {
+    const usd = { ...plan.accounts[0], account_id: 18, name: 'Revolut USD', currency: 'USD', native_opening_minor: 1200000, fx_rate: '0.76000000', fx_as_of: '2026-11-27' }
+    handlers['/planner'] = () => ({ ...plan, accounts: [...plan.accounts, usd] })
+    renderAt(<CashPlan />, '/cash-plan')
+    const todo = await screen.findByRole('region', { name: 'What to do' })
+    expect(todo).toHaveTextContent('Revolut USD: held in USD $12,000.00, converted at 0.76 (27 Nov 2026). Everything here is in pounds.')
+  })
+
+  it('offers no all accounts choice when there is only one account', async () => {
+    handlers['/planner'] = () => ({ ...plan, transfers: [], accounts: [plan.accounts[0]] })
+    renderAt(<CashPlan />, '/cash-plan')
+    expect(await screen.findByRole('region', { name: /Alex Current, day by day/ })).toBeInTheDocument()
+    expect(within(screen.getByRole('group', { name: 'Account' })).queryByRole('button', { name: 'All accounts' })).not.toBeInTheDocument()
+  })
+
+  it('draws the day by day line with the buffer and labels the lowest point from the plan', async () => {
+    renderAt(<CashPlan />, '/cash-plan?account=2')
     const chart = await screen.findByRole('region', { name: /Joint Bills, day by day/ })
     expect(within(chart).getByRole('img', { name: 'Joint Bills over 30 days: drops to £259 on 3 Dec, below its £500 buffer' })).toBeInTheDocument()
     await userEvent.click(within(chart).getByRole('button', { name: 'View as table' }))
@@ -64,7 +165,7 @@ describe('Cash plan', () => {
   })
 
   it('names every line and mark of the chart in a legend', async () => {
-    renderAt(<CashPlan />, '/cash-plan')
+    renderAt(<CashPlan />, '/cash-plan?account=2')
     const chart = await screen.findByRole('region', { name: /Joint Bills, day by day/ })
     const legend = within(chart).getByRole('list', { name: 'Legend' })
     expect(within(legend).getAllByRole('listitem').map((i) => i.textContent)).toEqual(['If nothing moves', 'After the move', 'Buffer', 'Payment out'])
@@ -180,6 +281,25 @@ describe('Cash plan', () => {
     await waitFor(() => expect(api.put).toHaveBeenCalledWith('/planner/buffers/2', { buffer: '300.00' }))
   })
 
+  it('does not save a buffer it cannot read, and says why', async () => {
+    renderAt(<CashPlan />, '/cash-plan')
+    const input = await screen.findByLabelText('Buffer for Joint Bills')
+    await userEvent.clear(input)
+    await userEvent.type(input, '1,500')
+    await userEvent.tab()
+    expect(input).toHaveAccessibleDescription('1,500 could be 1500 or 1.500. Write 1500 for the whole number, or 1.500 for the decimal')
+    expect(api.put).not.toHaveBeenCalledWith('/planner/buffers/2', expect.anything())
+  })
+
+  it('will not save an expected amount it cannot read', async () => {
+    renderAt(<CashPlan />, '/cash-plan')
+    const payments = await screen.findByRole('region', { name: /Payments the plan expects/ })
+    const input = within(payments).getByLabelText('Amount for Direct Debit to Paypal Payment')
+    await userEvent.clear(input)
+    await userEvent.type(input, '150.555')
+    expect(within(input.closest('li')!).getByRole('button', { name: 'Save' })).toBeDisabled()
+  })
+
   it('shows a dollar account in pounds and says which rate was used (moved)', async () => {
     const usd = { ...plan.accounts[0], account_id: 18, name: 'Revolut USD', currency: 'USD', native_opening_minor: 1200000, fx_rate: '0.76000000', fx_as_of: '2026-11-27', lowest_before_minor: 912000, buffer_minor: 0 }
     handlers['/planner'] = () => ({ ...plan, transfers: [], accounts: [usd] })
@@ -201,6 +321,6 @@ describe('Cash plan', () => {
     await screen.findByRole('region', { name: 'What to do' })
     expect(screen.queryByRole('region', { name: /day by day/ })).not.toBeInTheDocument()
     await userEvent.click(screen.getByRole('button', { name: 'See day by day' }))
-    expect(screen.getByRole('region', { name: /Joint Bills, day by day/ })).toBeInTheDocument()
+    expect(screen.getByRole('region', { name: 'All accounts, day by day' })).toBeInTheDocument()
   })
 })
