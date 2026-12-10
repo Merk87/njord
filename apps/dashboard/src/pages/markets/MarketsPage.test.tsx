@@ -104,6 +104,12 @@ describe('Markets', () => {
     expect(within(cash).getByText('+£34.80')).toBeInTheDocument()
   })
 
+  it('says under the grant figure how it is worked out, per share', async () => {
+    show()
+    const rsus = await screen.findByRole('region', { name: 'RSUs' })
+    expect(within(rsus).getByText('Package vs grant price').parentElement).toHaveTextContent('(Latest price − grant price per share) × shares, over every lot with a grant price')
+  })
+
   it('removes a lot after asking', async () => {
     show()
     const rsus = await screen.findByRole('region', { name: 'RSUs' })
