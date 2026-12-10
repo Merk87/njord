@@ -63,6 +63,18 @@ describe('Cash plan', () => {
     expect(within(chart).getByRole('table')).toHaveTextContent('3 Dec 2026£259.00£500.00')
   })
 
+  it('names every line and mark of the chart in a legend', async () => {
+    renderAt(<CashPlan />, '/cash-plan')
+    const chart = await screen.findByRole('region', { name: /Joint Bills, day by day/ })
+    const legend = within(chart).getByRole('list', { name: 'Legend' })
+    expect(within(legend).getAllByRole('listitem').map((i) => i.textContent)).toEqual(['If nothing moves', 'After the move', 'Buffer', 'Payment out'])
+    expect(chart).not.toHaveTextContent('Solid:')
+    await userEvent.click(within(screen.getByRole('group', { name: 'Account' })).getByRole('button', { name: /Alex Current/ }))
+    const other = within(await screen.findByRole('region', { name: /Alex Current, day by day/ })).getByRole('list', { name: 'Legend' })
+    expect(other).toHaveTextContent('Money in')
+    expect(other).not.toHaveTextContent('After the move')
+  })
+
   it('keeps the horizon in the address and asks the planner for it', async () => {
     const page = renderAt(<CashPlan />, '/cash-plan')
     const chart = await screen.findByRole('region', { name: /day by day/ })
