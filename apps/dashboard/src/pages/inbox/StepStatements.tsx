@@ -5,7 +5,7 @@ import { FileCardList } from '../../components/imports/FileCardList'
 import { cardsOf, endsLine, leftOutLine, period, proposalLine, sourceLine } from '../../components/imports/fileCards'
 import { UndoImport } from '../../components/imports/UndoImport'
 import { isDemo } from '../../demo/mode'
-import { Badge, Button, Card, ErrorText } from '../../components/ui'
+import { Badge, Button, Card, ErrorText, ROW, RowTable } from '../../components/ui'
 import type { CloseStatus } from '../../lib/household'
 import type { InboxFile, InboxTarget } from '../../types'
 import { useApi } from '../../lib/useApi'
@@ -21,6 +21,11 @@ const FileIcon = () => (
     <path d="M11.5 2.5v4h4" />
   </svg>
 )
+
+// Each file's accounts: icon, what it is (the rest), what it adds, then the account question or
+// Import. A wide box has them on one line; otherwise what it adds and the actions sit under the
+// name. The last track grows with its widest row up to 16rem, the width of the account picker.
+const TARGET_COLUMNS = 'grid-cols-[auto_minmax(0,1fr)] @2xl:grid-cols-[auto_minmax(0,1fr)_10rem_fit-content(16rem)]'
 
 // Accounts whose statement is due and not among the files: "Still missing: Sam Current."
 export function stillMissing(status: CloseStatus | null, files: InboxFile[]): string[] {
@@ -89,12 +94,12 @@ export function StepCheck({ s, status, undone, onUndone, onImported }: { s: Stat
         {files.length === 0 ? (
           <p className="text-sm text-muted">Add the month’s statements in step 1 first.</p>
         ) : (
-          <ul className="divide-y divide-line">
+          <RowTable columns={TARGET_COLUMNS} className="divide-y divide-line">
             {files.map((f) =>
               f.error ? (
-                <li key={f.name} className="flex gap-3 py-3">
+                <li key={f.name} className={`${ROW} items-start py-3`}>
                   <FileIcon />
-                  <div>
+                  <div className="col-[2/-1] min-w-0">
                     <p className="text-sm font-semibold text-ink">{f.name}</p>
                     <ErrorText>{f.error}</ErrorText>
                   </div>
@@ -107,7 +112,7 @@ export function StepCheck({ s, status, undone, onUndone, onImported }: { s: Stat
                   const a = adds(t)
                   const ready = readyByDefault(f)
                   return (
-                    <li key={t.key} className="grid grid-cols-[auto_1fr] items-start gap-x-3 gap-y-1 py-3 medium:grid-cols-[auto_1fr_10rem_auto]">
+                    <li key={t.key} className={`${ROW} items-start gap-y-1 py-3`}>
                       <FileIcon />
                       <div className="min-w-0">
                         <p className="text-sm font-semibold text-ink">{t.account_id === null && t.proposal ? proposalLine(t.proposal) : (t.account_name ?? 'Which account is this?')}</p>
@@ -121,7 +126,7 @@ export function StepCheck({ s, status, undone, onUndone, onImported }: { s: Stat
                         {note && <p className="text-small text-muted">{note}</p>}
                         {t.error && <ErrorText>{t.error}</ErrorText>}
                       </div>
-                      <p className="col-start-2 text-sm font-semibold text-ink medium:col-start-auto">
+                      <p className="col-start-2 text-sm font-semibold text-ink @2xl:col-start-auto">
                         {done ? (
                           t.result?.status === 'imported' ? (wasUndone(t) ? 'Import undone' : `${t.result.added} added`) : t.result?.status === 'nothing new' ? 'Nothing new' : t.result ? (leftOutLine(t) ?? 'Not imported') : 'Not imported'
                         ) : t.account_id === null ? (
@@ -132,7 +137,7 @@ export function StepCheck({ s, status, undone, onUndone, onImported }: { s: Stat
                           [a.transactions ? `${a.transactions} new` : null, a.balances ? plural(a.balances, 'balance') : null, t.summary.duplicate ? `${t.summary.duplicate} already in` : null].filter(Boolean).join(', ') || '0 new'
                         )}
                       </p>
-                      <div className="col-start-2 flex items-center gap-2 medium:col-start-auto medium:justify-end">
+                      <div className="col-start-2 flex items-center gap-2 @2xl:col-start-auto @2xl:justify-end">
                         {!done && t.account_id === null && (t.proposal ? <NewAccount t={t} file={f.name} onAssign={s.assignTo} onCreated={() => {}} /> : <AccountChoice t={t} file={f.name} onAssign={s.assignTo} />)}
                         {!done && t.account_id !== null && i === 0 && (
                           <>
@@ -155,7 +160,7 @@ export function StepCheck({ s, status, undone, onUndone, onImported }: { s: Stat
                 })
               ),
             )}
-          </ul>
+          </RowTable>
         )}
         {!done && s.preview && <p className="mt-2 text-small text-muted">Files that add nothing new, look like a copy of what is already there, or need an account are not ticked.</p>}
       </Card>

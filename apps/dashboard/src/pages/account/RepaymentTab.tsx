@@ -2,7 +2,7 @@ import { useEffect, useState } from 'react'
 import { Line, LineChart, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts'
 import { api, errorText } from '../../api/client'
 import { DataTable, TableToggle, useTableView } from '../../components/charts/TableView'
-import { Badge, Button, Card, ConfirmDelete, ErrorState, ErrorText, Input, Modal, Skeleton } from '../../components/ui'
+import { Badge, Button, Card, ConfirmDelete, ErrorState, ErrorText, Input, Modal, ROW, RowTable, Skeleton } from '../../components/ui'
 import { isValidAmount } from '../../lib/amount'
 import { longDate, monthName } from '../../lib/dates'
 import { formatMinor, formatWhole } from '../../lib/money'
@@ -14,6 +14,10 @@ import { MortgageTermForm, OverpaymentForm, PdfImport, SetupForm } from './forms
 import { tooltipStyle } from '../../components/charts/common'
 
 const STATEMENT_TOLERANCE = 1000 // £10: a projection this close to the statement agrees
+// Rates and Overpayments sit one under the other: what and when, the figure, Delete. The figure has a
+// fixed track so the two lists line up.
+const TERM_COLUMNS = 'grid-cols-[minmax(0,1fr)_8rem_auto]'
+const TERM_ROW = `${ROW} items-center py-2 text-sm`
 
 const ordinal = (n: number) => `${n}${n % 10 === 1 && n !== 11 ? 'st' : n % 10 === 2 && n !== 12 ? 'nd' : n % 10 === 3 && n !== 13 ? 'rd' : 'th'}`
 function timeLeft(months: number | null) {
@@ -161,17 +165,19 @@ export function RepaymentTab({ account, onChanged }: { account: Account; onChang
             </Card>
           )}
           <Card title="Rates and payments">
-            <ul className="divide-y divide-line">
+            <RowTable columns={TERM_COLUMNS} className="divide-y divide-line">
               {m.terms.map((t) => (
-                <li key={t.id} className="flex items-center justify-between gap-2 py-2 text-sm">
-                  <span className="text-ink">From {longDate(t.effective_from)}</span>
-                  <span className="figure text-ink">
+                <li key={t.id} className={TERM_ROW}>
+                  <span className="min-w-0 text-ink">From {longDate(t.effective_from)}</span>
+                  <span className="figure text-right text-ink">
                     {t.rate}%, {formatWhole(t.payment_minor, c)}
                   </span>
-                  <ConfirmDelete label={`Delete rate from ${longDate(t.effective_from)}`} onConfirm={() => void run(() => api.delete(`/mortgages/${account.id}/terms/${t.id}`))} />
+                  <span className="justify-self-end">
+                    <ConfirmDelete label={`Delete rate from ${longDate(t.effective_from)}`} onConfirm={() => void run(() => api.delete(`/mortgages/${account.id}/terms/${t.id}`))} />
+                  </span>
                 </li>
               ))}
-            </ul>
+            </RowTable>
             <Button variant="ghost" className="mt-2 w-full" onClick={() => setDialog('rate')} disabled={!m.configured}>
               Add a rate change
             </Button>
@@ -180,18 +186,20 @@ export function RepaymentTab({ account, onChanged }: { account: Account; onChang
             {m.overpayments.length === 0 ? (
               <p className="text-sm text-muted">None yet. An overpayment lowers the balance from its date and keeps the payment, so the mortgage ends sooner.</p>
             ) : (
-              <ul className="divide-y divide-line">
+              <RowTable columns={TERM_COLUMNS} className="divide-y divide-line">
                 {m.overpayments.map((o) => (
-                  <li key={o.id} className="flex items-center justify-between gap-2 py-2 text-sm">
-                    <span className="text-ink">
+                  <li key={o.id} className={TERM_ROW}>
+                    <span className="min-w-0 text-ink">
                       {longDate(o.on)}
                       {o.note ? <span className="text-muted"> ({o.note})</span> : null}
                     </span>
-                    <span className="figure text-ink">{formatMinor(o.amount_minor, c)}</span>
-                    <ConfirmDelete label={`Delete overpayment of ${longDate(o.on)}`} onConfirm={() => void run(() => api.delete(`/mortgages/${account.id}/overpayments/${o.id}`))} />
+                    <span className="figure text-right text-ink">{formatMinor(o.amount_minor, c)}</span>
+                    <span className="justify-self-end">
+                      <ConfirmDelete label={`Delete overpayment of ${longDate(o.on)}`} onConfirm={() => void run(() => api.delete(`/mortgages/${account.id}/overpayments/${o.id}`))} />
+                    </span>
                   </li>
                 ))}
-              </ul>
+              </RowTable>
             )}
             <Button variant="ghost" className="mt-2 w-full" onClick={() => setDialog('overpayment')} disabled={!m.configured}>
               Add an overpayment

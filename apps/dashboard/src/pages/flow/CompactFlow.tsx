@@ -2,7 +2,7 @@ import clsx from 'clsx'
 import { useState } from 'react'
 import { FlowSankey, type FlowTarget, type FlowTip } from '../../components/flow/FlowSankey'
 import { shareOf, vsUsual } from '../../components/flow/text'
-import { Card, MoneyRow, Skeleton, Trail, type TrailItem } from '../../components/ui'
+import { Card, MoneyRow, ROW, RowTable, Skeleton, Trail, type TrailItem } from '../../components/ui'
 import { formatWhole } from '../../lib/money'
 import type { FlowDetail, FlowFocus, FlowNode, FlowReport } from '../../types'
 import { fillOf } from './LevelList'
@@ -63,9 +63,9 @@ export function CompactFlow({
             ))}
           </ul>
           <Bar nodes={groups} total={report.total_in_minor} />
-          <ul className="mt-2 divide-y divide-line">
+          <RowTable columns="grid-cols-[0.25rem_minmax(0,1fr)_auto_1rem]" className="mt-2 divide-y divide-line">
             {groups.map((g) => (
-              <li key={g.id}>
+              <li key={g.id} className={ROW}>
                 <MoneyRow
                   onClick={() => onSelect(g.id)}
                   marker={<span className={clsx('h-8 w-1 rounded-full', fillOf(g.group))} />}
@@ -76,7 +76,7 @@ export function CompactFlow({
                 />
               </li>
             ))}
-          </ul>
+          </RowTable>
         </Card>
         <button type="button" aria-expanded={diagram} onClick={() => setDiagram((v) => !v)} className="mx-auto mt-4 block min-h-11 text-sm font-semibold text-accent">
           {diagram ? 'Hide the flow diagram' : 'See it as a flow diagram'}
@@ -112,12 +112,12 @@ export function CompactFlow({
             {shareOf(value, focus.all_minor ?? report.total_in_minor)}% of money in{detail ? `, ${detail.count} ${detail.count === 1 ? 'payment' : 'payments'}` : ''}
           </p>
           <Bar nodes={items} total={root.value_minor} />
-          <ul className="mt-2 divide-y divide-line">
+          <RowTable columns="grid-cols-[minmax(0,1fr)_auto_1rem]" className="mt-2 divide-y divide-line">
             {items.map((n) => {
               const u = vsUsual(n, c, usualWords)
               const count = counts.get(n.label)
               return (
-                <li key={n.id}>
+                <li key={n.id} className={ROW}>
                   <MoneyRow
                     onClick={() => onSelect(n.id)}
                     title={<span className="font-semibold">{n.label}</span>}
@@ -134,7 +134,7 @@ export function CompactFlow({
                 </li>
               )
             })}
-          </ul>
+          </RowTable>
         </Card>
       )}
     </>

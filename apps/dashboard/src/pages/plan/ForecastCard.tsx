@@ -2,7 +2,7 @@ import { useMemo, useState } from 'react'
 import { Area, ComposedChart, Line, ReferenceLine, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts'
 import { api, errorText } from '../../api/client'
 import { DataTable, TableToggle, useTableView } from '../../components/charts/TableView'
-import { Button, Card, ErrorState, ErrorText, Input, SegmentedControl, Skeleton } from '../../components/ui'
+import { Button, Card, ErrorState, ErrorText, Input, ROW, RowTable, SegmentedControl, Skeleton } from '../../components/ui'
 import { now } from '../../lib/clock'
 import { isoDate, longDate, monthShortYear, monthsBefore } from '../../lib/dates'
 import { typeLabel } from '../../lib/labels'
@@ -111,7 +111,8 @@ export default function ForecastCard() {
       <div className="col-span-12 large:col-span-4">
         <Card title="Assumptions" subtitle="a year, nominal">
           <p className="mb-3 text-small text-muted">Every figure here is yours to change. Njord promises no returns. The default is 0%; negative values are allowed.</p>
-          <ul className="divide-y divide-line">
+          {/* The account, its yearly growth field, %, Save. */}
+          <RowTable columns="grid-cols-[minmax(0,1fr)_5rem_auto_auto]" className="divide-y divide-line">
             {growth.data?.map((g) => (
               <GrowthRowEditor
                 key={`${g.account_id}-${g.growth}`}
@@ -122,7 +123,7 @@ export default function ForecastCard() {
                 }}
               />
             ))}
-          </ul>
+          </RowTable>
           {growth.data?.length === 0 && <p className="text-sm text-muted">No asset accounts yet.</p>}
         </Card>
       </div>
@@ -135,9 +136,9 @@ function GrowthRowEditor({ row, onSaved }: { row: GrowthRow; onSaved: () => void
   const [error, setError] = useState<string | null>(null)
   if (row.from_terms) {
     return (
-      <li className="py-2 text-sm">
-        <span className="block text-ink">{row.name}</span>
-        <span className="text-small text-muted">{`${row.growth}% AER from its fixed-rate terms (change them on the account’s Details)`}</span>
+      <li className={`${ROW} py-2 text-sm`}>
+        <span className="col-span-full text-ink">{row.name}</span>
+        <span className="col-span-full text-small text-muted">{`${row.growth}% AER from its fixed-rate terms (change them on the account’s Details)`}</span>
       </li>
     )
   }
@@ -151,8 +152,9 @@ function GrowthRowEditor({ row, onSaved }: { row: GrowthRow; onSaved: () => void
     }
   }
   return (
-    <li className="flex flex-wrap items-center gap-2 py-2 text-sm">
-      <span className="min-w-0 flex-1">
+    // The field is a cell, so a reason it gives, like an error, takes the whole width under the row.
+    <li className={`${ROW} items-center gap-y-1 py-2 text-sm`}>
+      <span className="min-w-0">
         <span className="block truncate text-ink">{row.name}</span>
         <span className="text-label text-muted">{typeLabel(row.type)}</span>
       </span>
@@ -161,7 +163,11 @@ function GrowthRowEditor({ row, onSaved }: { row: GrowthRow; onSaved: () => void
       <Button variant="ghost" onClick={() => void save()} disabled={value === row.growth}>
         Save
       </Button>
-      {error && <ErrorText>{error}</ErrorText>}
+      {error && (
+        <div className="col-span-full">
+          <ErrorText>{error}</ErrorText>
+        </div>
+      )}
     </li>
   )
 }

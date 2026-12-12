@@ -1,6 +1,6 @@
 import clsx from 'clsx'
 import { RouterLink } from '../../components/shell/RouterLink'
-import { Card, MoneyRow, OwnerDots } from '../../components/ui'
+import { Card, MoneyRow, OwnerDots, ROW, RowTable } from '../../components/ui'
 import { formatWhole } from '../../lib/money'
 import type { Account, AccountRow, Member } from '../../types'
 
@@ -24,12 +24,12 @@ export function BiggestAccountsTile({ rows, accounts, members, currency }: { row
       }
       className="h-full"
     >
-      <ul className="divide-y divide-line">
+      <RowTable columns="grid-cols-[2.25rem_minmax(0,1fr)_auto]" className="divide-y divide-line">
         {top.map((r) => {
           // A debt going down is the household getting better off: show it the way the balance moves.
           const change = r.change_minor === null || r.change_minor === undefined ? r.change_minor : r.kind === 'liability' ? -r.change_minor : r.change_minor
           return (
-            <li key={r.account_id}>
+            <li key={r.account_id} className={ROW}>
               <MoneyRow
                 href={`/accounts/${r.account_id}`}
                 link={RouterLink}
@@ -53,7 +53,7 @@ export function BiggestAccountsTile({ rows, accounts, members, currency }: { row
             </li>
           )
         })}
-      </ul>
+      </RowTable>
     </Card>
   )
 }

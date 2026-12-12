@@ -2,7 +2,7 @@ import clsx from 'clsx'
 import { useState } from 'react'
 import { api, errorText } from '../../api/client'
 import { RouterLink } from '../../components/shell/RouterLink'
-import { Badge, Card, EmptyState, ErrorState, ErrorText, Input, MoneyRow, Select, SkeletonRows } from '../../components/ui'
+import { Badge, Card, EmptyState, ErrorState, ErrorText, Input, MoneyRow, ROW, RowTable, Select, SkeletonRows } from '../../components/ui'
 import { now } from '../../lib/clock'
 import { addMonths, dayMonth, dayMonthLong, isoDate, monthName, monthOf } from '../../lib/dates'
 import { formatMinor, formatWhole } from '../../lib/money'
@@ -13,6 +13,11 @@ import type { Account, AccountRow, CashPlanData, CategorySuggestions, Transactio
 import { BalanceLine } from './BalanceLine'
 
 const MONTH = /^\d{4}-(0[1-9]|1[0-2])$/
+// A month of payments. Wide: date, payee, category (a badge or the picker, w-40), amount. Compact
+// rows are MoneyRows: payee with the date and category under it, then the amount.
+const ACTIVITY_COLUMNS = { wide: 'grid-cols-[3.5rem_minmax(0,1fr)_10rem_6rem]', compact: 'grid-cols-[minmax(0,1fr)_auto]' }
+// What is coming up: date, what, amount.
+const COMING_COLUMNS = 'grid-cols-[3.5rem_minmax(0,1fr)_auto]'
 
 // Activity: a month of transactions, the ones without a category named in place, and on wider
 // screens the balance over a year and what is coming up.
@@ -84,7 +89,7 @@ export function ActivityTab({ account, row, wide }: { account: Account; row: Acc
           </EmptyState>
         )}
         {items && items.length > 0 && (
-          <ul className="divide-y divide-line">
+          <RowTable columns={wide ? ACTIVITY_COLUMNS.wide : ACTIVITY_COLUMNS.compact} className="divide-y divide-line">
             {items.map((t) => {
               const payee = t.payee ?? t.description
               const category = t.category ? (
@@ -102,14 +107,14 @@ export function ActivityTab({ account, row, wide }: { account: Account; row: Acc
                 </Select>
               )
               return wide ? (
-                <li key={t.id} className="flex items-center gap-3 py-2 text-sm">
-                  <span className="w-14 shrink-0 text-small text-muted">{dayMonth(t.posted_on)}</span>
-                  <span className="min-w-0 flex-1 truncate text-ink">{payee}</span>
-                  <span className="shrink-0">{category}</span>
-                  <span className={clsx('figure w-24 shrink-0 text-right', t.amount_minor > 0 ? 'text-ok' : 'text-ink')}>{formatMinor(t.amount_minor, t.currency, { sign: t.amount_minor > 0 })}</span>
+                <li key={t.id} className={clsx(ROW, 'items-center py-2 text-sm')}>
+                  <span className="text-small text-muted">{dayMonth(t.posted_on)}</span>
+                  <span className="min-w-0 truncate text-ink">{payee}</span>
+                  <span className="min-w-0">{category}</span>
+                  <span className={clsx('figure text-right', t.amount_minor > 0 ? 'text-ok' : 'text-ink')}>{formatMinor(t.amount_minor, t.currency, { sign: t.amount_minor > 0 })}</span>
                 </li>
               ) : (
-                <li key={t.id}>
+                <li key={t.id} className={ROW}>
                   <MoneyRow
                     title={payee}
                     secondary={
@@ -123,7 +128,7 @@ export function ActivityTab({ account, row, wide }: { account: Account; row: Acc
                 </li>
               )
             })}
-          </ul>
+          </RowTable>
         )}
       </div>
     </Card>
@@ -161,15 +166,15 @@ function AccountSide({ account, row }: { account: Account; row: AccountRow | nul
           {p.events.length === 0 ? (
             <p className="text-sm text-muted">Nothing due in the next 14 days.</p>
           ) : (
-            <ul className="divide-y divide-line">
+            <RowTable columns={COMING_COLUMNS} className="divide-y divide-line">
               {p.events.slice(0, 6).map((e, i) => (
-                <li key={`${e.on}-${i}`} className="flex items-center gap-3 py-2 text-sm">
-                  <span className="w-14 text-small text-muted">{dayMonth(e.on)}</span>
-                  <span className="min-w-0 flex-1 truncate text-ink">{e.label}</span>
-                  <span className={clsx('figure', e.amount_minor > 0 ? 'text-ok' : 'text-ink')}>{formatMinor(e.amount_minor, c, { sign: e.amount_minor > 0 })}</span>
+                <li key={`${e.on}-${i}`} className={clsx(ROW, 'items-center py-2 text-sm')}>
+                  <span className="text-small text-muted">{dayMonth(e.on)}</span>
+                  <span className="min-w-0 truncate text-ink">{e.label}</span>
+                  <span className={clsx('figure text-right', e.amount_minor > 0 ? 'text-ok' : 'text-ink')}>{formatMinor(e.amount_minor, c, { sign: e.amount_minor > 0 })}</span>
                 </li>
               ))}
-            </ul>
+            </RowTable>
           )}
           {p.first_breach && p.lowest_before_minor < p.buffer_minor && (
             <p className="mt-2 text-sm font-semibold text-danger">

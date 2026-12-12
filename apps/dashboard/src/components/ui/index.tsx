@@ -123,7 +123,9 @@ export function Input({ kind, currency, negative, digits, maxLength, onChange, o
     <>
       {input}
       {shown && (
-        <span id={reasonId} role="alert" className="order-last mt-1 block basis-full text-label text-danger">
+        // In a wrapping flex row it drops below the row (basis-full); in a RowTable row, where the
+        // field is a cell, it takes a line of its own under the row (col-span-full).
+        <span id={reasonId} role="alert" className="order-last col-span-full mt-1 block basis-full text-label text-danger">
           {problem}
         </span>
       )}
@@ -242,6 +244,7 @@ export type { PeriodMode } from './PeriodBar'
 export { PersonSwitch } from './PersonSwitch'
 export { AttentionBanner } from './AttentionBanner'
 export { MoneyRow } from './MoneyRow'
+export { ROW, RowTable } from './RowTable'
 export { OwnerDots } from './OwnerDots'
 export type { OwnerShare } from './OwnerDots'
 export { Meter } from './Meter'

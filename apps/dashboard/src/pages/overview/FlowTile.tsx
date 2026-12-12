@@ -2,7 +2,7 @@ import { useNavigate } from 'react-router'
 import { FlowSankey } from '../../components/flow/FlowSankey'
 import { describeTarget, periodWords, shareOf } from '../../components/flow/text'
 import { RouterLink } from '../../components/shell/RouterLink'
-import { Card, EmptyState, ErrorState, MoneyRow, SegmentedControl, Skeleton } from '../../components/ui'
+import { Card, EmptyState, ErrorState, MoneyRow, ROW, RowTable, SegmentedControl, Skeleton } from '../../components/ui'
 import { addMonths, monthName, monthOf } from '../../lib/dates'
 import { formatWhole } from '../../lib/money'
 import { useApi } from '../../lib/useApi'
@@ -12,6 +12,8 @@ export type FlowPeriod = 'latest' | 'previous' | 'year'
 export const FLOW_PERIODS: readonly FlowPeriod[] = ['latest', 'previous', 'year']
 
 const GROUP_BAR: Record<string, string> = { housing: 'bg-flow-housing', everyday: 'bg-flow-everyday', saved: 'bg-flow-saved' }
+// The compact list of groups: colour mark, name, amount, chevron.
+const GROUP_COLUMNS = 'grid-cols-[0.25rem_minmax(0,1fr)_auto_1rem]'
 
 // The address of a node on the Money flow page, for the period this tile shows.
 export function flowHref(report: FlowReport, period: FlowPeriod, node?: string, view?: string) {
@@ -89,9 +91,9 @@ export function FlowTile({ period, onPeriod, view, compact }: { period: FlowPeri
                 <span key={g.id} className={GROUP_BAR[g.group ?? ''] ?? 'bg-flow-source'} style={{ width: `${(g.value_minor * 100) / r.total_in_minor}%` }} />
               ))}
             </div>
-            <ul className="mt-2 divide-y divide-line">
+            <RowTable columns={GROUP_COLUMNS} className="mt-2 divide-y divide-line">
               {groups.map((g) => (
-                <li key={g.id}>
+                <li key={g.id} className={ROW}>
                   <MoneyRow
                     href={flowHref(r, period, g.id, view)}
                     link={RouterLink}
@@ -103,7 +105,7 @@ export function FlowTile({ period, onPeriod, view, compact }: { period: FlowPeri
                   />
                 </li>
               ))}
-            </ul>
+            </RowTable>
           </>
         )}
       </div>

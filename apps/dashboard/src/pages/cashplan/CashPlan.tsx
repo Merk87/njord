@@ -3,7 +3,7 @@ import { useId, useState } from 'react'
 import { api, errorText } from '../../api/client'
 import { PageHeader } from '../../components/shell/PageHeader'
 import { RouterLink } from '../../components/shell/RouterLink'
-import { Badge, Button, Card, EmptyState, ErrorState, ErrorText, Input, Skeleton, Toggle } from '../../components/ui'
+import { Badge, Button, Card, EmptyState, ErrorState, ErrorText, Input, ROW, RowTable, Skeleton, Toggle } from '../../components/ui'
 import { dayMonthLong, longDate } from '../../lib/dates'
 import { numberProblem } from '../../lib/inputs'
 import { formatMinor, formatWhole, plainAmount } from '../../lib/money'
@@ -15,6 +15,13 @@ import { AllAccounts } from './AllAccounts'
 import { DAYS, DayByDay, type Days } from './DayByDay'
 
 const SOURCE: Record<PlannerItem['source'], string> = { history: 'from your history', flow: 'scheduled money', card: 'card bill' }
+
+// Payments the plan expects, one list per account in All accounts, all on these columns: the
+// switch, the day, the name (the rest), the amount field and its Save. In a narrow box the field
+// and Save drop to a second line under the name (ItemRow places them).
+const ITEM_COLUMNS = 'grid-cols-[auto_3rem_minmax(0,1fr)_auto] @lg:grid-cols-[auto_3rem_minmax(0,1fr)_7rem_auto]'
+// Buffers: the account, then its field.
+const BUFFER_COLUMNS = 'grid-cols-[minmax(0,1fr)_7rem]'
 
 // "I have moved it" hides a suggestion until the plan changes: the next balance or import gives
 // the account a new opening date, and the suggestion a new signature.
@@ -203,11 +210,11 @@ export default function CashPlan() {
     return items.length === 0 ? (
       <p className="text-sm text-muted">No repeating payments found for this account.</p>
     ) : (
-      <ul className="divide-y divide-line">
+      <RowTable columns={ITEM_COLUMNS} className="divide-y divide-line">
         {items.map((i) => (
           <ItemRow key={`${i.account_id}-${i.key}`} item={i} c={c} onSave={(body) => save(() => api.put('/planner/items', body))} />
         ))}
-      </ul>
+      </RowTable>
     )
   }
   const payments = (all || account) && (
@@ -234,11 +241,11 @@ export default function CashPlan() {
   const buffers = (
     <Card title="Buffers">
       <p className="mb-2 text-small text-muted">The least each account should keep. The plan suggests a move when an account would go below it. Saved when you leave the field.</p>
-      <ul className="divide-y divide-line">
+      <RowTable columns={BUFFER_COLUMNS} className="divide-y divide-line">
         {p.accounts.map((a) => (
           <BufferRow key={a.account_id} a={a} c={c} onSave={(buffer) => save(() => api.put(`/planner/buffers/${a.account_id}`, { buffer }))} />
         ))}
-      </ul>
+      </RowTable>
     </Card>
   )
 
@@ -308,8 +315,9 @@ function Move({ t, to, from, end, c, named, primary, hidden, onHide }: { t: Plan
 function BufferRow({ a, c, onSave }: { a: PlannerAccount; c: string; onSave: (buffer: string) => Promise<boolean> }) {
   const [buffer, setBuffer] = useState(plainAmount(a.buffer_minor, c))
   return (
-    <li className="flex flex-wrap items-center justify-between gap-x-3 gap-y-1 py-2">
-      <span className="text-sm text-ink">{a.name}</span>
+    // The field is a cell of the row, so a reason it gives takes the whole width under the row.
+    <li className={clsx(ROW, 'items-center py-2')}>
+      <span className="min-w-0 text-sm text-ink">{a.name}</span>
       <Input
         aria-label={`Buffer for ${a.name}`}
         className="w-28 text-right"
@@ -337,10 +345,12 @@ function ItemRow({ item, c, onSave }: { item: PlannerItem; c: string; onSave: (b
     if (await onSave({ account_id: item.account_id, key: item.key, label: name })) setNaming(false)
   }
   return (
-    <li className={clsx('flex flex-wrap items-center gap-x-3 gap-y-1 py-2.5', item.ignored && 'opacity-60')}>
+    // Cells of ITEM_COLUMNS. In a narrow box the name takes the last two columns and the field and
+    // Save sit under it; a reason the field gives takes the whole width under the row.
+    <li className={clsx(ROW, 'items-center gap-y-1 py-2.5', item.ignored && 'opacity-60')}>
       <Toggle label={`Counts: ${item.label}`} hideLabel checked={!item.ignored} onChange={(on) => void onSave({ account_id: item.account_id, key: item.key, ignored: !on })} />
-      <span className="w-12 text-small text-muted">{item.day ? `on ${item.day}` : ''}</span>
-      <div className="min-w-0 flex-1">
+      <span className="text-small text-muted">{item.day ? `on ${item.day}` : ''}</span>
+      <div className="col-span-2 min-w-0 @lg:col-span-1">
         {naming ? (
           <span className="flex flex-wrap items-center gap-1">
             <Input aria-label={`Name for ${item.detected_label}`} kind="text" className="w-48" maxLength={80} value={name} onChange={(e) => setName(e.target.value)} />
@@ -366,12 +376,22 @@ function ItemRow({ item, c, onSave }: { item: PlannerItem; c: string; onSave: (b
           </>
         )}
       </div>
-      <span className="flex flex-wrap items-center justify-end gap-1">
-        <Input aria-label={`Amount for ${item.label}`} className="w-28 text-right" kind="money" currency={c} value={amount} onChange={(e) => setAmount(e.target.value)} />
-        <Button variant="ghost" disabled={amount === plainAmount(item.amount_minor, c) || numberProblem('money', amount, { currency: c }) !== null} onClick={() => void onSave({ account_id: item.account_id, key: item.key, amount })}>
-          Save
-        </Button>
-      </span>
+      <Input
+        aria-label={`Amount for ${item.label}`}
+        className="col-start-3 row-start-2 w-28 justify-self-end text-right @lg:col-start-auto @lg:row-start-auto"
+        kind="money"
+        currency={c}
+        value={amount}
+        onChange={(e) => setAmount(e.target.value)}
+      />
+      <Button
+        variant="ghost"
+        className="col-start-4 row-start-2 @lg:col-start-auto @lg:row-start-auto"
+        disabled={amount === plainAmount(item.amount_minor, c) || numberProblem('money', amount, { currency: c }) !== null}
+        onClick={() => void onSave({ account_id: item.account_id, key: item.key, amount })}
+      >
+        Save
+      </Button>
     </li>
   )
 }

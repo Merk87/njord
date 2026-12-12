@@ -1,6 +1,6 @@
 import { useState, type FormEvent } from 'react'
 import { api, errorText } from '../../api/client'
-import { Badge, Button, Card, ConfirmDelete, ErrorState, ErrorText, Input, Label, Modal, Select, SkeletonRows } from '../../components/ui'
+import { Badge, Button, Card, ConfirmDelete, ErrorState, ErrorText, Input, Label, Modal, ROW, RowTable, Select, SkeletonRows } from '../../components/ui'
 import { isValidAmount } from '../../lib/amount'
 import { now } from '../../lib/clock'
 import { isoDate, longDate } from '../../lib/dates'
@@ -42,25 +42,24 @@ export default function Flows({ adding, onAdding }: { adding: boolean; onAdding:
       {error && <ErrorText>{error}</ErrorText>}
       {flows.error && !list && <ErrorState onRetry={flows.reload} />}
       {!list && !flows.error && <SkeletonRows rows={3} />}
-      <ul className="divide-y divide-line">
+      {/* What and when, the amount, Delete; the months under each, across the whole row. */}
+      <RowTable columns="grid-cols-[minmax(0,1fr)_auto_auto]" className="divide-y divide-line">
         {list?.map((f) => (
-          <li key={f.id} className="py-3 text-sm">
-            <div className="flex flex-wrap items-center justify-between gap-2">
-              <div className="min-w-0">
-                <span className="font-semibold text-ink">{f.name}</span>{' '}
-                <Badge tone={f.direction === 'in' ? 'ok' : 'neutral'}>{f.direction === 'in' ? 'money in' : 'money out'}</Badge>
-                <div className="text-small text-muted">
-                  {`${EVERY[f.frequency]} on day ${f.day}, from ${longDate(f.start_date)}${f.end_date ? ` to ${longDate(f.end_date)}` : ''}`}
-                  {' · '}
-                  {f.account_name ? `Into ${f.account_name}` : `Not in any account · ${f.owners.map((o) => `${o.member_name} ${o.share_bp / 100}%`).join(', ')}`}
-                </div>
+          <li key={f.id} className={`${ROW} items-center py-3 text-sm`}>
+            <div className="min-w-0">
+              <span className="font-semibold text-ink">{f.name}</span>{' '}
+              <Badge tone={f.direction === 'in' ? 'ok' : 'neutral'}>{f.direction === 'in' ? 'money in' : 'money out'}</Badge>
+              <div className="text-small text-muted">
+                {`${EVERY[f.frequency]} on day ${f.day}, from ${longDate(f.start_date)}${f.end_date ? ` to ${longDate(f.end_date)}` : ''}`}
+                {' · '}
+                {f.account_name ? `Into ${f.account_name}` : `Not in any account · ${f.owners.map((o) => `${o.member_name} ${o.share_bp / 100}%`).join(', ')}`}
               </div>
-              <span className="flex items-center gap-3">
-                <span className={`figure ${f.direction === 'in' ? 'text-ok' : 'text-ink'}`}>{formatMinor(f.direction === 'in' ? f.amount_minor : -f.amount_minor, f.currency, { sign: f.direction === 'in' })}</span>
-                <ConfirmDelete label={`Delete ${f.name}`} onConfirm={() => void run(() => api.delete(`/flows/${f.id}`))} />
-              </span>
             </div>
-            <ul className="mt-2 flex flex-wrap gap-2">
+            <span className={`figure text-right ${f.direction === 'in' ? 'text-ok' : 'text-ink'}`}>{formatMinor(f.direction === 'in' ? f.amount_minor : -f.amount_minor, f.currency, { sign: f.direction === 'in' })}</span>
+            <span className="justify-self-end">
+              <ConfirmDelete label={`Delete ${f.name}`} onConfirm={() => void run(() => api.delete(`/flows/${f.id}`))} />
+            </span>
+            <ul className="col-span-full mt-2 flex flex-wrap gap-2">
               {f.recent.map((r) => (
                 <li key={r.period} className="rounded-control border border-line px-2 py-1 text-label">
                   <span className="mr-2 text-muted">{r.period}</span>
@@ -79,8 +78,8 @@ export default function Flows({ adding, onAdding }: { adding: boolean; onAdding:
             </ul>
           </li>
         ))}
-        {list?.length === 0 && <li className="py-2 text-sm text-muted">Nothing scheduled yet.</li>}
-      </ul>
+        {list?.length === 0 && <li className="col-span-full py-2 text-sm text-muted">Nothing scheduled yet.</li>}
+      </RowTable>
       {adding && (
         <Modal title="Add scheduled money" onClose={() => onAdding(false)} wide>
           <AddFlow accounts={accounts.data ?? []} members={members.data ?? []} onSubmit={async (b) => { const ok = await run(() => api.post('/flows', b)); if (ok) onAdding(false); return ok }} />

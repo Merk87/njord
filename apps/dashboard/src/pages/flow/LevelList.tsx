@@ -1,6 +1,6 @@
 import clsx from 'clsx'
 import { shareOf, vsUsual } from '../../components/flow/text'
-import { Meter } from '../../components/ui'
+import { Meter, ROW, RowTable } from '../../components/ui'
 import { formatWhole } from '../../lib/money'
 import type { FlowDetail, FlowNode } from '../../types'
 
@@ -46,13 +46,15 @@ export function LevelList({
         {title}
         {subtitle && <span className="ml-2 text-small font-normal text-muted">{subtitle}</span>}
       </h2>
-      <ul className="mt-3 divide-y divide-line">
+      {/* The name, its share and its bar share the first column, the amount the second: one width
+          for every row, so the bars all end at the same place. */}
+      <RowTable columns="grid-cols-[minmax(0,1fr)_auto]" className="mt-3 divide-y divide-line">
         {rows.map(({ node, count }) => {
           const share = shareOf(node.value_minor, parentValue)
           const usual = vsUsual(node, currency, usualWords)
           const lit = highlight === node.id || selectedId === node.id
           return (
-            <li key={node.id}>
+            <li key={node.id} className={ROW}>
               <button
                 type="button"
                 onClick={() => onSelect(node)}
@@ -62,7 +64,8 @@ export function LevelList({
                 onBlur={() => onHover(null)}
                 aria-current={selectedId === node.id ? 'true' : undefined}
                 className={clsx(
-                  '-mx-2 grid w-[calc(100%+1rem)] grid-cols-[1fr_auto] items-center gap-x-4 gap-y-1.5 rounded-control px-2 py-2.5 text-left',
+                  ROW,
+                  '-mx-2 items-center gap-y-1.5 rounded-control px-2 py-2.5 text-left',
                   'focus-visible:outline-2 focus-visible:outline-accent',
                   lit ? 'bg-surface-2' : 'hover:bg-surface-2',
                 )}
@@ -85,7 +88,7 @@ export function LevelList({
             </li>
           )
         })}
-      </ul>
+      </RowTable>
       {footer && <p className="mt-3 text-small text-muted">{footer}</p>}
     </section>
   )

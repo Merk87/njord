@@ -4,7 +4,7 @@ import { useParams } from 'react-router'
 import { api, errorText } from '../../api/client'
 import { PageHeader } from '../../components/shell/PageHeader'
 import { RouterLink } from '../../components/shell/RouterLink'
-import { Button, Card, ConfirmDelete, ErrorText, Input, Label, MoneyRow, SegmentedControl, Select } from '../../components/ui'
+import { Button, Card, ConfirmDelete, ErrorText, Input, Label, MoneyRow, ROW, RowTable, SegmentedControl, Select } from '../../components/ui'
 import { isDemo, NOTHING_SAVED } from '../../demo/mode'
 import { now } from '../../lib/clock'
 import { isoDate, longDate } from '../../lib/dates'
@@ -50,13 +50,13 @@ export default function SettingsPage() {
       <>
         <PageHeader title="Settings" />
         <Card>
-          <ul className="divide-y divide-line">
+          <RowTable columns="grid-cols-[minmax(0,1fr)_1rem]" className="divide-y divide-line">
             {sections.map((s) => (
-              <li key={s.id}>
+              <li key={s.id} className={ROW}>
                 <MoneyRow href={`/settings/${s.id}`} link={RouterLink} title={s.title} secondary={s.hint} chevron />
               </li>
             ))}
-          </ul>
+          </RowTable>
         </Card>
       </>
     )
@@ -177,18 +177,21 @@ function Rates() {
       </form>
       {error && <ErrorText>{error}</ErrorText>}
       <p className="mt-2 text-small text-muted">Past figures use the rate in force on their own date. Adding a newer rate never changes history. A day with no rate for a currency is flagged.</p>
-      <ul className="mt-3 divide-y divide-line">
+      {/* Date, pair, rate, Delete; in a narrow box the pair sits under the date. */}
+      <RowTable columns="grid-cols-[minmax(0,1fr)_auto_auto] @md:grid-cols-[7rem_minmax(0,1fr)_auto_auto]" className="mt-3 divide-y divide-line">
         {(rates.data ?? []).slice(0, 20).map((r) => (
-          <li key={r.id} className="flex items-center gap-3 py-2 text-sm">
-            <span className="w-28 text-ink">{longDate(r.as_of)}</span>
-            <span className="text-muted">
+          <li key={r.id} className={clsx(ROW, 'items-center gap-y-1 py-2 text-sm')}>
+            <span className="text-ink">{longDate(r.as_of)}</span>
+            <span className="col-start-1 row-start-2 text-muted @md:col-start-auto @md:row-start-auto">
               {r.base}/{r.quote}
             </span>
-            <span className="figure ml-auto text-ink">{r.rate}</span>
-            <ConfirmDelete label={`Delete ${r.base}/${r.quote} rate of ${longDate(r.as_of)}`} onConfirm={() => void removeRate(r.id)} />
+            <span className="figure text-right text-ink">{r.rate}</span>
+            <span className="justify-self-end">
+              <ConfirmDelete label={`Delete ${r.base}/${r.quote} rate of ${longDate(r.as_of)}`} onConfirm={() => void removeRate(r.id)} />
+            </span>
           </li>
         ))}
-      </ul>
+      </RowTable>
     </Card>
   )
 }

@@ -298,15 +298,17 @@ function MadeOf({ o }: { o: Overview }) {
       <p className="mt-1.5 text-small text-muted">
         {formatWhole(o.liquidity.liquid, c)} liquid, {formatWhole(o.liquidity.illiquid, c)} tied up
       </p>
-      <ul className="mt-3 space-y-2.5">
+      {/* The type and its bar share the first column, the amount the second: one width for every
+          row, so the bars all end at the same place. */}
+      <RowTable columns="grid-cols-[minmax(0,1fr)_auto]" className="mt-3 gap-y-2.5">
         {assets.map((a) => (
-          <li key={a.type} className="grid grid-cols-[1fr_auto] items-center gap-x-3 gap-y-1 text-sm">
+          <li key={a.type} className={clsx(ROW, 'items-center gap-y-1 text-sm')}>
             <span className="text-ink">{typeLabel(a.type)}</span>
-            <span className="figure row-span-2 text-ink">{formatWhole(a.amount, c)}</span>
+            <span className="figure row-span-2 text-right text-ink">{formatWhole(a.amount, c)}</span>
             <Meter label={typeLabel(a.type)} value={a.amount} max={max} valueText={formatWhole(a.amount, c)} fillClassName="bg-assets" />
           </li>
         ))}
-      </ul>
+      </RowTable>
       {foreign.length > 0 && (
         <p className="mt-3 text-small text-muted">
           In other currencies: {foreign.map((f) => `${formatWhole(f.amount_gbp, c)} (${f.currency})`).join(', ')}.{' '}
