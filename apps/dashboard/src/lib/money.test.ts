@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { exponentOf, formatMinor, formatWhole } from './money'
+import { exponentOf, formatAxis, formatMinor, formatWhole } from './money'
 
 describe('formatMinor', () => {
   it('formats pounds with grouping and two decimals', () => {
@@ -44,5 +44,20 @@ describe('formatWhole', () => {
   })
   it('leaves zero-decimal currencies alone', () => {
     expect(formatWhole(1000, 'JPY')).toBe('¥1,000')
+  })
+})
+
+describe('formatAxis', () => {
+  // A share price moving between 41.80 and 43.10 gets ticks a fraction apart: rounded to whole
+  // units they would read 42, 42, 42, 43, 43.
+  it.each([
+    [4250, '42.5'],
+    [4225, '42.25'],
+    [4200, '42'],
+    [150_000, '1.5k'],
+    [38_500_000, '385k'],
+    [-120_000, '-1.2k'],
+  ])('%i minor units -> %s', (minor, text) => {
+    expect(formatAxis(minor)).toBe(text)
   })
 })

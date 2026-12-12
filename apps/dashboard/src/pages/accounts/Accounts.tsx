@@ -73,7 +73,8 @@ function Row({ r, account, members, ctx, compact }: { r: AccountRow; account?: A
             <Sparkline values={r.sparkline} width={72} height={22} />
           </span>
         )}
-        <span className="shrink-0 text-right">
+        {/* A fixed column, so the institution, trend and date line up from row to row whatever the amount. */}
+        <span className={clsx('shrink-0 text-right', !compact && 'w-32')}>
           <span className={clsx('figure block text-sm', value !== null && value < 0 ? 'text-ink' : 'text-ink')}>
             {value !== null ? formatMinor(value, ctx.reporting) : r.native_balance !== null ? formatMinor(r.native_balance, r.currency) : '–'}
           </span>

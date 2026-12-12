@@ -139,7 +139,7 @@ export default function MarketsPage() {
 
         {rsus.length > 0 && (
           <Section title="RSUs" hint="Granted by an employer. Only vested shares are yours and count in net worth; later vests wait in the schedule.">
-            <div className="grid gap-4 large:grid-cols-2">
+            <div className="grid gap-4">
               {rsus.map((h) => (
                 <HoldingCard key={`${h.account_id}-${h.ticker}-${h.kind}`} h={h} reporting={d?.reporting_currency ?? currency} onDelete={(id) => void removeLot(id)} />
               ))}
@@ -148,7 +148,7 @@ export default function MarketsPage() {
         )}
         {open.length > 0 && (
           <Section title="Open market" hint="Shares you bought.">
-            <div className="grid gap-4 large:grid-cols-2">
+            <div className="grid gap-4">
               {open.map((h) => (
                 <HoldingCard key={`${h.account_id}-${h.ticker}-${h.kind}`} h={h} reporting={d?.reporting_currency ?? currency} onDelete={(id) => void removeLot(id)} />
               ))}
@@ -157,7 +157,7 @@ export default function MarketsPage() {
         )}
         {d && d.foreign.length > 0 && (
           <Section title="Cash in other currencies" hint="Balances in other currencies, with what the exchange rate did to them.">
-            <div className="grid gap-4 large:grid-cols-2">
+            <div className="grid gap-4">
               {d.foreign.map((f) => (
                 <ForeignCard key={f.account_id} f={f} reporting={d.reporting_currency} />
               ))}
