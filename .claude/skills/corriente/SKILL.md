@@ -27,6 +27,7 @@ Never write a hex value, an rgba colour or a pixel radius in a component.
 - Radii carry hierarchy: controls 12, pills full, tiles 24, chart marks 3.
 - Tiles have no border; only floating layers use `shadow-float`.
 - Figures use `.figure`; the page's single headline number uses `.figure-display`.
+- Lists with several values per row are tables: build them with `RowTable` (grid + subgrid) so every column lines up from row to row; text left, figures right, "–" for a missing value, columns that respond to the tile's width (container queries), not the screen's.
 - Charts: labels at least 12px, every chart with a table view (`TableToggle` and `DataTable` from `components/charts/TableView.tsx`), amounts signed so colour is never the only signal.
 - Members are colours by index (`memberBg(personIndex(people, id))`, `--color-member-1..8`), never by name. Households can have any number of people.
 - Motion only in response to the person; 120ms hover, 200ms open or change.

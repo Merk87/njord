@@ -82,6 +82,16 @@ Corriente uses **one family for the whole app**, never two on the same screen. B
 
 Figures: add `.figure` (semibold, tabular). Sentence case everywhere. No all-caps labels, no eyebrow text above headings.
 
+### Lists and tables
+
+Any list that shows more than one thing per row is a table, and its columns line up from row to row.
+
+- Build it with `RowTable` (`components/ui/RowTable.tsx`): the list is the grid and every row a subgrid of it (`ROW`), so each cell sits in the same column on every row. Never size a row's cells on their own with flex, or one long amount moves everything else in that row.
+- Text columns align left, figures right (`.figure`, tabular). A missing value is "–" in its own column, so the row keeps its shape.
+- Lists that sit one under another (the groups on Accounts) use the same fixed tracks, so they line up with each other too.
+- Columns answer to the box, not the screen: the list is a container, and a column that does not fit is dropped when the tile is narrow, from the cells and from the template at the same container width, wherever the tile sits.
+- Text never pushes a column. The name takes the flexible column and wraps inside it; a fixed column truncates, with the whole text in `title`.
+
 ### Fonts are self-hosted
 
 Njord runs locally and makes no third-party requests (`index.html` sets `no-referrer`; there is no CDN). Instrument Sans ships with the app as `@fontsource-variable/instrument-sans`, imported in `src/main.tsx` before `index.css`. To switch the app to Source Serif 4, add `@fontsource-variable/source-serif-4`, import it the same way and point `--font-brand` at `--font-serif`. Both fonts are SIL OFL-1.1 and the packages are MIT, compatible with AGPL-3.0-only. Until a family is installed its stack falls back to the system face.
