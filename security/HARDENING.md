@@ -34,7 +34,7 @@ For one household's own Wi-Fi, not the internet: Caddy terminates HTTPS and forw
 - The window loads only Njord's own address (navigation elsewhere is refused) and has no Tauri IPC permission at all; the page calls the backend over HTTP.
 - The bundled Python never writes into the signed, read-only app bundle (`PYTHONDONTWRITEBYTECODE`); the setup code is never printed to the backend's output.
 - Automatic fetching of rates and prices is off until someone turns it on in Settings.
-- Unsigned until signing is decided (macOS: right-click › Open; Windows: SmartScreen › Run anyway).
+- No developer certificate until signing is decided (macOS: System Settings › Privacy & Security › Open Anyway; Windows: SmartScreen › Run anyway). The macOS app is signed ad hoc, which names no developer but keeps the bundle's seal complete; `scripts/desktop/build.sh` fails if it is not.
 
 ## Application
 - HTTPS (certificate approach decided in Phase 6).
