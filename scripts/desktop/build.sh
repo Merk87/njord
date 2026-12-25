@@ -17,4 +17,8 @@ rm -rf "$RES/dashboard"; mkdir -p "$RES"; cp -R "$ROOT/apps/dashboard/dist" "$RE
 cd "$ROOT/apps/desktop"
 pnpm install --frozen-lockfile
 pnpm tauri build --bundles "$BUNDLES"
+# An incomplete signature makes macOS call a downloaded app damaged, with no way to open it.
+if [ "$BUNDLES" = app ]; then
+  codesign --verify --deep --strict "$ROOT/apps/desktop/src-tauri/target/release/bundle/macos/Njord.app"
+fi
 echo "build.sh: done; see apps/desktop/src-tauri/target/release/bundle/"
