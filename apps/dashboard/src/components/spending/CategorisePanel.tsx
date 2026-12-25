@@ -1,10 +1,18 @@
+import clsx from 'clsx'
 import { useState } from 'react'
 import { api, errorText } from '../../api/client'
 import { formatMinor } from '../../lib/money'
 import type { CategoryRules, CategorySuggestions } from '../../types'
-import { Badge, Button, ErrorText, Input } from '../ui'
+import { Badge, Button, ErrorText, Input, ROW, RowTable } from '../ui'
 
 const SHOWN = 25
+
+// Both lists of payees: the payee, its payments and total, the category field, Apply. A wide box
+// has them on one line; otherwise the field and Apply go on a second line, and in a narrow box the
+// payments and total get a line of their own too.
+const PAYEE_COLUMNS = 'grid-cols-[minmax(0,1fr)_auto] @2xl:grid-cols-[minmax(0,1fr)_11rem_11rem_auto]'
+const PAYEE_ROW = `${ROW} items-center gap-y-1 py-2`
+const OWN_LINE_WHEN_NARROW = 'col-span-full @md:col-span-1'
 
 // One answer per payee: every payment to it, now and in later imports, gets that category.
 export function NamedPayees({ rules, categories, currency, onChanged }: { rules: CategoryRules['rules']; categories: string[]; currency: string; onChanged: (note: string, category?: string) => void }) {
@@ -31,16 +39,16 @@ export function NamedPayees({ rules, categories, currency, onChanged }: { rules:
       <p className="text-label text-muted">Change a category here and the payments it gave move with it. A category you set on one payment by hand stays as it is.</p>
       {error && <ErrorText>{error}</ErrorText>}
       <datalist id="named-category-choices">{categories.map((c) => <option key={c} value={c} />)}</datalist>
-      <ul className="mt-3 divide-y divide-line text-sm">
+      <RowTable columns={PAYEE_COLUMNS} className="mt-3 divide-y divide-line text-sm">
         {rules.map((r) => (
-          <li key={r.payee} className="flex flex-wrap items-center gap-x-3 gap-y-1 py-2">
-            <span className="min-w-40 flex-1 truncate text-ink">{r.payee}</span>
-            <span className="w-44 text-label text-muted tabular-nums">{`${r.count} payment${r.count === 1 ? '' : 's'} · ${formatMinor(r.total_minor, currency)}`}</span>
-            <Input aria-label={`Category for ${r.payee}`} list="named-category-choices" kind="text" className="w-44" maxLength={80} value={values[r.payee] ?? ''} onChange={(e) => setValues({ ...values, [r.payee]: e.target.value })} />
+          <li key={r.payee} className={PAYEE_ROW}>
+            <span className={clsx('min-w-0 truncate text-ink', OWN_LINE_WHEN_NARROW)}>{r.payee}</span>
+            <span className={clsx('text-label text-muted tabular-nums', OWN_LINE_WHEN_NARROW)}>{`${r.count} payment${r.count === 1 ? '' : 's'} · ${formatMinor(r.total_minor, currency)}`}</span>
+            <Input aria-label={`Category for ${r.payee}`} list="named-category-choices" kind="text" maxLength={80} value={values[r.payee] ?? ''} onChange={(e) => setValues({ ...values, [r.payee]: e.target.value })} />
             <Button variant="ghost" disabled={busy || !(values[r.payee] ?? '').trim() || (values[r.payee] ?? '').trim() === r.category} onClick={() => void change(r.payee)}>Apply</Button>
           </li>
         ))}
-      </ul>
+      </RowTable>
     </section>
   )
 }
@@ -52,7 +60,9 @@ export default function CategorisePanel({ suggestions, currency, onChanged }: { 
   const [busy, setBusy] = useState(false)
   if (rows.length === 0) return null
   const key = (r: (typeof rows)[number]) => `${r.direction}:${r.payee}`
-  const guessed = rows.filter((r) => r.suggestion && (values[key(r)] ?? '').trim())
+  // Every payee with a category in its box, suggested or typed by hand.
+  const filled = rows.filter((r) => (values[key(r)] ?? '').trim())
+  const plural = (n: number) => `${n} categor${n === 1 ? 'y' : 'ies'}`
 
   async function run(call: () => Promise<{ updated: number }>, note: (updated: number) => string, category?: string) {
     setError(null)
@@ -74,25 +84,27 @@ export default function CategorisePanel({ suggestions, currency, onChanged }: { 
           <h3 className="text-sm font-semibold text-ink">Needs a category</h3>
           <p className="text-label text-muted">Name a payee once and every payment to it, past and future, gets that category. Your own transfers are not listed. Use “Own transfer” for your own money moving in a way Njord cannot pair (a card cash-out through PayPal, say): it is left out of income and spending.</p>
         </div>
-        {guessed.length > 0 && (
-          <Button disabled={busy} onClick={() => void run(() => api.put<{ updated: number }>('/categories/rules/bulk', { rules: guessed.map((r) => ({ payee: r.payee, category: values[key(r)].trim() })) }), (n) => `${guessed.length} suggestion${guessed.length === 1 ? '' : 's'} applied to ${n} payment${n === 1 ? '' : 's'}.`)}>
-            {`Apply ${guessed.length} suggestion${guessed.length === 1 ? '' : 's'}`}
+        {filled.length > 0 && (
+          <Button disabled={busy} onClick={() => void run(() => api.put<{ updated: number }>('/categories/rules/bulk', { rules: filled.map((r) => ({ payee: r.payee, category: values[key(r)].trim() })) }), (n) => `${plural(filled.length)} applied to ${n} payment${n === 1 ? '' : 's'}.`)}>
+            {`Apply ${plural(filled.length)}`}
           </Button>
         )}
       </div>
       {error && <ErrorText>{error}</ErrorText>}
       <datalist id="category-choices">{suggestions.categories.map((c) => <option key={c} value={c} />)}</datalist>
-      <ul className="mt-3 divide-y divide-line text-sm">
+      <RowTable columns={PAYEE_COLUMNS} className="mt-3 divide-y divide-line text-sm">
         {rows.map((r) => (
-          <li key={key(r)} className="flex flex-wrap items-center gap-x-3 gap-y-1 py-2">
-            <span className="min-w-40 flex-1 truncate text-ink">{r.payee}</span>
-            {r.direction === 'in' && <Badge tone="ok">income</Badge>}
-            <span className="w-44 text-label text-muted tabular-nums">{`${r.count} payment${r.count === 1 ? '' : 's'} · ${formatMinor(r.total_minor, currency)}`}</span>
+          <li key={key(r)} className={PAYEE_ROW}>
+            {/* Income is marked in the payee's own cell, so the columns after it stay put. */}
+            <span className={clsx('flex min-w-0 items-center gap-2', OWN_LINE_WHEN_NARROW)}>
+              <span className="min-w-0 truncate text-ink">{r.payee}</span>
+              {r.direction === 'in' && <Badge tone="ok">income</Badge>}
+            </span>
+            <span className={clsx('text-label text-muted tabular-nums', OWN_LINE_WHEN_NARROW)}>{`${r.count} payment${r.count === 1 ? '' : 's'} · ${formatMinor(r.total_minor, currency)}`}</span>
             <Input
               aria-label={`Category for ${r.payee}`}
               list="category-choices"
               kind="text"
-              className="w-44"
               maxLength={80}
               value={values[key(r)] ?? ''}
               onChange={(e) => setValues({ ...values, [key(r)]: e.target.value })}
@@ -100,7 +112,7 @@ export default function CategorisePanel({ suggestions, currency, onChanged }: { 
             <Button variant="ghost" disabled={busy || !(values[key(r)] ?? '').trim()} onClick={() => void run(() => api.put<{ updated: number }>('/categories/rules', { payee: r.payee, category: values[key(r)].trim() }), (n) => `${values[key(r)].trim()} applied to ${n} payment${n === 1 ? '' : 's'} from ${r.payee}.`, values[key(r)].trim())}>Apply</Button>
           </li>
         ))}
-      </ul>
+      </RowTable>
       {suggestions.payees.length > SHOWN && <p className="mt-2 text-label text-muted">{`${suggestions.payees.length - SHOWN} smaller payees are not shown; they appear as these are named.`}</p>}
     </section>
   )

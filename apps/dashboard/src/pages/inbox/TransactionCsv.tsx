@@ -1,4 +1,4 @@
-import { useState, type ChangeEvent } from 'react'
+import { useEffect, useState, type ChangeEvent } from 'react'
 import { api, errorText } from '../../api/client'
 import { Badge, Button, Card, ErrorText, Label, Select } from '../../components/ui'
 import { longDate } from '../../lib/dates'
@@ -10,38 +10,42 @@ import type { Account, TxPreview } from '../../types'
 // files the Inbox cannot place on its own.
 const TONE = { new: 'ok', duplicate: 'neutral', error: 'danger' } as const
 
+const fileParam = (fa: string) => (fa ? `&file_account=${encodeURIComponent(fa)}` : '')
+
 export function TransactionCsv({ accounts, onDone }: { accounts: Account[]; onDone: () => void }) {
-  const [accountId, setAccountId] = useState('')
+  const [accountId, setAccountId] = useState<string | null>(null) // null until somebody uses the list
   const [file, setFile] = useState<File | null>(null)
   const [preview, setPreview] = useState<TxPreview | null>(null)
   const [error, setError] = useState<string | null>(null)
   const [result, setResult] = useState<string | null>(null)
   const [busy, setBusy] = useState(false)
   const [fileAccount, setFileAccount] = useState('')
-  const chosen = accountId || (accounts[0] ? String(accounts[0].id) : '')
-  const { currency: general } = useHousehold()
+  const { currency: general, members } = useHousehold()
+  // Only a household of one may skip the choice (FR-011). While members load there are none.
+  const chosen = accountId ?? (members.length === 1 && accounts[0] ? String(accounts[0].id) : '')
   const accountCurrency = accounts.find((a) => String(a.id) === chosen)?.currency ?? general
-  const fileParam = (fa: string) => (fa ? `&file_account=${encodeURIComponent(fa)}` : '')
 
-  async function runPreview(f: File, account: string, fa = '') {
-    setBusy(true)
-    setError(null)
+  // Previews the file once it has an account. An answer for an earlier choice is dropped.
+  useEffect(() => {
+    if (!file || !chosen) return
+    let stale = false
+    api
+      .upload<TxPreview>(`/imports/transactions/preview?account_id=${chosen}${fileParam(fileAccount)}`, file)
+      .then((p) => { if (!stale) setPreview(p) })
+      .catch((e: unknown) => { if (!stale) setError(errorText(e)) })
+    return () => { stale = true }
+  }, [file, chosen, fileAccount])
+
+  function clearPreview() {
     setPreview(null)
-    try {
-      setPreview(await api.upload<TxPreview>(`/imports/transactions/preview?account_id=${account}${fileParam(fa)}`, f))
-    } catch (e) {
-      setError(errorText(e))
-    } finally {
-      setBusy(false)
-    }
+    setError(null)
   }
 
   function pick(event: ChangeEvent<HTMLInputElement>) {
-    const f = event.target.files?.[0] ?? null
-    setFile(f)
+    clearPreview()
+    setFile(event.target.files?.[0] ?? null)
     setResult(null)
     setFileAccount('')
-    if (f && chosen) void runPreview(f, chosen)
   }
 
   async function commit() {
@@ -65,7 +69,8 @@ export function TransactionCsv({ accounts, onDone }: { accounts: Account[]; onDo
     <Card title="Import a bank file">
       <div className="grid gap-3 sm:grid-cols-2">
         <Label text="Import into account">
-          <Select value={chosen} onChange={(e) => { setAccountId(e.target.value); setFileAccount(''); if (file) void runPreview(file, e.target.value) }}>
+          <Select value={chosen} onChange={(e) => { clearPreview(); setAccountId(e.target.value); setFileAccount('') }}>
+            <option value="">Choose the account…</option>
             {accounts.map((a) => <option key={a.id} value={a.id}>{`${a.name} (${a.institution})`}</option>)}
           </Select>
         </Label>
@@ -74,6 +79,7 @@ export function TransactionCsv({ accounts, onDone }: { accounts: Account[]; onDo
         </Label>
       </div>
       <p className="mt-2 text-label text-muted">The file type is detected from its header. Pick the account the file belongs to; a file with several accounts can be uploaded once per account. Nothing is saved until you press Import, and importing the same rows again adds nothing.</p>
+      {file && !chosen && <ErrorText>Choose the account this file belongs to.</ErrorText>}
       {error && <ErrorText>{error}</ErrorText>}
       {result && <p role="status" className="mt-2 text-sm text-ok">{result}</p>}
       {preview?.needs_account_choice && (
@@ -81,7 +87,7 @@ export function TransactionCsv({ accounts, onDone }: { accounts: Account[]; onDo
           <Label text="This file holds several accounts. Which one belongs to the account above?">
             <Select
               value={fileAccount}
-              onChange={(e) => { setFileAccount(e.target.value); if (file && e.target.value) void runPreview(file, chosen, e.target.value) }}
+              onChange={(e) => { clearPreview(); setFileAccount(e.target.value) }}
             >
               <option value="">Choose…</option>
               {preview.file_accounts.map((a) => <option key={a.value} value={a.value}>{`${a.value || '(blank)'} · ${a.count} rows`}</option>)}
@@ -97,6 +103,7 @@ export function TransactionCsv({ accounts, onDone }: { accounts: Account[]; onDo
             {`${preview.counts.new} new, ${preview.counts.duplicate} already imported, ${preview.counts.error} with errors`}
           </p>
           {preview.warnings?.map((w) => <p key={w} role="alert" className="text-sm text-warn">{w}</p>)}
+          {preview.balance_note && <p className="text-sm text-muted">{preview.balance_note}</p>}
           {preview.statement && (
             <p className="text-sm text-muted">
               {`Statement ${longDate(preview.statement.period_start)} to ${longDate(preview.statement.period_end)}: balance ${formatMinor(preview.statement.start_minor, accountCurrency)} at the start, ${formatMinor(preview.statement.end_minor, accountCurrency)} at the end. The end balance is recorded as the balance on ${longDate(preview.statement.period_end)}.`}

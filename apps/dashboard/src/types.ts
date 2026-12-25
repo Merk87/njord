@@ -116,6 +116,7 @@ export interface TxPreview {
   can_commit: boolean; file_accounts: { value: string; count: number }[]; needs_account_choice: boolean
   statement?: { period_start: string; period_end: string; start_minor: number; end_minor: number } | null
   warnings?: string[]
+  balance_note?: string | null // what happens to the file's balances when not all are recorded; never a warning
 }
 export interface MortgagePdfPlan {
   lender: string; as_of: string; balance_minor: number; payment_minor: number; rate: string
@@ -177,18 +178,36 @@ export interface CashPlanData {
   transfers: PlannerTransfer[]; accounts: PlannerAccount[]; items: PlannerItem[]
 }
 
+// What Njord would make of a statement that matches no account.
+export interface InboxProposal { institution: string; type: string; currency: string; name: string; ref: string | null }
 export interface InboxTarget {
   key: string; kind: string; file_account: string | null; account_id: number | null; account_name: string | null
-  choices: { id: number; name: string }[]
+  proposal?: InboxProposal | null; suggested_account_id?: number | null
+  matched_by?: 'format' | 'balance' | null // 'format': the account came from where this bank's files went before; 'balance': from the balance it had reached. Neither is from the file or an answer
+  possible_account_ids?: number[] // with no account_id and no error: the accounts to ask between
+  // every active account, the bank's first, with who owns it and its last four digits
+  choices: { id: number; name: string; institution?: string; owners?: number[]; last4?: string | null }[]
   summary: {
     new?: number; duplicate?: number; error?: number; warnings?: string[]; can_commit?: boolean; detail?: string
     period_start?: string; period_end?: string; end_minor?: number; currency?: string; matches?: boolean | null; balances_new?: number
+    read_as?: string | null // the bank whose learned columns read this CSV
+    balance_note?: string | null // what will happen to the file's balances when not all are recorded; never a question
   }
   error: string | null
-  result?: { status: string; added: number; message: string }
+  // balances: what the import recorded (undoing it removes them); balance_note: why some were not
+  result?: { status: string; added: number; message: string; batch_id?: number | null; balances?: number; balances_recorded?: boolean; balance_note?: string | null }
 }
-export interface InboxFile { name: string; error: string | null; targets: InboxTarget[] }
+// A CSV Njord cannot read yet: its columns, Njord's guess, and the banks whose columns it shares.
+export interface FormatNeeded { header: string[]; mapping: ImportMapping; check: string[]; unplaced: string[]; banks: { id: number; bank: string }[] }
+export interface InboxFile { name: string; error: string | null; targets: InboxTarget[]; format_needed?: FormatNeeded | null }
 export interface InboxResult { files: InboxFile[] }
+
+// One file's import into an account (GET /accounts/{id}/imports); an undone one stays, with when.
+export interface ImportRecord {
+  batch_id: number; created_at: string; kind: string; file_name: string | null; accounts: string[]; period_start: string | null; period_end: string | null
+  transactions: number; balances: number; undone_at: string | null
+  format?: boolean // read through a saved format: its columns can be mapped again after undoing it
+}
 
 // ---- Markets ----
 export interface Holding {
@@ -244,4 +263,59 @@ export interface Person {
   sign_in: { id: number; username: string } | null
   accounts: number
   flows: number
+}
+
+// ---- Any bank's CSV: the columns Njord has been shown ----
+export type DateOrder = 'dmy' | 'mdy' | 'ymd'
+// Three shapes of amount: one signed column, money in and out, or a value with a direction column.
+export type AmountMapping = { signed: string; flip: boolean } | { money_in: string; money_out: string } | { value: string; direction: string; out_words: string[] }
+export interface ImportMapping {
+  date: string
+  date_order: DateOrder
+  description: string[]
+  amount: AmountMapping
+  decimal: '.' | ','
+  balance: string | null
+  account: string | null
+  category: string | null
+  currency: string
+  balance_owed: boolean
+}
+export type ColumnRole = 'date' | 'description' | 'money_in' | 'money_out' | 'signed' | 'value' | 'direction' | 'balance' | 'account' | 'category'
+export interface FormatPreviewRow {
+  line: number
+  posted_on: string | null
+  description: string
+  amount_minor: number | null
+  balance_minor: number | null
+  error: string | null
+}
+export interface FormatPreview {
+  header: string[]
+  mapping: ImportMapping
+  columns: { name: string; role: ColumnRole | null }[] // the job each column was given (null: not used)
+  check: string[] // fields the guess is not sure of (empty when a mapping was sent)
+  unplaced: string[]
+  direction_values: string[] // the distinct values of the direction column, when there is one
+  raw_rows: string[][] // the first 5 data rows' cells as the file has them, aligned with `header`
+  rows: FormatPreviewRow[] // the first 20
+  row_count: number
+  errors: number
+  balance_check: { state: 'ok' | 'bad' | 'none'; checked: number; bad: number; bad_lines: number[] }
+  dates?: { both_ways: boolean; first: string | null; last: string | null; other_first: string | null; other_last: string | null } | null
+}
+export interface ImportFormat {
+  id: number
+  bank: string
+  header: string[]
+  mapping: ImportMapping
+  created_at: string
+}
+// Settings > Import formats: a bank Njord has learned, and the files it has read.
+export interface LearnedFormat {
+  id: number
+  bank: string
+  header: string[]
+  created_at: string
+  used: { files: number; accounts: string[] }
 }

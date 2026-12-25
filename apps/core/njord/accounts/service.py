@@ -8,9 +8,11 @@ from njord.ledger.snapshots import NotFound
 from njord.models import (
     Account,
     AccountOwner,
+    AppMeta,
     BalanceSnapshot,
     BankTransaction,
     HouseholdMember,
+    ImportBatch,
     Institution,
     MortgageOverpayment,
     MortgageTerm,
@@ -65,6 +67,26 @@ def _validate_owners(s: Session, account_type: str, owners: dict[int, int]) -> N
         raise OwnershipError(f"{account_type} accounts cannot be jointly owned")
 
 
+# The highest id of an account a person has deleted. SQLite would give it to the next account,
+# and an import previewed for the deleted one would then land there.
+RETIRED_ID_KEY = "retired_account_id"
+
+
+def _retire_id(s: Session, account_id: int) -> None:
+    """Never give a deleted account's id to another account."""
+    row = s.get(AppMeta, RETIRED_ID_KEY)
+    if row is None or int(row.value) < account_id:
+        s.merge(AppMeta(key=RETIRED_ID_KEY, value=str(account_id)))
+
+
+def _id_after_retired(s: Session) -> int | None:
+    """The id a new account must take to stay clear of deleted ones; None lets SQLite choose."""
+    row = s.get(AppMeta, RETIRED_ID_KEY)
+    if row is None or (s.scalar(select(func.max(Account.id))) or 0) >= int(row.value):
+        return None
+    return int(row.value) + 1
+
+
 def create_account(
     s: Session,
     *,
@@ -84,7 +106,11 @@ def create_account(
         owners = dict(zip(ids, equal_shares(len(ids)), strict=True)) if ids else {}
     _validate_owners(s, type, owners)
     account = Account(
-        institution_id=institution_id, name=name.strip(), type=type, currency=currency
+        id=_id_after_retired(s),
+        institution_id=institution_id,
+        name=name.strip(),
+        type=type,
+        currency=currency,
     )
     s.add(account)
     s.flush()
@@ -186,7 +212,11 @@ def delete_account(s: Session, account_id: int) -> None:
     s.execute(
         update(ScheduledFlow).where(ScheduledFlow.account_id == account_id).values(account_id=None)
     )
+    s.execute(
+        update(ImportBatch).where(ImportBatch.account_id == account_id).values(account_id=None)
+    )
     s.execute(delete(BankTransaction).where(BankTransaction.account_id == account_id))
     s.execute(delete(BalanceSnapshot).where(BalanceSnapshot.account_id == account_id))
     s.delete(account)
+    _retire_id(s, account_id)
     s.flush()

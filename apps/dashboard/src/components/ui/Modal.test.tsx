@@ -59,4 +59,12 @@ describe('Modal', () => {
       expect(dialog.contains(document.activeElement)).toBe(true)
     }
   })
+
+  it('dims the page with the scrim token, not a raw colour', async () => {
+    render(<Harness />)
+    await userEvent.click(screen.getByRole('button', { name: 'Open it' }))
+    const backdrop = screen.getByTestId('modal-backdrop')
+    expect(backdrop).toHaveClass('bg-scrim')
+    expect(backdrop.className).not.toMatch(/black/)
+  })
 })

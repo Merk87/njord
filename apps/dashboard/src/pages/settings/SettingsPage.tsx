@@ -4,7 +4,7 @@ import { useParams } from 'react-router'
 import { api, errorText } from '../../api/client'
 import { PageHeader } from '../../components/shell/PageHeader'
 import { RouterLink } from '../../components/shell/RouterLink'
-import { Button, Card, ConfirmDelete, ErrorText, Input, Label, MoneyRow, SegmentedControl, Select } from '../../components/ui'
+import { Button, Card, ConfirmDelete, ErrorText, Input, Label, MoneyRow, ROW, RowTable, SegmentedControl, Select } from '../../components/ui'
 import { isDemo, NOTHING_SAVED } from '../../demo/mode'
 import { now } from '../../lib/clock'
 import { isoDate, longDate } from '../../lib/dates'
@@ -14,39 +14,49 @@ import { useApi } from '../../lib/useApi'
 import { isWide, useSizeClass } from '../../lib/useUrlState'
 import { useTheme, type ThemePreference } from '../../theme'
 import type { FxRate } from '../../types'
+import { isHost } from '../../lib/host'
+import { Devices } from './Devices'
+import { Fetching } from './Fetching'
 import { GeneralCurrency } from './GeneralCurrency'
+import { ImportFormats } from './ImportFormats'
 import { HouseholdPeople } from './People'
 import { SignInSecurity } from './Security'
 
 export const SECTIONS = [
   { id: 'household', title: 'Household and people', hint: 'Who shares the money' },
+  { id: 'devices', title: 'Phones and other devices', hint: 'Share at home, add a device' },
   { id: 'appearance', title: 'Appearance and currency', hint: 'Light or dark, the general currency' },
   { id: 'rates', title: 'Exchange rates', hint: 'Rates for other currencies' },
+  { id: 'formats', title: 'Import formats', hint: 'Banks whose CSV Njord has learned' },
   { id: 'data', title: 'Your data', hint: 'Downloads and backups' },
   { id: 'security', title: 'Sign-in and security', hint: 'Who is signed in, signing out' },
 ] as const
 type Section = (typeof SECTIONS)[number]['id']
 
 // People, appearance, rates, your data, sign-in. /settings/:section
+// Phones and other devices only where it can work: the desktop app (and the demo, to show it).
+const visibleSections = () => SECTIONS.filter((s) => s.id !== 'devices' || isHost() || isDemo())
+
 export default function SettingsPage() {
   const { section } = useParams()
+  const sections = visibleSections()
   const wide = isWide(useSizeClass())
-  const chosen = SECTIONS.find((s) => s.id === section)?.id
+  const chosen = sections.find((s) => s.id === section)?.id
   const current: Section | null = chosen ?? (wide ? 'household' : null)
-  const title = SECTIONS.find((s) => s.id === current)?.title
+  const title = sections.find((s) => s.id === current)?.title
 
   if (!current) {
     return (
       <>
         <PageHeader title="Settings" />
         <Card>
-          <ul className="divide-y divide-line">
-            {SECTIONS.map((s) => (
-              <li key={s.id}>
+          <RowTable columns="grid-cols-[minmax(0,1fr)_1rem]" className="divide-y divide-line">
+            {sections.map((s) => (
+              <li key={s.id} className={ROW}>
                 <MoneyRow href={`/settings/${s.id}`} link={RouterLink} title={s.title} secondary={s.hint} chevron />
               </li>
             ))}
-          </ul>
+          </RowTable>
         </Card>
       </>
     )
@@ -54,8 +64,15 @@ export default function SettingsPage() {
 
   const body: Record<Section, ReactNode> = {
     household: <HouseholdPeople />,
+    devices: <Devices />,
     appearance: <Appearance />,
-    rates: <Rates />,
+    rates: (
+      <div className="space-y-4">
+        <Rates />
+        <Fetching />
+      </div>
+    ),
+    formats: <ImportFormats />,
     data: <YourData />,
     security: <SignInSecurity />,
   }
@@ -66,7 +83,7 @@ export default function SettingsPage() {
         {wide && (
           <nav aria-label="Settings" className="col-span-3">
             <ul className="space-y-1">
-              {SECTIONS.map((s) => (
+              {sections.map((s) => (
                 <li key={s.id}>
                   <RouterLink
                     href={`/settings/${s.id}`}
@@ -160,18 +177,21 @@ function Rates() {
       </form>
       {error && <ErrorText>{error}</ErrorText>}
       <p className="mt-2 text-small text-muted">Past figures use the rate in force on their own date. Adding a newer rate never changes history. A day with no rate for a currency is flagged.</p>
-      <ul className="mt-3 divide-y divide-line">
+      {/* Date, pair, rate, Delete; in a narrow box the pair sits under the date. */}
+      <RowTable columns="grid-cols-[minmax(0,1fr)_auto_auto] @md:grid-cols-[7rem_minmax(0,1fr)_auto_auto]" className="mt-3 divide-y divide-line">
         {(rates.data ?? []).slice(0, 20).map((r) => (
-          <li key={r.id} className="flex items-center gap-3 py-2 text-sm">
-            <span className="w-28 text-ink">{longDate(r.as_of)}</span>
-            <span className="text-muted">
+          <li key={r.id} className={clsx(ROW, 'items-center gap-y-1 py-2 text-sm')}>
+            <span className="text-ink">{longDate(r.as_of)}</span>
+            <span className="col-start-1 row-start-2 text-muted @md:col-start-auto @md:row-start-auto">
               {r.base}/{r.quote}
             </span>
-            <span className="figure ml-auto text-ink">{r.rate}</span>
-            <ConfirmDelete label={`Delete ${r.base}/${r.quote} rate of ${longDate(r.as_of)}`} onConfirm={() => void removeRate(r.id)} />
+            <span className="figure text-right text-ink">{r.rate}</span>
+            <span className="justify-self-end">
+              <ConfirmDelete label={`Delete ${r.base}/${r.quote} rate of ${longDate(r.as_of)}`} onConfirm={() => void removeRate(r.id)} />
+            </span>
           </li>
         ))}
-      </ul>
+      </RowTable>
     </Card>
   )
 }

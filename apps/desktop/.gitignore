@@ -1,0 +1,5 @@
+# Built, never committed: the bundled Python and dashboard, Rust and Node build output.
+resources/
+node_modules/
+src-tauri/target/
+src-tauri/gen/

@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { ApiError, api, setCsrfToken, setUnauthorizedHandler } from './client'
+import { ApiError, activity, api, setCsrfToken, setUnauthorizedHandler } from './client'
 
 const json = (body: unknown, status = 200) =>
   new Response(JSON.stringify(body), { status, headers: { 'Content-Type': 'application/json' } })
@@ -15,6 +15,21 @@ beforeEach(() => {
 afterEach(() => vi.unstubAllGlobals())
 
 describe('api client', () => {
+  it('shows the desktop app’s token only to the host routes, and only inside the app', async () => {
+    await api.get('/host/sharing')
+    expect(new Headers((fetchMock.mock.calls[0][1] as RequestInit).headers).get('X-Njord-Host')).toBeNull()
+    window.__NJORD_HOST__ = { token: 'app-token' }
+    try {
+      await api.get('/host/sharing')
+      await api.get('/accounts')
+      const headers = fetchMock.mock.calls.map((c) => new Headers((c[1] as RequestInit).headers))
+      expect(headers[1].get('X-Njord-Host')).toBe('app-token')
+      expect(headers[2].get('X-Njord-Host')).toBeNull()
+    } finally {
+      delete window.__NJORD_HOST__
+    }
+  })
+
   it('sends the CSRF header on writes but not on reads', async () => {
     await api.get('/accounts')
     await api.post('/accounts', { a: 1 })
@@ -62,5 +77,52 @@ describe('api client', () => {
   it('handles 204 responses', async () => {
     fetchMock.mockResolvedValueOnce(new Response(null, { status: 204 }))
     await expect(api.post('/auth/logout')).resolves.toBeUndefined()
+  })
+})
+
+// What the activity bar reads: a request counts as slow once it has been out for a moment, so
+// quick ones never flash anything.
+describe('activity', () => {
+  afterEach(() => vi.useRealTimers())
+
+  it('turns slow only after a request has been out for 300ms, and back when it ends', async () => {
+    vi.useFakeTimers()
+    let answer!: (r: Response) => void
+    fetchMock.mockImplementationOnce(() => new Promise<Response>((r) => (answer = r)))
+    const seen: boolean[] = []
+    const stop = activity.subscribe(() => seen.push(activity.slow()))
+    const call = api.post('/inbox/commit', {})
+    await vi.advanceTimersByTimeAsync(299)
+    expect(activity.slow()).toBe(false)
+    await vi.advanceTimersByTimeAsync(1)
+    expect(activity.slow()).toBe(true)
+    answer(json({ ok: true }))
+    await call
+    expect(activity.slow()).toBe(false)
+    expect(seen).toEqual([true, false])
+    stop()
+  })
+
+  it('never turns slow for a request that answers quickly, and ends even when it fails', async () => {
+    vi.useFakeTimers()
+    fetchMock.mockImplementationOnce(async () => json({ detail: 'nope' }, 400))
+    await expect(api.get('/accounts')).rejects.toBeInstanceOf(ApiError)
+    await vi.advanceTimersByTimeAsync(1000)
+    expect(activity.slow()).toBe(false)
+  })
+
+  it('stays slow while any of several requests is still out', async () => {
+    vi.useFakeTimers()
+    const answers: ((r: Response) => void)[] = []
+    fetchMock.mockImplementation(() => new Promise<Response>((r) => answers.push(r)))
+    const first = api.get('/a')
+    const second = api.get('/b')
+    await vi.advanceTimersByTimeAsync(300)
+    answers[0](json({}))
+    await first
+    expect(activity.slow()).toBe(true)
+    answers[1](json({}))
+    await second
+    expect(activity.slow()).toBe(false)
   })
 })

@@ -1,5 +1,6 @@
 import { isDemo, NOT_IN_DEMO, NOTHING_SAVED } from '../demo/mode'
 import { demoAnswer } from '../demo/store'
+import { hostToken } from '../lib/host'
 
 export class ApiError extends Error {
   status: number
@@ -41,13 +42,51 @@ async function demoRequest<T>(method: string, path: string): Promise<T> {
   return answer.body as T
 }
 
+// Requests still out, and whether they have been out long enough to say so (the activity bar).
+// A quick request never turns `slow`, so nothing flashes.
+const SLOW_MS = 300
+let inFlight = 0
+let slow = false
+let slowTimer: ReturnType<typeof setTimeout> | null = null
+const listeners = new Set<() => void>()
+const setSlow = (on: boolean) => {
+  if (slow === on) return
+  slow = on
+  listeners.forEach((l) => l())
+}
+export const activity = {
+  subscribe(listener: () => void) {
+    listeners.add(listener)
+    return () => {
+      listeners.delete(listener)
+    }
+  },
+  slow: () => slow,
+}
+
 async function request<T>(method: string, path: string, body?: unknown, form?: FormData): Promise<T> {
+  if (inFlight++ === 0) slowTimer = setTimeout(() => setSlow(true), SLOW_MS)
+  try {
+    return await send<T>(method, path, body, form)
+  } finally {
+    if (--inFlight === 0) {
+      if (slowTimer) clearTimeout(slowTimer)
+      slowTimer = null
+      setSlow(false)
+    }
+  }
+}
+
+async function send<T>(method: string, path: string, body?: unknown, form?: FormData): Promise<T> {
   if (isDemo()) return demoRequest<T>(method, path)
   const headers = new Headers()
   const init: RequestInit = { method, headers, credentials: 'same-origin' }
   if (method !== 'GET') {
     if (csrfToken) headers.set('X-CSRF-Token', csrfToken)
   }
+  // The app's token goes only to the routes that need it.
+  const host = path.startsWith('/host/') ? hostToken() : null
+  if (host) headers.set('X-Njord-Host', host)
   if (form) {
     init.body = form // the browser sets the multipart boundary
   } else if (body !== undefined) {
@@ -75,9 +114,11 @@ export const api = {
   post: <T>(path: string, body?: unknown) => request<T>('POST', path, body),
   put: <T>(path: string, body?: unknown) => request<T>('PUT', path, body),
   delete: <T = void>(path: string) => request<T>('DELETE', path),
-  upload: <T>(path: string, file: File) => {
+  // One file, plus any text fields that travel with it (a CSV's columns as JSON text, a bank's name).
+  upload: <T>(path: string, file: File, fields: Record<string, string> = {}) => {
     const form = new FormData()
     form.append('file', file)
+    Object.entries(fields).forEach(([k, v]) => form.append(k, v))
     return request<T>('POST', path, undefined, form)
   },
   uploadMany: <T>(path: string, files: File[], fields: Record<string, string> = {}) => {

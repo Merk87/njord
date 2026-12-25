@@ -16,7 +16,7 @@ from fastapi.testclient import TestClient
 from sqlalchemy import select, text
 
 from njord.api.app import create_app
-from njord.api.deps import auth, csrf_protected
+from njord.api.deps import auth, csrf_protected, host_only
 from njord.config import Settings
 from njord.db import make_engine, session_scope
 from njord.models import Base, SessionToken, User
@@ -30,6 +30,8 @@ PUBLIC = {
     ("POST", "/api/setup"),
     ("POST", "/api/setup/check"),
 }
+# The desktop app's own window: no session, its token from loopback instead (test_host).
+HOST_ONLY_PREFIX = "/api/host/"
 SAFE_METHODS = {"GET", "HEAD", "OPTIONS"}
 
 
@@ -61,6 +63,9 @@ def test_every_api_route_requires_a_session_and_every_write_requires_csrf():
             path = "/api" + route.path
             where = f"{method} {path}"
             if (method, path) in PUBLIC:
+                continue
+            if path.startswith(HOST_ONLY_PREFIX):
+                assert host_only in calls, f"{where} is not host-only"
                 continue
             assert auth in calls or csrf_protected in calls, f"{where} has no auth"
             if method not in SAFE_METHODS:
@@ -629,3 +634,21 @@ def test_static_files_cannot_be_escaped_with_dot_dot_paths(tmp_path):
         "/..%2fsecret.txt",
     ):
         assert "top secret" not in c.get(path).text
+
+
+def test_hsts_is_never_sent_for_localhost_so_plain_local_servers_keep_working(tmp_path):
+    """Browsers remember HSTS for `localhost` for a year: http://localhost:8090 (the plain local
+    server) would then be forced to HTTPS and stop opening. Network addresses still get it."""
+    engine = make_engine(tmp_path / "h.db")
+    Base.metadata.create_all(engine)
+    settings = Settings(
+        db_path=tmp_path / "h.db",
+        allowed_hosts=["192.168.1.20", "localhost", "127.0.0.1"],
+        cookie_secure=True,
+    )
+    c = TestClient(create_app(settings=settings, engine=engine))
+    over_network = c.get("/api/setup", headers={"Host": "192.168.1.20"})
+    assert "strict-transport-security" in over_network.headers
+    for host in ("localhost", "127.0.0.1", "localhost:443"):
+        r = c.get("/api/setup", headers={"Host": host})
+        assert r.status_code == 200 and "strict-transport-security" not in r.headers, host

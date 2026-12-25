@@ -2,7 +2,7 @@ import clsx from 'clsx'
 import { useState } from 'react'
 import { api, errorText } from '../../api/client'
 import { RouterLink } from '../../components/shell/RouterLink'
-import { Badge, Button, Card, ErrorState, ErrorText, PersonMark, Skeleton } from '../../components/ui'
+import { Badge, Button, Card, ErrorState, ErrorText, PersonMark, ROW, RowTable, Skeleton } from '../../components/ui'
 import { addMonths, dayMonthLong, monthEnd as endOf, monthName } from '../../lib/dates'
 import type { CloseStatus } from '../../lib/household'
 import { typeLabel } from '../../lib/labels'
@@ -89,14 +89,14 @@ export function StepMonth({ month, status, members, onClosed }: { month: string;
       </Card>
       {o && moves.length > 0 && (
         <Card title="What moved it">
-          <ul className="divide-y divide-line">
+          <RowTable columns="grid-cols-[minmax(0,1fr)_auto]" className="divide-y divide-line">
             {moves.map((m) => (
-              <li key={`${m.kind}-${m.type}`} className="flex items-center justify-between py-2 text-sm">
-                <span className="text-ink">{typeLabel(m.type)}</span>
-                <span className={clsx('figure', m.kind === 'liability' ? tone(-m.change_minor) : tone(m.change_minor))}>{formatWhole(m.change_minor, c, { sign: true })}</span>
+              <li key={`${m.kind}-${m.type}`} className={clsx(ROW, 'items-center py-2 text-sm')}>
+                <span className="min-w-0 text-ink">{typeLabel(m.type)}</span>
+                <span className={clsx('figure text-right', m.kind === 'liability' ? tone(-m.change_minor) : tone(m.change_minor))}>{formatWhole(m.change_minor, c, { sign: true })}</span>
               </li>
             ))}
-          </ul>
+          </RowTable>
           {biggest && (
             <p className="mt-3 text-sm text-ink">
               {typeLabel(biggest.type)} {biggest.kind === 'liability' ? (biggest.change_minor > 0 ? 'grew by' : 'came down by') : biggest.change_minor > 0 ? 'rose' : 'fell'} {formatWhole(Math.abs(biggest.change_minor), c)}.{' '}

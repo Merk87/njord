@@ -1,7 +1,7 @@
 import clsx from 'clsx'
 import { useCallback, useEffect, useState } from 'react'
 import { RouterLink } from '../../components/shell/RouterLink'
-import { Card, MoneyRow, PersonMark, SkeletonRows, memberBg, personIndex } from '../../components/ui'
+import { Card, MoneyRow, PersonMark, ROW, RowTable, SkeletonRows, memberBg, personIndex } from '../../components/ui'
 import { formatWhole } from '../../lib/money'
 import { useApi } from '../../lib/useApi'
 import type { Member, Overview } from '../../types'
@@ -33,11 +33,11 @@ export function ByPersonTile({ members, start, end }: { members: Member[]; start
         <SkeletonRows rows={members.length} />
       ) : (
         <>
-          <ul className="divide-y divide-line">
+          <RowTable columns="grid-cols-[auto_minmax(0,1fr)_auto]" className="divide-y divide-line">
             {rows.map(({ m, data }) => {
               const change = data!.kpis.change_vs_previous_month
               return (
-                <li key={m.id}>
+                <li key={m.id} className={ROW}>
                   <MoneyRow
                     href={`/?view=member:${m.id}`}
                     link={RouterLink}
@@ -56,7 +56,7 @@ export function ByPersonTile({ members, start, end }: { members: Member[]; start
                 </li>
               )
             })}
-          </ul>
+          </RowTable>
           {total > 0 && (
             <div aria-hidden="true" className="mt-3 flex h-2 gap-0.5 overflow-hidden rounded-full">
               {rows.map(({ m, data }) => (

@@ -26,6 +26,7 @@ beforeEach(() => {
     if (path === '/people') return [{ id: 1, name: 'Alex', sign_in: { id: 1, username: 'alex' }, accounts: 3, flows: 0 }, { id: 2, name: 'Sam', sign_in: null, accounts: 2, flows: 0 }]
     if (path.startsWith('/close/status')) return {}
     if (path === '/settings/currency') return { currency: 'GBP', missing: [] }
+    if (path === '/settings/fetching') return { automatic: false }
     if (path === '/fx-rates') return [{ id: 1, as_of: '2026-01-01', base: 'USD', quote: 'GBP', rate: '0.80000000', source: 'manual' }]
     throw new Error(`unexpected ${path}`)
   })
@@ -41,6 +42,22 @@ describe('Settings', () => {
     expect(await screen.findByText('Signs in as alex · owns or shares 3 accounts')).toBeInTheDocument()
     await userEvent.click(within(nav).getByRole('link', { name: 'Exchange rates' }))
     expect(page.location()).toBe('/settings/rates')
+  })
+
+  it('lists Import formats, and opens it with the banks Njord has learned', async () => {
+    vi.mocked(api.get).mockImplementation(async (path: string) => {
+      if (path === '/imports/formats') return [{ id: 3, bank: 'Harbour', header: ['Date', 'Amount'], created_at: '2026-12-08T10:00:00', used: { files: 1, accounts: ['Joint Savings'] } }]
+      if (path === '/meta') return meta
+      if (path === '/members') return membersFixture
+      if (path.startsWith('/close/status')) return {}
+      throw new Error(`unexpected ${path}`)
+    })
+    const page = at()
+    const nav = await screen.findByRole('navigation', { name: 'Settings' })
+    await userEvent.click(within(nav).getByRole('link', { name: 'Import formats' }))
+    expect(page.location()).toBe('/settings/formats')
+    expect(await screen.findByText('Banks whose CSV Njord has learned')).toBeInTheDocument()
+    expect(await screen.findByText('Harbour')).toBeInTheDocument()
   })
 
   it('is a list of sections on a phone, each its own page with a way back', async () => {
@@ -80,6 +97,17 @@ describe('Settings', () => {
     expect(await within(card).findByRole('status')).toHaveTextContent('480 rates fetched.')
   })
 
+  it('fetches rates and share prices automatically only when switched on, and says what that sends', async () => {
+    vi.mocked(api.put).mockResolvedValueOnce({ automatic: true })
+    at('rates')
+    const group = await screen.findByRole('group', { name: 'Fetch rates and share prices' })
+    expect(within(group).getByRole('button', { name: 'Only when I ask' })).toHaveAttribute('aria-pressed', 'true')
+    expect(screen.getByText(/Share prices send your tickers to Yahoo/)).toBeInTheDocument()
+    await userEvent.click(within(group).getByRole('button', { name: 'Automatically' }))
+    expect(api.put).toHaveBeenCalledWith('/settings/fetching', { automatic: true })
+    await waitFor(() => expect(within(group).getByRole('button', { name: 'Automatically' })).toHaveAttribute('aria-pressed', 'true'))
+  })
+
   it('records rates into the general currency, whichever it is', async () => {
     meta = { ...metaFixture, reporting_currency: 'EUR' }
     vi.mocked(api.post).mockResolvedValueOnce({})
@@ -114,12 +142,14 @@ describe('Settings', () => {
     await waitFor(() => expect(api.delete).toHaveBeenCalledWith('/fx-rates/1'))
   })
 
-  it('admits only digits and one point, with at most eight decimals, in the rate field (moved)', async () => {
+  it('drops letters and the minus in the rate field, and says it takes at most eight decimals (moved)', async () => {
     at('rates')
     const field = await screen.findByLabelText(/^Rate \(GBP per 1 unit\)/)
-    await userEvent.type(field, '-0,79e1.234567891')
-    expect(field).toHaveValue('0791.23456789')
+    await userEvent.type(field, '-0.79e1234567')
+    expect(field).toHaveValue('0.791234567')
     expect(field).toHaveAttribute('inputmode', 'decimal')
+    await userEvent.tab()
+    expect(field).toHaveAccessibleDescription('At most 8 decimals')
   })
 
   it('offers the downloads and the backup command, never a passphrase field (moved)', async () => {

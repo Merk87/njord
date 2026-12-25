@@ -22,6 +22,6 @@ def preview_import(
 def commit_import(
     file: UploadFile, ctx: AuthContext = Depends(csrf_protected), db: Session = Depends(get_db)
 ):
-    batch = commit(db, read_upload(file, MAX_BYTES), ctx.user.id)
+    batch = commit(db, read_upload(file, MAX_BYTES), ctx.user.id, file.filename)
     db.commit()
     return {"batch_id": batch.id, "row_count": batch.row_count}

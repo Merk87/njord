@@ -8,28 +8,35 @@ rows within the file. Text from the file is stored as text and never interpreted
 import csv
 import hashlib
 import io
+import json
 import re
 from dataclasses import dataclass, field
 from datetime import date, timedelta
-from typing import Literal
+from typing import TYPE_CHECKING, Literal
 
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
+from njord.accounts.types import ACCOUNT_TYPES
 from njord.categories.service import apply_rules
 from njord.documents.pdf_text import read_pages
 from njord.imports.barclays_statement import Statement, parse_statement
 from njord.imports.revolut_statement import is_revolut, parse_revolut
-from njord.imports.snapshot_csv import ImportBlocked, ImportFormatError
+from njord.imports.snapshot_csv import ImportBlocked, ImportFormatError, base_name
 from njord.ledger.snapshots import (
     ESTIMATE_SOURCE,
     MARKET_SOURCE,
     SnapshotConflict,
     add_snapshot,
 )
-from njord.models import Account, BalanceSnapshot, BankTransaction, ImportBatch
+from njord.models import Account, BalanceSnapshot, BankTransaction, ImportBatch, ImportFormat
 from njord.money import AmountError, parse_amount
 from njord.security.audit import record_audit
+
+# `any_csv` and `formats` import the size limits below, so they are imported where they are used.
+if TYPE_CHECKING:
+    from njord.imports.any_csv import AnyCsv
+    from njord.imports.formats import Mapping, ReadRow
 
 MAX_BYTES = 2_000_000
 MAX_ROWS = 20_000
@@ -38,6 +45,8 @@ PROFILES = ("yonder", "barclays", "barclays_pdf", "revolut_pdf")
 SNAPSHOT_SOURCE = "statement"
 _ISO = re.compile(r"^(\d{4})-(\d{2})-(\d{2})")
 _UK = re.compile(r"^(\d{1,2})/(\d{1,2})/(\d{4})")
+
+FORMAT_PREFIX = "format:"
 
 Status = Literal["new", "duplicate", "error"]
 
@@ -84,6 +93,9 @@ class TxPreview:
     needs_account_choice: bool
     statement: StatementInfo | None = None
     warnings: list[str] = field(default_factory=list)
+    # What will happen to the file's balances when it will not record them all. Never a warning:
+    # it does not stop or question the import.
+    balance_note: str | None = None
 
 
 def _parse_date(text: str) -> date | None:
@@ -126,20 +138,123 @@ def _read(data: bytes) -> tuple[list[str], list[tuple[int, list[str]]]]:
     return [h.strip().lower() for h in header], rows
 
 
-def file_refs(data: bytes) -> tuple[str, list[str]]:
-    """The profile of a CSV and the bank-account values its rows name (empty for Yonder)."""
-    header, records = _read(data)
-    profile = detect_profile(header)
-    if profile is None:
-        raise ImportFormatError("the header is not a Yonder or Barclays export")
-    if profile == "yonder":
-        return profile, []
+class UnknownCsv(ImportFormatError):
+    """A CSV no built-in profile reads and no single stored format claims: it needs a person to
+    show Njord its columns (`formats` empty) or to say which bank's it is (several)."""
+
+    def __init__(self, csv: AnyCsv, formats: list[ImportFormat]) -> None:
+        super().__init__(
+            "Njord does not know this bank's CSV yet"
+            if not formats
+            else "this file's columns match more than one bank; choose which one it is"
+        )
+        self.csv = csv
+        self.formats = formats
+
+
+def _format_ref(account: str) -> str:
+    return account[:100]
+
+
+def _stored_format(db: Session | None, csv: AnyCsv, format_id: int | None) -> ImportFormat:
+    """The format that reads `csv`: the one asked for, or the only one stored for its header."""
+    from njord.imports.any_csv import header_key
+    from njord.imports.formats import formats_for
+
+    key = header_key(csv.keys)
+    if format_id is not None:
+        found = db.get(ImportFormat, format_id) if db is not None else None
+        if found is None:
+            raise ImportFormatError("unknown format")
+        if found.header_key != key:
+            raise ImportFormatError(f"this file's columns are not {found.bank}'s")
+        return found
+    stored = formats_for(db, key) if db is not None else []
+    if len(stored) != 1:
+        raise UnknownCsv(csv, stored)
+    return stored[0]
+
+
+def _format_mapping(found: ImportFormat, csv: AnyCsv) -> Mapping:
+    from njord.imports.formats import Mapping
+
+    try:
+        return Mapping.for_header(json.loads(found.mapping), csv.header)
+    except ValueError:
+        raise ImportFormatError(f"{found.bank}'s saved format no longer fits this file") from None
+
+
+def _read_format_rows(csv: AnyCsv, mapping: Mapping) -> list[ReadRow]:
+    from njord.imports.formats import read_rows
+
+    try:
+        return read_rows(csv, mapping)
+    except ValueError:
+        raise ImportFormatError("the saved format names a column this file does not have") from None
+
+
+def _format_id(profile: str) -> int | None:
+    """The id in a `format:<id>` profile; None for any other profile."""
+    if not profile.startswith(FORMAT_PREFIX):
+        return None
+    number = profile[len(FORMAT_PREFIX) :]
+    if not number.isdigit() or len(number) > 9:
+        raise ImportFormatError("unknown format")
+    return int(number)
+
+
+def file_refs(
+    data: bytes, db: Session | None = None, format_id: int | None = None
+) -> tuple[str, list[str]]:
+    """The profile of a CSV and the bank-account values its rows name (empty for Yonder).
+
+    A CSV no built-in profile reads is looked up among the stored formats (`db`), or read with the
+    one named by `format_id`; `UnknownCsv` when there is not exactly one.
+    """
+    if format_id is None:
+        header, records, profile, csv_any = _open_csv(data)
+        if profile == "yonder":
+            return profile, []
+        if profile is not None:
+            refs = {
+                row.file_account
+                for row in (_parse(profile, header, line, rec, "GBP") for line, rec in records)
+                if row.file_account
+            }
+            return profile, sorted(refs)
+    else:
+        csv_any = _any_csv(data)
+    assert csv_any is not None
+    found = _stored_format(db, csv_any, format_id)
+    mapping = _format_mapping(found, csv_any)
     refs = {
-        row.file_account
-        for row in (_parse(profile, header, line, rec, "GBP") for line, rec in records)
-        if row.file_account
+        _format_ref(r.account) for r in _read_format_rows(csv_any, mapping) if r.account.strip()
     }
-    return profile, sorted(refs)
+    return f"{FORMAT_PREFIX}{found.id}", sorted(refs)
+
+
+def _any_csv(data: bytes) -> AnyCsv:
+    from njord.imports.any_csv import read_any_csv
+
+    return read_any_csv(data)
+
+
+def _open_csv(data: bytes):
+    """Read a CSV as a built-in profile if one matches (profile, header, records), else with the
+    any-bank reader. Returns (header, records, profile, any_csv)."""
+    unreadable: ImportFormatError | None = None
+    try:
+        header, records = _read(data)
+        profile = detect_profile(header)
+    except ImportFormatError as exc:
+        header, records, profile, unreadable = [], [], None, exc
+    if profile is not None:
+        return header, records, profile, None
+    csv_any = _any_csv(data)
+    if unreadable is not None and detect_profile(csv_any.keys) is not None:
+        # A Barclays or Yonder file the strict reader refused: say why, do not offer to map it.
+        raise unreadable
+    return header, records, None, csv_any
 
 
 def detect_profile(header: list[str]) -> str | None:
@@ -180,7 +295,9 @@ def _parse(profile: str, header: list[str], line: int, record: list[str], curren
             # The bank pads the memo with spaces and tabs between its parts.
             description, category = " ".join(cell["memo"].split()), cell.get("subcategory") or None
     except AmountError as exc:
-        return TxRow(line, "error", message=str(exc), file_account=owner)
+        # The problem, not the cell ("not a valid amount: '12.3x5'"): a row's message may reach a
+        # file's summary, which never repeats what the file holds.
+        return TxRow(line, "error", message=str(exc).split(": ", 1)[0], file_account=owner)
     if posted is None:
         return TxRow(
             line,
@@ -222,13 +339,41 @@ def _statement_rows(statement: Statement) -> list[TxRow]:
     return rows
 
 
+@dataclass(frozen=True)
+class _FormatRead:
+    """A CSV read through a stored format: what the balance step needs besides the rows."""
+
+    bank: str
+    mapping: Mapping
+    rows: list[ReadRow]
+
+
+def _format_rows(read: list[ReadRow]) -> list[TxRow]:
+    return [
+        TxRow(r.line, "error", message=r.error or "", file_account=_format_ref(r.account))
+        if r.error is not None or r.posted_on is None or r.amount_minor is None
+        else TxRow(
+            r.line,
+            "new",
+            r.posted_on,
+            r.amount_minor,
+            r.description[:300],
+            r.category[:80] if r.category else None,
+            file_account=_format_ref(r.account),
+        )
+        for r in read
+    ]
+
+
 def _analyse(db: Session, data: bytes, account_id: int, profile: str, file_account: str | None):
     account = db.get(Account, account_id)
     if account is None:
         raise ImportFormatError("unknown account")
-    if profile not in (*PROFILES, "auto"):
+    chosen_format = _format_id(profile)
+    if chosen_format is None and profile not in (*PROFILES, "auto"):
         raise ImportFormatError(f"unknown profile: {profile!r}")
     statement: Statement | None = None
+    format_read: _FormatRead | None = None
     statements: dict[str, Statement] = {}
     if data.startswith(b"%PDF-"):
         if len(data) > MAX_BYTES:
@@ -245,16 +390,35 @@ def _analyse(db: Session, data: bytes, account_id: int, profile: str, file_accou
             raise ImportFormatError(f"the file looks like a {detected} export, not {profile}")
         parsed = [row for st in statements.values() for row in _statement_rows(st)]
     else:
-        header, records = _read(data)
-        csv_profile = detect_profile(header)
+        if chosen_format is not None:
+            csv_profile, csv_any = None, _any_csv(data)
+            header, records = [], []
+        else:
+            header, records, csv_profile, csv_any = _open_csv(data)
         if csv_profile is None:
-            raise ImportFormatError("the header is not a Yonder or Barclays export")
-        detected = csv_profile
-        if profile != "auto" and profile != detected:
-            raise ImportFormatError(f"the file looks like a {detected} export, not {profile}")
-        if detected == "yonder" and account.currency != "GBP":
-            raise ImportFormatError("Yonder amounts are in GBP; choose a GBP account")
-        parsed = [_parse(detected, header, line, rec, account.currency) for line, rec in records]
+            if chosen_format is None and profile != "auto":
+                raise ImportFormatError("the header is not a Yonder or Barclays export")
+            assert csv_any is not None
+            found = _stored_format(db, csv_any, chosen_format)
+            mapping = _format_mapping(found, csv_any)
+            if mapping.currency != account.currency:
+                raise ImportFormatError(
+                    f"{found.bank}'s amounts are in {mapping.currency}; "
+                    f"choose a {mapping.currency} account"
+                )
+            detected = f"{FORMAT_PREFIX}{found.id}"
+            read = _read_format_rows(csv_any, mapping)
+            format_read = _FormatRead(found.bank, mapping, read)
+            parsed = _format_rows(read)
+        else:
+            detected = csv_profile
+            if profile != "auto" and profile != detected:
+                raise ImportFormatError(f"the file looks like a {detected} export, not {profile}")
+            if detected == "yonder" and account.currency != "GBP":
+                raise ImportFormatError("Yonder amounts are in GBP; choose a GBP account")
+            parsed = [
+                _parse(detected, header, line, rec, account.currency) for line, rec in records
+            ]
     counts: dict[str, int] = {}
     for r in parsed:
         if r.status != "error" or r.file_account:
@@ -323,7 +487,7 @@ def _analyse(db: Session, data: bytes, account_id: int, profile: str, file_accou
         else r
         for r in keyed
     ]
-    return account, detected, rows, file_accounts, needs_choice, statement, ref
+    return account, detected, rows, file_accounts, needs_choice, statement, ref, format_read
 
 
 def statement_balances(statement: Statement) -> list[tuple[date, int]]:
@@ -355,6 +519,108 @@ def _new_balances(db: Session, account_id: int, statement: Statement) -> int:
         )
     )
     return len(days - taken)
+
+
+@dataclass(frozen=True)
+class FormatBalances:
+    """The balances a file read through a format would record, and why not when it would not."""
+
+    days: list[tuple[date, int]]  # (day, closing balance), every day but the file's newest
+    reason: str | None = None  # why it records none: "this file has no balance column."
+
+
+def _will_not_record(reason: str) -> str:
+    """A preview's note: nothing is recorded yet, so it says what the import will do."""
+    return f"Njord will not record balances from this file: {reason}"
+
+
+def _not_recorded(reason: str) -> str:
+    return f"Balances were not recorded: {reason}"
+
+
+def _format_balances(
+    account: Account, read: _FormatRead, file_account: str | None
+) -> FormatBalances:
+    """Each day's closing balance in the file except the newest day (an export made mid-day holds
+    part of a day), when the file's own balances prove themselves and suit the account's kind."""
+    from njord.imports.formats import balance_check
+
+    mapping = read.mapping
+    if mapping.balance is None:
+        return FormatBalances([], "this file has no balance column.")
+    owed_account = ACCOUNT_TYPES[account.type].kind == "liability"
+    if mapping.balance_owed != owed_account:
+        what = "money owed" if mapping.balance_owed else "money held"
+        return FormatBalances(
+            [],
+            f"{read.bank}'s balance column is read as {what}, which does not suit this account.",
+        )
+    rows = [r for r in read.rows if file_account is None or _format_ref(r.account) == file_account]
+    check = balance_check(rows, mapping.balance_owed)
+    if check.state == "none":
+        return FormatBalances([], "there are not enough rows to check them.")
+    if check.state == "bad":
+        return FormatBalances(
+            [],
+            f"{check.bad} {'row does' if check.bad == 1 else 'rows do'} not add up with the "
+            "balance column.",
+        )
+    # The file's rows in time order: a file that runs newest first is read from its end.
+    ordered = [r for r in rows if r.error is None and r.posted_on is not None]
+    if check.newest_first:
+        ordered.reverse()
+    days = [r.posted_on for r in ordered]
+    if any(later < earlier for earlier, later in zip(days, days[1:], strict=False)):
+        return FormatBalances([], "the dates in this file are out of order.")
+    # The last row of a day closes it, whatever its balance: a day whose last row has no balance
+    # has no known close and is left out. The file's newest day may be part of a day, so it is too.
+    last: dict[date, int | None] = {}
+    for r in ordered:
+        last[r.posted_on] = r.balance_minor
+    newest = max(last, default=None)
+    closing = {day: bal for day, bal in last.items() if bal is not None and day != newest}
+    return FormatBalances(sorted(closing.items()))
+
+
+def _conflict_note(days: list[date], *, done: bool) -> str | None:
+    """What happens to the days whose balance disagrees with one already stored: they are
+    skipped, the rest recorded. Days only, never amounts."""
+    if not days:
+        return None
+    first = min(days).isoformat()
+    if len(days) == 1:
+        if done:
+            return (
+                f"The balance for {first} was not recorded: a different one is already stored "
+                "for that day."
+            )
+        return (
+            f"Njord will not record the balance for {first}: a different one is already stored "
+            "for that day."
+        )
+    if done:
+        return (
+            f"The balances for {len(days)} days, the first {first}, were not recorded: "
+            "different ones are already stored for those days."
+        )
+    return (
+        f"Njord will not record the balances for {len(days)} days, the first {first}: "
+        "different ones are already stored for those days."
+    )
+
+
+def _balance_conflicts(db: Session, account_id: int, days: list[tuple[date, int]]) -> list[date]:
+    """The days whose balance disagrees with a real one already stored."""
+    stored: dict[date, set[int]] = {}
+    for as_of, amount in db.execute(
+        select(BalanceSnapshot.as_of, BalanceSnapshot.amount_minor).where(
+            BalanceSnapshot.account_id == account_id,
+            BalanceSnapshot.as_of.in_([day for day, _ in days]),
+            BalanceSnapshot.source.not_in((ESTIMATE_SOURCE, MARKET_SOURCE)),
+        )
+    ):
+        stored.setdefault(as_of, set()).add(amount)
+    return [day for day, amount in days if stored.get(day) and stored[day] != {amount}]
 
 
 def _overlap_warnings(db: Session, account_id: int, detected: str, rows: list[TxRow]) -> list[str]:
@@ -391,9 +657,18 @@ def preview(
     profile: str = "auto",
     file_account: str | None = None,
 ) -> TxPreview:
-    _, detected, rows, file_accounts, needs_choice, statement, _ = _analyse(
+    account, detected, rows, file_accounts, needs_choice, statement, _, format_read = _analyse(
         db, data, account_id, profile, file_account
     )
+    warnings = _overlap_warnings(db, account_id, detected, rows)
+    note = None
+    if format_read is not None and not needs_choice:
+        balances = _format_balances(account, format_read, file_account)
+        note = (
+            _will_not_record(balances.reason)
+            if balances.reason
+            else _conflict_note(_balance_conflicts(db, account_id, balances.days), done=False)
+        )
     counts = {s: sum(1 for r in rows if r.status == s) for s in ("new", "duplicate", "error")}
     shown = [r for r in rows if r.status == "error"] + [r for r in rows if r.status != "error"][
         :PREVIEW_ROWS
@@ -418,8 +693,19 @@ def preview(
         )
         if statement
         else None,
-        _overlap_warnings(db, account_id, detected, rows),
+        warnings,
+        note,
     )
+
+
+@dataclass(frozen=True)
+class Committed:
+    batch: ImportBatch
+    added: int
+    # The balances this import recorded: a statement's, or a running balance column's. Undoing
+    # the import removes exactly these.
+    balances_recorded: int = 0
+    balance_note: str | None = None  # why some or all of its balances were not recorded
 
 
 def commit(
@@ -429,8 +715,37 @@ def commit(
     profile: str,
     actor_user_id: int | None,
     file_account: str | None = None,
+    file_name: str | None = None,
 ) -> tuple[ImportBatch, int]:
-    account, detected, rows, _, needs_choice, statement, ref = _analyse(
+    done = commit_detailed(db, data, account_id, profile, actor_user_id, file_account, file_name)
+    return done.batch, done.added
+
+
+def _record_balance(db: Session, account_id: int, when: date, amount: int, batch_id: int) -> bool:
+    """Record one of a file's balances; True when this import recorded it (a day already stored
+    with the same balance is not recorded again). Raises SnapshotConflict for a different one."""
+    had = set(
+        db.scalars(
+            select(BalanceSnapshot.id).where(
+                BalanceSnapshot.account_id == account_id, BalanceSnapshot.as_of == when
+            )
+        )
+    )
+    return add_snapshot(db, account_id, when, amount, SNAPSHOT_SOURCE, batch_id).id not in had
+
+
+def commit_detailed(
+    db: Session,
+    data: bytes,
+    account_id: int,
+    profile: str,
+    actor_user_id: int | None,
+    file_account: str | None = None,
+    file_name: str | None = None,
+) -> Committed:
+    """`commit`, also saying how many balances it recorded, and why not when a file read through
+    a saved format recorded fewer than it gives."""
+    account, detected, rows, _, needs_choice, statement, ref, format_read = _analyse(
         db, data, account_id, profile, file_account
     )
     if needs_choice:
@@ -449,9 +764,12 @@ def commit(
             parser=f"tx_{detected}/1",
             row_count=len(new_rows),
             actor_user_id=actor_user_id,
+            account_id=account.id,
+            file_name=base_name(file_name),
         )
         db.add(batch)
         db.flush()
+    recorded = 0
     if statement is not None:
         # The statement's end balance is a fact about the account: record it as a snapshot. A
         # different value already stored for that date blocks the import.
@@ -460,11 +778,15 @@ def commit(
             # balance as the previous day's end balance: it gives a month with no earlier
             # statement its opening figure, and a break in the chain blocks the import.
             for when, amount in statement_balances(statement):
-                add_snapshot(db, account.id, when, amount, SNAPSHOT_SOURCE, batch.id)
+                recorded += _record_balance(db, account.id, when, amount, batch.id)
         except SnapshotConflict as exc:
             raise ImportBlocked(str(exc)) from None
-    if ref and account.source_ref is None:
-        account.source_ref = ref
+    if ref:
+        # The reference the file names, and the one it gave the account if it had none: undo
+        # takes back a reference no standing import of the account names.
+        batch.file_ref = ref
+        if account.source_ref is None:
+            account.source_ref = batch.ref_set = ref
     for r in new_rows:
         db.add(
             BankTransaction(
@@ -479,8 +801,20 @@ def commit(
             )
         )
     db.flush()
+    note = None
+    if format_read is not None:
+        balances = _format_balances(account, format_read, file_account)
+        note = _not_recorded(balances.reason) if balances.reason else None
+        skipped: list[date] = []
+        for when, amount in balances.days:
+            # A balance that disagrees with a stored one skips that day; it never blocks the file.
+            try:
+                recorded += _record_balance(db, account.id, when, amount, batch.id)
+            except SnapshotConflict:
+                skipped.append(when)
+        note = note or _conflict_note(skipped, done=True)
     apply_rules(db, account.id)  # new payments to a payee the owner already named
     record_audit(
         db, actor_user_id, "import.transactions", f"account:{account.id}", {"rows": len(new_rows)}
     )
-    return batch, len(new_rows)
+    return Committed(batch, len(new_rows), recorded, note)

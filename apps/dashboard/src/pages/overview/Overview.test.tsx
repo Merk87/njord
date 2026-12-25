@@ -247,7 +247,14 @@ describe('Overview', () => {
     expect(screen.getByText('Four steps to see where your household’s money is and where it goes. Everything stays on this computer.')).toBeInTheDocument()
     expect(screen.getByText('Add your accounts').closest('li')).toHaveAttribute('aria-current', 'step')
     expect(screen.getByText('Add your household')).toHaveTextContent('(done)')
-    expect(screen.getByRole('link', { name: 'Add an account' })).toHaveAttribute('href', '/accounts?add=1')
+    expect(screen.getByRole('link', { name: 'Add an account by hand' })).toHaveAttribute('href', '/accounts?add=1')
+  })
+
+  it('the empty Overview links to /start', async () => {
+    handlers['/reports/overview'] = () => ({ ...overview, accounts: [] })
+    handlers['/accounts'] = () => []
+    renderAt(<Overview />)
+    expect(await screen.findByRole('link', { name: 'Start with your statements' })).toHaveAttribute('href', '/start')
   })
 
   describe('on a phone', () => {

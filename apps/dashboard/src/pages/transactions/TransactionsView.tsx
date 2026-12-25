@@ -3,7 +3,7 @@ import { useState } from 'react'
 import { api, errorText } from '../../api/client'
 import CategorisePanel, { NamedPayees } from '../../components/spending/CategorisePanel'
 import { RouterLink } from '../../components/shell/RouterLink'
-import { Button, Card, EmptyState, ErrorState, ErrorText, Input, Modal, Select, SkeletonRows } from '../../components/ui'
+import { Button, Card, EmptyState, ErrorState, ErrorText, Input, Modal, ROW, RowTable, Select, SkeletonRows } from '../../components/ui'
 import { dayMonth } from '../../lib/dates'
 import { useHousehold } from '../../lib/household'
 import { restrictEvent } from '../../lib/inputs'
@@ -14,6 +14,10 @@ import type { Account, CategoryRules, CategorySuggestions, Transaction } from '.
 
 const PAGE = 50
 const MONTH = /^\d{4}-(0[1-9]|1[0-2])$/
+// Date, payee (the rest), category, amount, Counts. In a narrow box the category and Counts sit on
+// a second line, under the payee and the amount.
+const TX_COLUMNS = 'grid-cols-[3.5rem_minmax(0,1fr)_6rem] @xl:grid-cols-[3.5rem_minmax(0,1fr)_9rem_6rem_auto]'
+const SECOND_LINE = 'row-start-2 @xl:col-start-auto @xl:row-start-auto'
 
 // Every payment, filtered in the address (?q=&account=&month=&category=&needs=category), with the
 // payees that still need a category beside it.
@@ -172,11 +176,11 @@ export function TransactionsView() {
                 </EmptyState>
               )}
               {items && items.length > 0 && (
-                <ul className="divide-y divide-line">
+                <RowTable columns={TX_COLUMNS} className="divide-y divide-line">
                   {items.map((t) => (
-                    <li key={t.id} className={clsx('flex flex-wrap items-center gap-x-3 gap-y-1 py-2 text-sm', t.excluded && 'opacity-60')}>
-                      <span className="w-14 shrink-0 text-small text-muted">{dayMonth(t.posted_on)}</span>
-                      <span className="min-w-0 flex-1">
+                    <li key={t.id} className={clsx(ROW, 'items-center gap-y-1 py-2 text-sm', t.excluded && 'opacity-60')}>
+                      <span className="text-small text-muted">{dayMonth(t.posted_on)}</span>
+                      <span className="min-w-0">
                         <span className="block truncate text-ink">{t.payee ?? t.description}</span>
                         <span className="block truncate text-label text-muted">{t.account_name ?? nameOf(t.account_id)}</span>
                       </span>
@@ -184,22 +188,31 @@ export function TransactionsView() {
                         aria-label={`Category for ${t.description}`}
                         list="tx-category-choices"
                         maxLength={80}
-                        onChange={(e) => restrictEvent('text', { maxLength: 80 }, e)}
+                        onChange={(e) => {
+                          restrictEvent('text', { maxLength: 80 }, e)
+                          // A pick from the list replaces the text in one go (Chrome says so; WebKit,
+                          // the Mac app's engine, sends a bare input event): save it now, by leaving.
+                          const how = (e.nativeEvent as InputEvent).inputType
+                          if ((!how || how === 'insertReplacementText') && categories.includes(e.target.value)) e.currentTarget.blur()
+                        }}
+                        onKeyDown={(e) => {
+                          if (e.key === 'Enter') e.currentTarget.blur()
+                        }}
                         defaultValue={t.category ?? ''}
                         placeholder="Needs a category"
                         onBlur={(e) => {
                           if (e.target.value !== (t.category ?? '')) void patch(t, { category: e.target.value })
                         }}
-                        className={clsx('w-36 rounded-control border bg-transparent px-2 py-1 text-sm hover:border-line focus-visible:border-accent', t.category ? 'border-transparent' : 'border-warn')}
+                        className={clsx('col-start-2 w-full min-w-0 rounded-control border bg-transparent px-2 py-1 text-sm hover:border-line focus-visible:border-accent', SECOND_LINE, t.category ? 'border-transparent' : 'border-warn')}
                       />
-                      <span className={clsx('figure w-24 shrink-0 text-right', t.amount_minor > 0 ? 'text-ok' : 'text-ink')}>{formatMinor(t.amount_minor, t.currency, { sign: t.amount_minor > 0 })}</span>
-                      <label className="flex items-center gap-1 text-label text-muted">
+                      <span className={clsx('figure text-right', t.amount_minor > 0 ? 'text-ok' : 'text-ink')}>{formatMinor(t.amount_minor, t.currency, { sign: t.amount_minor > 0 })}</span>
+                      <label className={clsx('col-start-3 flex items-center gap-1 justify-self-end text-label text-muted', SECOND_LINE)}>
                         <input type="checkbox" aria-label={`Count ${t.description} in reports`} checked={!t.excluded} onChange={(e) => void patch(t, { excluded: !e.target.checked })} />
                         Counts
                       </label>
                     </li>
                   ))}
-                </ul>
+                </RowTable>
               )}
             </div>
             {list.data && list.data.total > shown && shown < 1000 && (

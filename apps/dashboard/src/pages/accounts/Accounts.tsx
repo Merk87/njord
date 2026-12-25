@@ -4,6 +4,7 @@ import Sparkline from '../../components/Sparkline'
 import { PageHeader } from '../../components/shell/PageHeader'
 import { RouterLink } from '../../components/shell/RouterLink'
 import { Badge, Button, Card, EmptyState, ErrorState, Meter, OwnerDots, SegmentedControl, SkeletonRows } from '../../components/ui'
+import { ROW, RowTable } from '../../components/ui/RowTable'
 import { now } from '../../lib/clock'
 import { dayMonth, isoDate, monthName, monthsBefore, shortDate } from '../../lib/dates'
 import { useHousehold, type CloseStatus } from '../../lib/household'
@@ -48,17 +49,25 @@ export function badgesFor(r: AccountRow, ctx: Context): { text: string; tone: 'w
 // Ready money = liquid assets; Long term = assets that are not liquid; Owed = liabilities.
 export const groupOf = (r: AccountRow) => (r.kind === 'liability' ? 'owed' : r.liquid ? 'ready' : 'long')
 
+// The columns every account list shares, so the lists under each other line up too: who owns it,
+// the name (the rest of the width), then the institution and trend once the box has room, the
+// amount and the date. Fixed tracks, so a long amount or name never moves the other columns.
+const LIST_COLUMNS = {
+  compact: 'grid-cols-[2.25rem_minmax(0,1fr)_auto]',
+  wide: 'grid-cols-[2.25rem_minmax(0,1fr)_8rem_3.5rem] @xl:grid-cols-[2.25rem_minmax(0,1fr)_9rem_8rem_3.5rem] @3xl:grid-cols-[2.25rem_minmax(0,1fr)_9rem_4.5rem_8rem_3.5rem]',
+}
+
 function Row({ r, account, members, ctx, compact }: { r: AccountRow; account?: Account; members: Member[]; ctx: Context; compact: boolean }) {
   const badges = badgesFor(r, ctx)
   const value = signed(r)
   return (
-    <li>
+    <li className={ROW}>
       <RouterLink
         href={`/accounts/${r.account_id}`}
-        className="-mx-2 flex min-h-12 items-center gap-3 rounded-control px-2 py-2 hover:bg-surface-2 focus-visible:outline-2 focus-visible:outline-accent"
+        className={clsx(ROW, '-mx-2 min-h-12 items-center rounded-control px-2 py-2 hover:bg-surface-2 focus-visible:outline-2 focus-visible:outline-accent')}
       >
-        <span className="w-9 shrink-0">{account && <OwnerDots owners={account.owners} members={members} bar={false} />}</span>
-        <span className="min-w-0 flex-1">
+        <span>{account && <OwnerDots owners={account.owners} members={members} bar={false} />}</span>
+        <span className="min-w-0">
           <span className="flex flex-wrap items-center gap-1.5">
             <span className="text-sm font-semibold text-ink">{r.name}</span>
             {!compact && badges.map((b) => <Badge key={b.text} tone={b.tone}>{b.text}</Badge>)}
@@ -67,14 +76,18 @@ function Row({ r, account, members, ctx, compact }: { r: AccountRow; account?: A
             <span className="block text-small text-muted">{[r.institution, ...badges.map((b) => b.text)].join(' · ')}</span>
           ) : null}
         </span>
-        {!compact && <span className="hidden w-28 truncate text-small text-muted expanded:block">{r.institution}</span>}
         {!compact && (
-          <span className="hidden large:block">
+          <span className="hidden truncate text-small text-muted @xl:block" title={r.institution}>
+            {r.institution}
+          </span>
+        )}
+        {!compact && (
+          <span className="hidden @3xl:block">
             <Sparkline values={r.sparkline} width={72} height={22} />
           </span>
         )}
-        <span className="shrink-0 text-right">
-          <span className={clsx('figure block text-sm', value !== null && value < 0 ? 'text-ink' : 'text-ink')}>
+        <span className="text-right">
+          <span className="figure block text-sm text-ink">
             {value !== null ? formatMinor(value, ctx.reporting) : r.native_balance !== null ? formatMinor(r.native_balance, r.currency) : '–'}
           </span>
           {/* Converted into the general currency: the amount the account actually holds, small. */}
@@ -85,7 +98,7 @@ function Row({ r, account, members, ctx, compact }: { r: AccountRow; account?: A
           )}
           {compact && r.last_as_of && <span className="block text-label text-muted">{dayMonth(r.last_as_of)}</span>}
         </span>
-        {!compact && <span className="w-14 shrink-0 text-right text-small text-muted">{r.last_as_of ? dayMonth(r.last_as_of) : ''}</span>}
+        {!compact && <span className="text-right text-small text-muted">{r.last_as_of ? dayMonth(r.last_as_of) : ''}</span>}
       </RouterLink>
     </li>
   )
@@ -228,16 +241,18 @@ export default function Accounts() {
           )}
           {o && list.length === 0 && (
             <Card>
-              <EmptyState action={{ label: 'Add an account', onClick: () => setAdding(true) }}>No accounts yet. Add the first one to start.</EmptyState>
+              <EmptyState action={{ label: 'Start with your statements', href: '/start' }} link={RouterLink}>
+                No accounts yet. The quickest way in is to start with your statements: Njord makes each account from its file, with the bank, the type and the last four digits filled in. Property, pensions and loans without statements are added by hand with Add account.
+              </EmptyState>
             </Card>
           )}
           {sections.map((s) => (
             <Card key={s.key} title={s.title} subtitle={s.total ?? `${s.rows.length} ${s.rows.length === 1 ? 'account' : 'accounts'}`}>
-              <ul className="divide-y divide-line">
+              <RowTable columns={compact ? LIST_COLUMNS.compact : LIST_COLUMNS.wide} className="divide-y divide-line">
                 {s.rows.map((r) => (
                   <Row key={r.account_id} r={r} account={byId.get(r.account_id)} members={members} ctx={ctx} compact={compact} />
                 ))}
-              </ul>
+              </RowTable>
             </Card>
           ))}
         </div>
@@ -283,15 +298,17 @@ function MadeOf({ o }: { o: Overview }) {
       <p className="mt-1.5 text-small text-muted">
         {formatWhole(o.liquidity.liquid, c)} liquid, {formatWhole(o.liquidity.illiquid, c)} tied up
       </p>
-      <ul className="mt-3 space-y-2.5">
+      {/* The type and its bar share the first column, the amount the second: one width for every
+          row, so the bars all end at the same place. */}
+      <RowTable columns="grid-cols-[minmax(0,1fr)_auto]" className="mt-3 gap-y-2.5">
         {assets.map((a) => (
-          <li key={a.type} className="grid grid-cols-[1fr_auto] items-center gap-x-3 gap-y-1 text-sm">
+          <li key={a.type} className={clsx(ROW, 'items-center gap-y-1 text-sm')}>
             <span className="text-ink">{typeLabel(a.type)}</span>
-            <span className="figure row-span-2 text-ink">{formatWhole(a.amount, c)}</span>
+            <span className="figure row-span-2 text-right text-ink">{formatWhole(a.amount, c)}</span>
             <Meter label={typeLabel(a.type)} value={a.amount} max={max} valueText={formatWhole(a.amount, c)} fillClassName="bg-assets" />
           </li>
         ))}
-      </ul>
+      </RowTable>
       {foreign.length > 0 && (
         <p className="mt-3 text-small text-muted">
           In other currencies: {foreign.map((f) => `${formatWhole(f.amount_gbp, c)} (${f.currency})`).join(', ')}.{' '}

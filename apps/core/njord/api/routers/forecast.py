@@ -6,7 +6,7 @@ from sqlalchemy.orm import Session
 
 from njord.api.deps import AuthContext, auth, csrf_protected, get_db
 from njord.forecast import service
-from njord.money import parse_amount, parse_percent_ppm
+from njord.money import parse_percent_ppm, parse_typed_amount
 from njord.security.audit import record_audit
 
 router = APIRouter(tags=["forecast"])
@@ -73,10 +73,10 @@ def create_goal(
         db,
         date.today(),
         body.name,
-        parse_amount(body.target, currency),
+        parse_typed_amount(body.target, currency),
         body.target_date,
         body.account_id,
-        parse_amount(body.current, currency),
+        parse_typed_amount(body.current, currency),
         currency,
     )
     record_audit(db, ctx.user.id, "goal.create", f"goal:{goal.id}")

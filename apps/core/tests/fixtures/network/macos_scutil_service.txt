@@ -1,0 +1,14 @@
+<dictionary> {
+  ARPResolvedHardwareAddress : 02:00:5e:10:00:01
+  ARPResolvedIPAddress : 192.168.1.1
+  Addresses : <array> {
+    0 : 192.168.1.20
+  }
+  ConfirmedInterfaceName : en0
+  InterfaceName : en0
+  NetworkSignature : IPv4.Router=192.168.1.1;IPv4.RouterHardwareAddress=02:00:5e:10:00:01
+  Router : 192.168.1.1
+  SubnetMasks : <array> {
+    0 : 255.255.255.0
+  }
+}

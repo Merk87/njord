@@ -2,7 +2,7 @@ import { Navigate } from 'react-router'
 import { useAuth } from '../auth'
 import { PageHeader } from '../components/shell/PageHeader'
 import { RouterLink } from '../components/shell/RouterLink'
-import { Card, MoneyRow } from '../components/ui'
+import { Card, MoneyRow, ROW, RowTable } from '../components/ui'
 import { isDemo } from '../demo/mode'
 import { useHousehold } from '../lib/household'
 import { isWide, useSizeClass } from '../lib/useUrlState'
@@ -24,18 +24,18 @@ export default function More() {
     <>
       <PageHeader title="More" />
       <Card>
-        <ul className="divide-y divide-line">
+        <RowTable columns="grid-cols-[minmax(0,1fr)_1rem]" className="divide-y divide-line">
           {ROWS.map((r) => (
-            <li key={r.href}>
+            <li key={r.href} className={ROW}>
               <MoneyRow href={r.href} title={r.title} secondary={r.secondary} chevron link={RouterLink} />
             </li>
           ))}
           {!isDemo() && (
-            <li>
+            <li className={ROW}>
               <MoneyRow onClick={() => void signOut()} title="Sign out" />
             </li>
           )}
-        </ul>
+        </RowTable>
       </Card>
       <p className="mt-4 text-center text-small text-muted">
         Njord{meta?.version ? ` ${meta.version}` : ''}. Local only, nothing leaves this computer.

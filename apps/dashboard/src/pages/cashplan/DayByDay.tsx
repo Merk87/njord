@@ -1,4 +1,5 @@
 import { Line, LineChart, ReferenceDot, ReferenceLine, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts'
+import SeriesLegend from '../../components/charts/SeriesLegend'
 import { DataTable, TableToggle, useTableView } from '../../components/charts/TableView'
 import { Card, SegmentedControl } from '../../components/ui'
 import { dayMonth, longDate } from '../../lib/dates'
@@ -74,12 +75,20 @@ export function DayByDay({ a, c, days, onDays, moved }: { a: PlannerAccount; c: 
           </div>
           <div className="mx-4 flex justify-between text-label text-muted">
             <span>{first && dayMonth(first)}</span>
-            <span>Ticks: payments</span>
             <span>{last && dayMonth(last)}</span>
           </div>
+          <SeriesLegend
+            items={[
+              { label: 'If nothing moves', colour: p.assets },
+              ...(showAfter ? [{ label: 'After the move', colour: p.ok, dashed: true }] : []),
+              ...(a.buffer_minor > 0 ? [{ label: 'Buffer', colour: p.warn, dashed: true }] : []),
+              ...(ticks.some((e) => e.amount_minor < 0) ? [{ label: 'Payment out', colour: p.ink, tick: true }] : []),
+              ...(ticks.some((e) => e.amount_minor >= 0) ? [{ label: 'Money in', colour: p.ok, tick: true }] : []),
+            ]}
+          />
         </div>
       )}
-      <p className="mt-2 text-small text-muted">{showAfter ? 'Solid: if nothing is moved. Dashed: after the move. ' : ''}A projection, not a balance.</p>
+      <p className="mt-2 text-small text-muted">A projection, not a balance.</p>
       <TableToggle on={table} onChange={setTable} className="mt-1" />
     </Card>
   )

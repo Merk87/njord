@@ -6,7 +6,6 @@ from fastapi.responses import JSONResponse
 from fastapi.staticfiles import StaticFiles
 from sqlalchemy import Engine
 from starlette.exceptions import HTTPException
-from starlette.middleware.trustedhost import TrustedHostMiddleware
 
 from njord.accounts.service import AccountError
 from njord.api.routers import (
@@ -19,7 +18,10 @@ from njord.api.routers import (
     flow,
     flows,
     forecast,
+    formats,
+    host,
     household_settings,
+    import_batches,
     imports,
     inbox,
     ledger,
@@ -45,9 +47,11 @@ from njord.money import MoneyError
 from njord.reporting.views import UnknownView
 from njord.security.bodylimit import BodyLimitMiddleware
 from njord.security.headers import security_headers
+from njord.security.hosts import HostPolicy, TrustedHostsMiddleware
 from njord.security.origin import SameOriginWritesMiddleware
 from njord.security.ratelimit import LoginRateLimiter
 from njord.setup import new_setup_code, setup_needed, stored_currency
+from njord.sharing.pairing import PairingWindow
 
 
 class SpaFiles(StaticFiles):
@@ -88,26 +92,21 @@ def create_app(
                 _app.state.settings.reporting_currency = chosen
             if setup_needed(s):
                 _app.state.setup_code = new_setup_code()
-                print(f"Not set up yet. Setup code: {_app.state.setup_code}", flush=True)
-                print(
-                    "It works once and stops when setup is done "
-                    "(or create a sign-in with the create-user command).",
-                    flush=True,
-                )
-        stop = None
-        if settings.fx_auto_fetch:
-            stop = fx_schedule.start(
-                _app.state.engine,
-                settings.reporting_currency,
-                settings.fx_refresh_hours,
-                fx_get,
-                lambda url: _app.state.market_get(url),
-            )
+                if settings.announce_setup_code:
+                    print(f"Not set up yet. Setup code: {_app.state.setup_code}", flush=True)
+                    print(
+                        "It works once and stops when setup is done "
+                        "(or create a sign-in with the create-user command).",
+                        flush=True,
+                    )
+        with session_scope(_app.state.engine) as s:
+            automatic = fx_schedule.automatic_fetching(s, settings.fx_auto_fetch)
+        if automatic:
+            _app.state.auto_fetch.start()
         try:
             yield
         finally:
-            if stop is not None:
-                stop()
+            _app.state.auto_fetch.stop()
             if engine is None:  # the app made its own engine: close its connections
                 _app.state.engine.dispose()
 
@@ -120,6 +119,9 @@ def create_app(
     app.state.ip_limiter = LoginRateLimiter(max_attempts=30, window_seconds=300)
     app.state.setup_code = None  # set at start while nobody can sign in (see njord.setup)
     app.state.setup_limiter = LoginRateLimiter(max_attempts=5, window_seconds=300)
+    app.state.host_limiter = LoginRateLimiter(max_attempts=5, window_seconds=300)
+    app.state.pairing_limiter = LoginRateLimiter(max_attempts=5, window_seconds=300)
+    app.state.pairing_window = PairingWindow()
 
     # Middleware added last is outermost: headers wrap everything, including a refused Host.
     app.add_middleware(
@@ -127,13 +129,27 @@ def create_app(
         max_json_bytes=settings.max_json_bytes,
         max_upload_bytes=settings.max_upload_bytes,
     )
-    app.add_middleware(SameOriginWritesMiddleware, allowed_hosts=settings.allowed_hosts)
-    app.add_middleware(TrustedHostMiddleware, allowed_hosts=settings.allowed_hosts)
+    # One live list for both checks: sharing at home adds this computer's address while it is on.
+    # The background refresh of rates and prices: started at start-up when the household (or the
+    # server's setting) wants it, and by the Settings switch at any time.
+    app.state.auto_fetch = fx_schedule.AutoFetch(
+        app.state.engine,
+        lambda: app.state.settings.reporting_currency,
+        settings.fx_refresh_hours,
+        lambda url: app.state.fx_get(url),
+        lambda url: app.state.market_get(url),
+    )
+    app.state.host_policy = HostPolicy(settings.allowed_hosts)
+    app.state.listeners = None  # the desktop app attaches Listeners (njord/sharing/listeners.py)
+    app.add_middleware(SameOriginWritesMiddleware, policy=app.state.host_policy)
+    app.add_middleware(TrustedHostsMiddleware, policy=app.state.host_policy)
 
     @app.middleware("http")
     async def add_security_headers(request: Request, call_next):
         response = await call_next(request)
-        for name, value in security_headers(request.url.path, settings.cookie_secure).items():
+        for name, value in security_headers(
+            request.url.path, settings.cookie_secure, request.headers.get("host", "")
+        ).items():
             response.headers[name] = value
         return response
 
@@ -164,6 +180,7 @@ def create_app(
         accounts,
         ledger,
         imports,
+        import_batches,
         inbox,
         export,
         mortgages,
@@ -171,6 +188,7 @@ def create_app(
         flow,
         flows,
         forecast,
+        formats,
         checkin,
         planner,
         savings,
@@ -180,6 +198,7 @@ def create_app(
         close,
         search,
         household_settings,
+        host,
         setup,
     ):
         app.include_router(module.router, prefix="/api")

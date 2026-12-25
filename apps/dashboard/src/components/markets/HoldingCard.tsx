@@ -108,7 +108,7 @@ export default function HoldingCard({ h, reporting, onDelete }: { h: Holding; re
         )}
         {owned && h.cost_minor === null && <Stat label="Cost unknown" value="–" hint="A lot has no price and no close for its day" />}
         {h.grant_gain_minor !== null && (
-          <Stat label="Package vs grant price" value={signed(h.grant_gain_minor, h.currency)} tone={tone(h.grant_gain_minor)} hint="Every lot with a grant price" />
+          <Stat label="Package vs grant price" value={signed(h.grant_gain_minor, h.currency)} tone={tone(h.grant_gain_minor)} hint="(Latest price − grant price per share) × shares, over every lot with a grant price" />
         )}
       </StatGrid>
       {h.cost_estimated && owned && <p className="mt-2 text-label text-muted">Where no price was entered, the cost uses the closing price of that day.</p>}

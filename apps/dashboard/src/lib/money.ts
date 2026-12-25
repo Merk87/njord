@@ -52,10 +52,9 @@ export function formatWhole(minor: number, currency: string, opts: { sign?: bool
 }
 
 // Axis labels only (never used for calculations).
+// Keeps up to two decimals, so ticks a fraction apart (a share price moving by pennies) stay distinct.
 export function formatAxis(minor: number): string {
-  return new Intl.NumberFormat('en-GB', { notation: 'compact', maximumFractionDigits: 1 }).format(
-    Math.round(minor / 100),
-  )
+  return new Intl.NumberFormat('en-GB', { notation: 'compact', maximumFractionDigits: 2 }).format(minor / 100)
 }
 
 export const CURRENCIES = Object.keys(EXPONENTS)

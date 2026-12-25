@@ -1,6 +1,6 @@
 import clsx from 'clsx'
 import { RouterLink } from '../../components/shell/RouterLink'
-import { Card, EmptyState, ErrorState, MoneyRow, SkeletonRows } from '../../components/ui'
+import { Card, EmptyState, ErrorState, MoneyRow, ROW, RowTable, SkeletonRows } from '../../components/ui'
 import { dayMonth, dayMonthLong } from '../../lib/dates'
 import { formatMinor, formatWhole } from '../../lib/money'
 import { useApi } from '../../lib/useApi'
@@ -48,11 +48,11 @@ export function ComingUpTile({ compact }: { compact?: boolean }) {
           </EmptyState>
         )}
         {plan && account && events.length > 0 && (
-          <ul className="divide-y divide-line">
+          <RowTable columns="grid-cols-[3.5rem_minmax(0,1fr)_auto]" className="divide-y divide-line">
             {events.slice(0, compact ? 4 : 6).map((e, i) => {
               const dips = account.first_breach === e.on && account.lowest_before_minor < account.buffer_minor
               return (
-                <li key={`${e.on}-${i}`}>
+                <li key={`${e.on}-${i}`} className={ROW}>
                   <MoneyRow
                     href={href}
                     link={RouterLink}
@@ -71,7 +71,7 @@ export function ComingUpTile({ compact }: { compact?: boolean }) {
                 </li>
               )
             })}
-          </ul>
+          </RowTable>
         )}
         {plan && account && account.first_breach && compact && (
           <p className="mt-2 text-sm font-semibold text-danger">

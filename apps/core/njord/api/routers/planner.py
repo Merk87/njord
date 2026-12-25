@@ -6,7 +6,7 @@ from pydantic import BaseModel, Field
 from sqlalchemy.orm import Session
 
 from njord.api.deps import AuthContext, auth, csrf_protected, get_db
-from njord.money import parse_amount
+from njord.money import parse_typed_amount
 from njord.planner import service
 from njord.security.audit import record_audit
 
@@ -50,7 +50,7 @@ def put_buffer(
     ctx: AuthContext = Depends(csrf_protected),
     db: Session = Depends(get_db),
 ):
-    service.set_buffer(db, account_id, parse_amount(body.buffer, _currency(request)))
+    service.set_buffer(db, account_id, parse_typed_amount(body.buffer, _currency(request)))
     record_audit(db, ctx.user.id, "planner.buffer", f"account:{account_id}")
     db.commit()
     return {"account_id": account_id}
@@ -64,7 +64,11 @@ def put_item(
     db: Session = Depends(get_db),
 ):
     clear = body.amount is not None and not body.amount.strip()
-    amount = None if clear or body.amount is None else parse_amount(body.amount, _currency(request))
+    amount = (
+        None
+        if clear or body.amount is None
+        else parse_typed_amount(body.amount, _currency(request))
+    )
     service.set_item(
         db, body.account_id, body.key, body.ignored, amount, body.day, clear, body.label
     )

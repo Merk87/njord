@@ -1,6 +1,6 @@
 import clsx from 'clsx'
 import { RouterLink } from '../../components/shell/RouterLink'
-import { Card, EmptyState, ErrorState, Meter, SkeletonRows } from '../../components/ui'
+import { Card, EmptyState, ErrorState, Meter, ROW, RowTable, SkeletonRows } from '../../components/ui'
 import { monthName } from '../../lib/dates'
 import { formatWhole } from '../../lib/money'
 import { useApi } from '../../lib/useApi'
@@ -9,18 +9,21 @@ import type { AgainstUsual, SpendingReport } from '../../types'
 const ROWS = 6
 
 // One row per category: this month as a bar, the usual month as a tick, the difference in words.
+// The columns are the list's, not each row's, so the bars and amounts line up whatever the amounts.
 export function UsualRows({ data, currency, rows = ROWS }: { data: AgainstUsual; currency: string; rows?: number }) {
   const shown = data.categories.slice(0, rows)
   const max = Math.max(1, ...shown.map((c) => Math.max(c.spending_minor, c.usual_minor ?? 0)))
   return (
-    <ul className="space-y-2.5">
+    <RowTable columns="grid-cols-[minmax(0,7rem)_minmax(0,1fr)_auto_5.5rem]" className="gap-y-2.5">
       {shown.map((c) => {
         const diff = c.vs_usual_minor
         const words = diff === null ? 'no usual yet' : formatWhole(diff, currency) === formatWhole(0, currency) ? 'as usual' : `${formatWhole(diff, currency, { sign: true })} vs usual`
         const valueText = `${formatWhole(c.spending_minor, currency)}${diff === null ? '' : `, ${words}`}`
         return (
-          <li key={c.category} className="grid grid-cols-[minmax(0,7rem)_1fr_auto_5.5rem] items-center gap-3 text-sm">
-            <span className="truncate text-ink">{c.category}</span>
+          <li key={c.category} className={clsx(ROW, 'items-center text-sm')}>
+            <span className="truncate text-ink" title={c.category}>
+              {c.category}
+            </span>
             <Meter
               label={c.category}
               value={c.spending_minor}
@@ -34,7 +37,7 @@ export function UsualRows({ data, currency, rows = ROWS }: { data: AgainstUsual;
           </li>
         )
       })}
-    </ul>
+    </RowTable>
   )
 }
 

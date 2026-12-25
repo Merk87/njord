@@ -9,6 +9,7 @@ from sqlalchemy.orm import Session
 from njord.api.deps import AuthContext, auth, csrf_protected, get_db
 from njord.fx.fetch import missing_rates
 from njord.fx.fetch import refresh as refresh_rates
+from njord.fx.schedule import automatic_fetching, set_automatic_fetching
 from njord.security.audit import record_audit
 from njord.setup import set_reporting_currency
 
@@ -57,3 +58,30 @@ def fetch_rates(
     record_audit(db, ctx.user.id, "fx.fetch", "", {"added": result.added})
     db.commit()
     return {"added": result.added, "errors": result.errors}
+
+
+class FetchingIn(BaseModel):
+    automatic: bool
+
+
+@router.get("/settings/fetching")
+def fetching(request: Request, _: AuthContext = Depends(auth), db: Session = Depends(get_db)):
+    default = request.app.state.settings.fx_auto_fetch
+    return {"automatic": automatic_fetching(db, default)}
+
+
+@router.put("/settings/fetching")
+def set_fetching(
+    body: FetchingIn,
+    request: Request,
+    ctx: AuthContext = Depends(csrf_protected),
+    db: Session = Depends(get_db),
+):
+    """Fetch rates and share prices in the background, or only when asked (share prices send the
+    household's tickers to Yahoo)."""
+    set_automatic_fetching(db, body.automatic)
+    record_audit(db, ctx.user.id, "settings.fetching", "on" if body.automatic else "off")
+    db.commit()
+    auto = request.app.state.auto_fetch
+    auto.start() if body.automatic else auto.stop()
+    return {"automatic": body.automatic}

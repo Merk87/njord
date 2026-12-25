@@ -2,10 +2,18 @@ import clsx from 'clsx'
 import { useEffect, useRef, useState } from 'react'
 import { api, errorText } from '../../api/client'
 import { RouterLink } from '../../components/shell/RouterLink'
-import { Button, ErrorText, Modal, Select } from '../../components/ui'
+import { Button, ErrorText, Modal, ROW, RowTable, Select } from '../../components/ui'
 import { dayMonth } from '../../lib/dates'
 import { formatMinor } from '../../lib/money'
 import type { FlowDetail } from '../../types'
+
+// Wide: date, payee (the rest), account, category, amount. Compact: no account column, and in a
+// narrow box the category sits on a second line, under the payee.
+const PAYMENT_COLUMNS = {
+  wide: 'grid-cols-[3.5rem_minmax(0,1fr)_8rem_12rem_6rem]',
+  compact: 'grid-cols-[3.5rem_minmax(0,1fr)_6rem] @lg:grid-cols-[3.5rem_minmax(0,1fr)_auto_6rem]',
+}
+const UNDER_THE_PAYEE = 'col-start-2 row-start-2 justify-self-start @lg:col-start-auto @lg:row-start-auto'
 
 type Payment = FlowDetail['transactions'][number]
 interface Moved {
@@ -108,31 +116,37 @@ export function PaymentsList({
         {said}
       </p>
       {error && <ErrorText>{error}</ErrorText>}
-      <ul className="mt-2 divide-y divide-line">
+      <RowTable columns={compact ? PAYMENT_COLUMNS.compact : PAYMENT_COLUMNS.wide} className="mt-2 divide-y divide-line">
         {rows.map(({ tx, moved: m }) => (
-          <li key={tx.id} className={clsx('flex flex-wrap items-center gap-x-4 gap-y-1 py-2.5 text-sm', m && 'text-muted')}>
-            <span className="w-14 shrink-0 text-small text-muted">{dayMonth(tx.posted_on)}</span>
-            <span className={clsx('min-w-0 flex-1 truncate', m ? 'line-through' : 'text-ink')}>{tx.payee ?? tx.description}</span>
-            {!compact && <span className="w-32 truncate text-small text-muted">{tx.account_name}</span>}
-            {m ? (
-              <span className="flex items-center gap-2 text-small">
-                Moved to {m.to}.
-                <Button variant="ghost" className="px-2 py-1" onClick={() => void undo(m)}>
-                  Undo
-                </Button>
+          <li key={tx.id} className={clsx(ROW, 'items-center gap-y-1 py-2.5 text-sm', m && 'text-muted')}>
+            <span className="text-small text-muted">{dayMonth(tx.posted_on)}</span>
+            <span className={clsx('min-w-0 truncate', m ? 'line-through' : 'text-ink')}>{tx.payee ?? tx.description}</span>
+            {!compact && (
+              <span className="truncate text-small text-muted" title={tx.account_name ?? undefined}>
+                {tx.account_name}
               </span>
-            ) : compact ? (
-              <button type="button" onClick={() => setEditing(tx)} className="rounded-full bg-surface-2 px-2.5 py-1 text-small text-ink focus-visible:outline-2 focus-visible:outline-accent">
-                {tx.category ?? 'Needs a category'}
-                <span className="sr-only">, change the category of {tx.description} on {dayMonth(tx.posted_on)}</span>
-              </button>
-            ) : (
-              select(tx, `Category for ${tx.description} on ${dayMonth(tx.posted_on)}`)
             )}
-            <span className={clsx('figure w-24 text-right', m ? 'line-through' : 'text-ink')}>{formatMinor(tx.amount_minor, currency)}</span>
+            <span className={clsx('min-w-0', compact && UNDER_THE_PAYEE)}>
+              {m ? (
+                <span className="flex items-center gap-2 text-small">
+                  Moved to {m.to}.
+                  <Button variant="ghost" className="px-2 py-1" onClick={() => void undo(m)}>
+                    Undo
+                  </Button>
+                </span>
+              ) : compact ? (
+                <button type="button" onClick={() => setEditing(tx)} className="rounded-full bg-surface-2 px-2.5 py-1 text-small text-ink focus-visible:outline-2 focus-visible:outline-accent">
+                  {tx.category ?? 'Needs a category'}
+                  <span className="sr-only">, change the category of {tx.description} on {dayMonth(tx.posted_on)}</span>
+                </button>
+              ) : (
+                select(tx, `Category for ${tx.description} on ${dayMonth(tx.posted_on)}`)
+              )}
+            </span>
+            <span className={clsx('figure text-right', m ? 'line-through' : 'text-ink')}>{formatMinor(tx.amount_minor, currency)}</span>
           </li>
         ))}
-      </ul>
+      </RowTable>
       <p className="mt-3 text-small text-muted">
         {detail.truncated ? (
           <>

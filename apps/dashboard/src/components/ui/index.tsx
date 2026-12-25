@@ -1,7 +1,7 @@
 import clsx from 'clsx'
 import { useEffect, useId, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
-import { fieldAttrs, restrictEvent } from '../../lib/inputs'
+import { fieldAttrs, numberProblem, restrictEvent } from '../../lib/inputs'
 import type { Kind, Opts } from '../../lib/inputs'
 import type { ButtonHTMLAttributes, InputHTMLAttributes, ReactNode, SelectHTMLAttributes } from 'react'
 
@@ -9,7 +9,7 @@ export function Button({
   variant = 'primary',
   className,
   ...props
-}: ButtonHTMLAttributes<HTMLButtonElement> & { variant?: 'primary' | 'ghost' | 'danger' }) {
+}: ButtonHTMLAttributes<HTMLButtonElement> & { variant?: 'primary' | 'strong' | 'ghost' | 'danger' | 'danger-strong' }) {
   return (
     <button
       {...props}
@@ -17,8 +17,10 @@ export function Button({
         'inline-flex items-center justify-center rounded-control px-3.5 py-2 text-sm font-semibold transition-colors duration-150 ease-corriente',
         'focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent disabled:cursor-not-allowed disabled:opacity-50',
         variant === 'primary' && 'bg-accent text-page hover:opacity-90',
+        variant === 'strong' && 'bg-ink text-page hover:opacity-90',
         variant === 'ghost' && 'border border-line bg-surface text-ink hover:bg-surface-2',
         variant === 'danger' && 'border border-danger text-danger hover:bg-surface-2',
+        variant === 'danger-strong' && 'bg-danger text-page hover:opacity-90', // filled: the one destructive button of a confirm dialog
         className,
       )}
     />
@@ -70,26 +72,68 @@ export function Badge({ tone = 'neutral', children }: { tone?: Tone; children: R
   return <span className={clsx('inline-block rounded-full border px-2 py-0.5 text-label font-semibold', tones[tone])}>{children}</span>
 }
 
-const field = 'rounded-control border border-line bg-surface px-2.5 py-1.5 text-sm text-ink focus-visible:outline-2 focus-visible:outline-accent'
+const field = 'rounded-control border bg-surface px-2.5 py-1.5 text-sm text-ink focus-visible:outline-2 focus-visible:outline-accent'
 // Fields fill their container unless the caller sets an explicit width (w-*).
 const widthOf = (className?: string) => (className?.split(' ').some((c) => c.startsWith('w-')) ? undefined : 'w-full')
 type RestrictProps = { kind?: Kind } & Opts
 // With `kind`, the field admits only the characters that kind allows (see lib/inputs.ts): typing and
-// pasting are sanitised, and the keyboard, pattern and length attributes are set to match.
-export function Input({ kind, currency, negative, digits, maxLength, onChange, ...props }: InputHTMLAttributes<HTMLInputElement> & RestrictProps) {
+// pasting drop the rest, and the keyboard and length attributes are set to match. A number that
+// could be misread stays as typed: once the person leaves the field (or a form tries to send it)
+// the field says why underneath, and until then the browser will not submit its form.
+export function Input({ kind, currency, negative, digits, maxLength, onChange, onBlur, onInvalid, ...props }: InputHTMLAttributes<HTMLInputElement> & RestrictProps) {
   const opts: Opts = { currency, negative, digits, maxLength }
   const attrs = kind ? fieldAttrs(kind, opts) : { maxLength }
-  return (
+  const ref = useRef<HTMLInputElement>(null)
+  const reasonId = useId()
+  // What an uncontrolled field holds; a controlled one is read from `value`.
+  const [typed, setTyped] = useState(typeof props.defaultValue === 'string' ? props.defaultValue : '')
+  const [left, setLeft] = useState(false)
+  const text = typeof props.value === 'string' ? props.value : typed
+  const problem = kind ? numberProblem(kind, text, opts) : null
+  const shown = left && problem !== null
+  useEffect(() => ref.current?.setCustomValidity(problem ?? ''), [problem])
+  const input = (
     <input
+      ref={ref}
       {...attrs}
       {...props}
-      onChange={kind ? (e) => { restrictEvent(kind, opts, e); onChange?.(e) } : onChange}
-      className={clsx(field, widthOf(props.className), props.className)}
+      aria-invalid={shown ? true : props['aria-invalid']}
+      aria-describedby={shown ? clsx(reasonId, props['aria-describedby']) : props['aria-describedby']}
+      onChange={
+        kind
+          ? (e) => {
+              setTyped(restrictEvent(kind, opts, e))
+              onChange?.(e)
+            }
+          : onChange
+      }
+      onBlur={(e) => {
+        setLeft(true)
+        onBlur?.(e)
+      }}
+      onInvalid={(e) => {
+        setLeft(true)
+        onInvalid?.(e)
+      }}
+      className={clsx(field, shown ? 'border-danger' : 'border-line', widthOf(props.className), props.className)}
     />
+  )
+  if (!kind) return input
+  return (
+    <>
+      {input}
+      {shown && (
+        // In a wrapping flex row it drops below the row (basis-full); in a RowTable row, where the
+        // field is a cell, it takes a line of its own under the row (col-span-full).
+        <span id={reasonId} role="alert" className="order-last col-span-full mt-1 block basis-full text-label text-danger">
+          {problem}
+        </span>
+      )}
+    </>
   )
 }
 export function Select(props: SelectHTMLAttributes<HTMLSelectElement>) {
-  return <select {...props} className={clsx(field, widthOf(props.className), props.className)} />
+  return <select {...props} className={clsx(field, 'border-line', widthOf(props.className), props.className)} />
 }
 export function Label({ text, children }: { text: string; children: ReactNode }) {
   return (
@@ -161,7 +205,7 @@ export function Modal({ title, onClose, children, wide }: { title: string; onClo
     }
   }
   return createPortal(
-    <div data-testid="modal-backdrop" className="fixed inset-0 z-50 flex items-start justify-center overflow-y-auto bg-black/50 p-4 medium:p-10" onMouseDown={(e) => { if (e.target === e.currentTarget) onClose() }}>
+    <div data-testid="modal-backdrop" className="fixed inset-0 z-50 flex items-start justify-center overflow-y-auto bg-scrim p-4 medium:p-10" onMouseDown={(e) => { if (e.target === e.currentTarget) onClose() }}>
       <div
         ref={box}
         role="dialog"
@@ -200,6 +244,7 @@ export type { PeriodMode } from './PeriodBar'
 export { PersonSwitch } from './PersonSwitch'
 export { AttentionBanner } from './AttentionBanner'
 export { MoneyRow } from './MoneyRow'
+export { ROW, RowTable } from './RowTable'
 export { OwnerDots } from './OwnerDots'
 export type { OwnerShare } from './OwnerDots'
 export { Meter } from './Meter'

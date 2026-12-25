@@ -18,12 +18,24 @@ Njord runs on your own computer. It reads the statements you download from your 
 
 There are no bank aggregators, open-banking links, screen scraping or stored bank credentials ([ADR 0008](docs/decisions/0008-sync-strategy-file-first.md)). Each month you drop the statements you already receive into Njord's inbox. Anything without a usable export (pensions, ISAs, property) is a dated balance you type in. The app stays useful if every external service disappears.
 
+## Importing statements
+
+Drop every statement you have onto Njord at once. After setup, a household with no accounts lands on **Start with your statements** (`/start`), which is also linked from the empty Overview and Accounts pages. The Inbox uses the same cards every month. Each file gets a card that says what Njord read, which account it would go to and what it would add. No payments are added until you press Import, and files that cannot be read are left out without blocking the rest.
+
+- **A statement from an account Njord does not have yet.** The card offers **Create this account**, with the bank, type, currency and name filled in from the file (you choose who owns it), or **It's one I have**, to choose an existing account. Where the file carries the bank's own account number, Njord remembers it, so the next statement finds the account by itself. For files that name no account, see **Whose statement is this?** below.
+- **A CSV from a bank Njord has never seen.** Barclays and Yonder CSVs are read as they are. For any other bank, press **Show Njord the columns**: Njord guesses which column is the date, the description and the amount (one signed column, paid in and paid out, or an amount with a direction), shows the first rows as it reads them, and marks the parts it is not sure of. You check it, give the bank's name and save it. If the file has a running balance, Njord uses it as proof: each payment must move the balance to the next row's balance, and any rows that do not add up are listed (a wrong column, sign or decimal mark shows up here). When they all add up, Njord can record each day's closing balance as well (except the newest day, which may be part of a day). The saved format is matched by the file's column names, so the next file from that bank is read without showing the columns again. Formats are listed, and can be deleted, in Settings › Import formats; a format cannot be edited, so a wrong one is deleted and the columns shown again. Njord only reads the file: nothing from a file or a format is ever run as code, and nothing leaves your computer.
+- **Whose statement is this?** Some files do not say which bank account they are from: a Revolut statement (it says only "Revolut GBP"), a Yonder CSV, or a CSV with no account column or with one that says only something like "Current" or shows the last four digits. In a household of more than one person, Njord does not give such a file to an account just because it is the only one possible, shares that wording, or received such files before. It asks, once for each file (each currency of a Revolut statement is asked separately): pick one of the accounts offered, any other open account, or create a new one. When only one of the possible accounts has no payment later than the day the file begins, it is marked **Likely**, and still waits for you.
+- **Why it sometimes does not ask.** A statement opens where the last one closed. Njord chooses the account when the file's opening balance is not zero and equals the balance that one account had reached just before the file begins (from a balance recorded at most 45 days earlier), the account has had this kind of file before, and every payment it already holds on the days the file covers is in the file. It says so on the card and offers **Not this account?** before you import. If two accounts had reached the same balance, it asks. Files without balances, such as Yonder CSVs, are asked about every time. Adding the oldest month first, and importing it before adding the next, avoids most questions. A household of one person, files that carry a full account number and mortgage summaries are handled as before.
+- **Undo an import.** On an account's page, the Imports list shows what each file added, newest first. **Undo** (it asks "Undo this import?") removes that file's payments and balances in one step, and repeats how many before you confirm. The import stays in the list, marked undone, and the same file can be imported again. A file put in the wrong account is undone in one step: unless another file still in that account names the same bank account number, the number the file gave it goes too, so the file asks again which account it is. Njord does not move or change anything already stored: if a file is already in the wrong account, undo it from that account's Imports list and add the file again. Deleting a format does not remove payments already imported with it.
+
+A CSV may be at most 2 MB, 20,000 rows and 200 columns, and one drop at most 100 files. PDFs from banks other than those listed under Statement import cannot be read yet.
+
 ## What it does
 
 - **Overview.** Net worth and its change since last month and over 12 months, where last month's money went, each person's share, what is coming up in the bills account, how far the month close has got, spending against a usual month, and the biggest accounts. Household or one person at a time (their own accounts plus their share of joint ones); joint accounts are counted once and the views are tested to add up exactly.
 - **Money flow.** A Sankey diagram of where a month's (or a year's) money came from and went, with a drill-down from all money to a group, a category, a payee and its payments. Every level has its own address, works from the keyboard, compares each figure with a usual month, and lets you fix a payment's category in place.
 - **Accounts.** Ready money, long term and owed, with what the wealth is made of and what needs a look; one page per account with its activity, balances, details, and a repayment or holdings tab where it applies.
-- **Statement import.** Barclays (CSV and monthly statement PDF), Revolut (statement PDF, GBP and USD), Yonder card (CSV), and Barclays- and Lloyds-style mortgage summary PDFs. Every import shows a preview first, is idempotent (re-importing changes nothing), keeps the file hash and parser version, and checks each statement against its own printed balances.
+- **Statement import.** Barclays (CSV and monthly statement PDF), Revolut (statement PDF, GBP and USD), Yonder card (CSV), Barclays- and Lloyds-style mortgage summary PDFs, and the CSV from any other bank once you have shown Njord its columns (see [Importing statements](#importing-statements)). Every import shows a preview first, is idempotent (re-importing changes nothing), keeps the file hash and parser version, and checks each statement against its own printed balances.
 - **Inbox: close the month.** One guided flow: drop any number of PDFs and CSVs (Njord recognises each one), check what each would add, type the balances no file gives you, then see the month in one line and close it.
 - **Spending and categories.** Typical month, monthly in and out, ranked categories and payees, remembered category rules per payee, transfers between your own accounts left out.
 - **Cash plan.** Finds recurring bills and incomes in your current accounts and tells you how much to move between accounts, and by when, to cover what is coming.
@@ -48,7 +60,7 @@ docker compose logs njord     # the one-time setup code for your first visit
 Open http://localhost:8090 and follow the four steps: the setup code, the people in your household (any number), your sign-in, and the reporting currency. Everyone else's sign-ins are given later in Settings > Household and people.
 
 - **Your data** lives in the `njord-data` volume: it survives `docker compose down` and rebuilds; `docker compose down -v` deletes it.
-- **First run:** while nobody can sign in, Njord prints a one-time setup code in its log; it works once and only until setup is done. Prefer the terminal? `docker compose run --rm njord create-user --username you --member "Your name"` makes a sign-in instead. The reporting currency is chosen once, at setup (`NJORD_REPORTING_CURRENCY` is only its default).
+- **First run:** while nobody can sign in, Njord prints a one-time setup code in its log; it works once and only until setup is done. Prefer the terminal? `docker compose run --rm njord create-user --username you --member "Your name"` makes a sign-in instead. The general currency is chosen at setup (`NJORD_REPORTING_CURRENCY` is only its default) and can be changed later in Settings.
 - **Any command** runs the same way: `docker compose run --rm njord create-user …` for another person, `docker compose run --rm njord backup --out /data/backups/njord.njordbak`, then `docker compose cp njord:/data/backups ./backups` to take the backup off the container.
 - **Settings** go in a `.env` beside `compose.yaml`: `NJORD_PORT` (default 8090), `NJORD_FX_AUTO_FETCH` (off by default), `NJORD_REPORTING_CURRENCY`.
 - **Update:** `git pull && docker compose up -d --build`.
@@ -57,22 +69,45 @@ The container runs as an unprivileged user with a read-only filesystem, no Linux
 
 ### Open it from other devices at home
 
-One computer runs Njord; phones and laptops on the same Wi-Fi open it in their browser. `compose.home.yaml` puts [Caddy](https://caddyserver.com/) in front of Njord with HTTPS from its own local certificate authority, so passwords, the session and your figures are encrypted on the network. Njord itself is then reachable only through Caddy.
+One computer runs Njord; phones and laptops on the same Wi-Fi open it in their browser over HTTPS, so passwords, the session and your figures are encrypted on the network. `compose.home.yaml` puts [Caddy](https://caddyserver.com/) in front of Njord, which is then reachable only through Caddy. The settings go in `.env` beside `compose.yaml` (Git ignores it).
 
-```bash
-# NJORD_HOST: this computer's address on your network, e.g. 192.168.1.20 or my-mac.local
-NJORD_HOST=192.168.1.20 docker compose -f compose.yaml -f compose.home.yaml up -d
-```
+**With a name you own (recommended): no warning and nothing to install on any device.** You need a domain whose DNS is at Cloudflare (the free plan is enough).
 
-To use it every time, put `NJORD_HOST=192.168.1.20` and `COMPOSE_FILE=compose.yaml:compose.home.yaml` in `.env` and run `docker compose up -d`. Then open `https://192.168.1.20` on any device at home.
+1. In Cloudflare, add a DNS record: type `A`, name `njord` (for `njord.example.com`), content this computer's address on your network (on a Mac: `ipconfig getifaddr en0`), proxy status **DNS only** (grey cloud). Give the computer a fixed address on your router (a DHCP reservation) so the record stays right.
+2. Create an API token: My Profile › API Tokens › Create Token › "Edit zone DNS", with Zone Resources set to that one domain.
+3. Put this in `.env`:
+   ```bash
+   COMPOSE_FILE=compose.yaml:compose.home.yaml
+   NJORD_HOST=njord.example.com
+   NJORD_TLS=cloudflare
+   CLOUDFLARE_API_TOKEN=the-token
+   ```
+4. With Docker Desktop (macOS, Windows), turn on Settings › Advanced › "Allow privileged port mapping" once (it asks for your password). Without it, ports 80 and 443 answer only on this computer.
+5. Run `docker compose up -d --build`, then open `https://njord.example.com` on any device at home, this computer included. The first start takes a minute while Caddy gets the certificate (`docker compose logs caddy` says "certificate obtained successfully").
 
-**Trust the certificate once per device.** Browsers warn about it until each device trusts Njord's local authority. Copy it out with `docker compose cp caddy:/data/caddy/pki/authorities/local/root.crt ./njord-home-ca.crt`, then install `njord-home-ca.crt`: on macOS in Keychain Access (set it to Always Trust); on iPhone or iPad open the file, install the profile in Settings, then turn it on in Settings > General > About > Certificate Trust Settings; on Android in Settings > Security > Encryption and credentials > Install a certificate > CA certificate; on Windows double-click it and install it in "Trusted Root Certification Authorities". The authority lives in the `caddy-data` volume and lasts ten years; keep the volume, or every device has to trust a new one.
+What it costs: Caddy gets the certificate from Let's Encrypt and renews it about every 60 days, proving the name by writing a TXT record through Cloudflare's API. Only the name travels, never your figures. The name appears in public certificate-transparency logs, and the `A` record publishes a private address that is useless outside your home. Keep `.env` private: the token can change that domain's DNS. If the name does not resolve at home, your router may block private addresses in DNS answers ("DNS rebinding protection"): allow the domain there.
+
+**Without a domain: a local certificate.** Put `COMPOSE_FILE=compose.yaml:compose.home.yaml` and `NJORD_HOST=` this computer's address (e.g. `192.168.1.20`, which is only an example) in `.env`, leave `NJORD_TLS` out (it defaults to `internal`), turn on Docker Desktop's privileged port mapping as in step 4 above, and run `docker compose up -d --build`. Browsers warn about this certificate until each device trusts Caddy's local authority once. Unlike the desktop app's, Caddy's authority is not limited to home addresses, so prefer a name you own. Copy it out with `docker compose cp caddy:/data/caddy/pki/authorities/local/root.crt ./njord-home-ca.crt`, then install `njord-home-ca.crt`: on macOS in Keychain Access (set it to Always Trust); on iPhone or iPad open the file, install the profile in Settings, then turn it on in Settings > General > About > Certificate Trust Settings; on Android in Settings > Security > Encryption and credentials > Install a certificate > CA certificate; on Windows double-click it and install it in "Trusted Root Certification Authorities". The authority lives in the `caddy-data` volume and lasts ten years; keep the volume, or every device has to trust a new one.
 
 Good to know:
-- Give the computer a fixed address on your router (a DHCP reservation), or use its `.local` name, so the address in `NJORD_HOST` keeps working.
 - The setup code still guards the first run: someone on the Wi-Fi cannot claim Njord without the code from this computer's terminal.
-- Ports 80 and 443 are published on every network interface (`NJORD_HOME_BIND` narrows it to one address, `NJORD_HTTPS_PORT` and `NJORD_HTTP_PORT` move them). Do not forward them on your router: this is for your home network, not the internet.
+- Ports 80 and 443 are published on every network interface (`NJORD_HTTPS_PORT` and `NJORD_HTTP_PORT` move them). Do not forward them on your router: this is for your home network, not the internet.
+- On a laptop, set `NJORD_HOME_BIND` to its home address (the one in the DNS record): the ports are then published on that address only, so on any other network (a café, an office) nothing listens. A firewall rule in front of the domain cannot do this, because the traffic never leaves your network, and behind Docker Desktop Njord cannot filter by device address either (every device arrives from Docker's own gateway).
 - With Docker Desktop (macOS, Windows) every device may appear to Njord with the same address, so the sign-in limits count them together.
+- If other devices cannot connect, check Docker Desktop's "Allow privileged port mapping" first: without it Docker accepts ports 80 and 443 only from this computer and turns everyone else away (its log says "rejected connection … on fallback listener for loopback"). After turning it on, run `docker compose up -d --force-recreate caddy`. On macOS, Docker also needs System Settings › Privacy & Security › Local Network.
+- `https://localhost` works on this computer too, with a local certificate, unless `NJORD_HOME_BIND` limits the ports to the home address.
+
+## The desktop app (in progress)
+
+Njord is becoming an app for macOS and Windows: install it on one computer, set the household up in its window (no terminal, no setup code to find), and add the phones and computers at home. It is not published yet; build it from source on a Mac or a Windows PC (Git Bash):
+
+```bash
+scripts/desktop/build.sh   # macOS: Njord.app; Windows: the installer. Unsigned for now.
+```
+
+It carries its own Python 3.15 and the dashboard, runs Njord on this computer only (`127.0.0.1`), and keeps running in the menu bar or tray when its window is closed. Its data lives in `~/Library/Application Support/com.github.merk87.njord` (macOS) or `%APPDATA%\com.github.merk87.njord` (Windows). Exchange rates and share prices are fetched only when you ask, unless you switch that on in Settings › Exchange rates.
+
+**Phones and other devices** (Settings). Turn on sharing and Njord also listens with HTTPS on this computer's home address (port 8443), and only on the network where you turned it on: away from home (a laptop in a café) nothing listens. **Add a device** shows a QR code. The phone opens a page on the home network (port 8444, open for ten minutes) that installs Njord's own certificate once, with the steps for iPhone and iPad, Mac and Windows, then opens Njord, where each person signs in as usual. Android does not honour the limits on a certificate installed this way, so Android phones are not offered this step: they will use the Njord app, which is on its way. That certificate can only vouch for home addresses (`192.168.x.x`, `10.x.x.x`, `172.16-31.x.x` and `.local` names), never for another website. On macOS, allow Njord under Privacy & Security › Local Network when asked; on Windows, allow it on private networks. A household member who loses their password gets a new one from the app's sign-in screen, on that computer only.
 
 ## Requirements (to run it from source)
 
@@ -135,7 +170,7 @@ The server binds to `127.0.0.1`. Do not change that unless you have read [`secur
 
 A modular monolith: one FastAPI process, one SQLite database (WAL mode, foreign keys on), one React and TypeScript bundle served by the same process.
 
-- `apps/core`: Python backend. `accounts`, `ledger` (snapshots, FX), `imports` (CSV and PDF profiles), `reporting` (every number the dashboard shows), `mortgage`, `savings`, `forecast`, `planner`, `markets`, `security` (sessions, CSRF, headers, audit), SQLAlchemy 2 and Alembic migrations.
+- `apps/core`: Python backend. `accounts`, `ledger` (snapshots, FX), `imports` (CSV and PDF readers, stored CSV formats, undo), `reporting` (every number the dashboard shows), `mortgage`, `savings`, `forecast`, `planner`, `markets`, `security` (sessions, CSRF, headers, audit), SQLAlchemy 2 and Alembic migrations.
 - `apps/dashboard`: React, Vite and Tailwind. It only formats what `reporting` computes.
 - `scripts/`: run, check, secret-scan and example-data scripts. `security/`: threat model and hardening notes. `docs/`: architecture, decision records and the design system ([Corriente](docs/design/corriente.md)).
 
@@ -159,10 +194,11 @@ The full model and the audit findings are in [`security/THREAT_MODEL.md`](securi
 
 ### External services
 
-Both are optional. `NJORD_FX_AUTO_FETCH=false` stops the automatic fetch; then nothing is sent unless you press "Refresh prices" in Markets or "Fetch the history" after changing the general currency, or run `fetch-fx`. Type rates and prices by hand instead.
+All are optional. `NJORD_FX_AUTO_FETCH=false`, or Settings › Exchange rates › Only when I ask, stops the automatic fetch; then nothing is sent unless you press "Refresh prices" in Markets or "Fetch the history" after changing the general currency, or run `fetch-fx`. Type rates and prices by hand instead.
 
 1. **Frankfurter** (`api.frankfurter.dev`) republishes European Central Bank reference rates, with no key. Sent: a currency pair and a date range.
 2. **Yahoo Finance's unofficial chart endpoint** (`query1.finance.yahoo.com`) for daily share closing prices, with no key. Sent: a ticker and a date range. It is **not an official API**: it can change, break or be withdrawn without notice, and Yahoo's terms may restrict its use. `njord/markets/prices.py` is the only file that knows its shape, so it can be swapped for a keyed provider.
+3. **Let's Encrypt and Cloudflare's API**, only in the home-network mode with your own domain (`NJORD_TLS=cloudflare`). Caddy, not Njord, asks for the certificate and renews it about every 60 days. Sent: the name (e.g. `njord.example.com`) and a TXT record proving you own it.
 
 ## Development
 

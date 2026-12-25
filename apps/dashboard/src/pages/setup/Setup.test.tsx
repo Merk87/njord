@@ -64,6 +64,74 @@ describe('Setting Njord up', () => {
     expect(api.post).toHaveBeenLastCalledWith('/setup/check', { code: '7KQ4-M2XQ' })
   })
 
+  it('in the desktop app, takes the code from the computer itself and skips the code step', async () => {
+    window.__NJORD_HOST__ = { token: 'app-token' }
+    vi.mocked(api.get).mockImplementation(async (path: string) => {
+      if (path === '/host/setup-code') return { code: '7KQ4-M2XP' }
+      throw new Error(`unexpected ${path}`)
+    })
+    try {
+      const { onDone } = open()
+      expect(await screen.findByRole('heading', { name: 'Who shares the money?' })).toBeInTheDocument()
+      expect(screen.getByText('This computer set Njord up for you.')).toBeInTheDocument()
+      expect(screen.queryByLabelText('Setup code')).not.toBeInTheDocument()
+      await throughHousehold(['Priya'])
+      await userEvent.type(screen.getByLabelText('Password'), PASSWORD)
+      await userEvent.type(screen.getByLabelText('Type the password again'), PASSWORD)
+      await userEvent.click(screen.getByRole('button', { name: 'Create my sign-in' }))
+      await screen.findByRole('heading', { name: 'Finishing touches' })
+      await userEvent.click(screen.getByRole('button', { name: 'Finish setup' }))
+      await waitFor(() => expect(onDone).toHaveBeenCalled())
+      const setup = vi.mocked(api.post).mock.calls.find((c) => c[0] === '/setup')
+      expect(setup?.[1]).toMatchObject({ code: '7KQ4-M2XP' })
+    } finally {
+      delete window.__NJORD_HOST__
+    }
+  })
+
+  it('in the desktop app, asks whether phones at home may open Njord, and only this computer by default', async () => {
+    window.__NJORD_HOST__ = { token: 'app-token' }
+    vi.mocked(api.get).mockImplementation(async (path: string) => {
+      if (path === '/host/setup-code') return { code: '7KQ4-M2XP' }
+      throw new Error(`unexpected ${path}`)
+    })
+    vi.mocked(api.post).mockResolvedValue({ user, csrf_token: 'c' })
+    try {
+      const finish = async (choice?: string) => {
+        const { onDone } = open()
+        await screen.findByRole('heading', { name: 'Who shares the money?' })
+        await throughHousehold(['Priya'])
+        await userEvent.type(screen.getByLabelText('Password'), PASSWORD)
+        await userEvent.type(screen.getByLabelText('Type the password again'), PASSWORD)
+        await userEvent.click(screen.getByRole('button', { name: 'Create my sign-in' }))
+        await screen.findByRole('heading', { name: 'Finishing touches' })
+        const group = screen.getByRole('group', { name: 'Who can open Njord' })
+        expect(within(group).getByRole('button', { name: 'Only this computer' })).toHaveAttribute('aria-pressed', 'true')
+        if (choice) await userEvent.click(within(group).getByRole('button', { name: choice }))
+        await userEvent.click(screen.getByRole('button', { name: 'Finish setup' }))
+        await waitFor(() => expect(onDone).toHaveBeenCalled())
+        return onDone
+      }
+      // Without phones the next page is Start with your statements; with phones, Phones and other devices first.
+      expect((await finish()).mock.calls[0][1]).toBe('/start')
+      document.body.innerHTML = ''
+      expect((await finish('Phones at home too')).mock.calls[0][1]).toBe('/settings/devices?share=1')
+    } finally {
+      delete window.__NJORD_HOST__
+    }
+  })
+
+  it('outside the desktop app, does not ask about phones', async () => {
+    open()
+    await throughCode()
+    await throughHousehold(['Priya'])
+    await userEvent.type(screen.getByLabelText('Password'), PASSWORD)
+    await userEvent.type(screen.getByLabelText('Type the password again'), PASSWORD)
+    await userEvent.click(screen.getByRole('button', { name: 'Create my sign-in' }))
+    await screen.findByRole('heading', { name: 'Finishing touches' })
+    expect(screen.queryByRole('group', { name: 'Who can open Njord' })).not.toBeInTheDocument()
+  })
+
   it('takes any number of people, never an empty row, and shows how they will appear', async () => {
     open()
     await throughCode()
@@ -101,7 +169,7 @@ describe('Setting Njord up', () => {
     expect(screen.getByText('Njord cannot recover this password.')).toBeInTheDocument()
   })
 
-  it('finishes with the currency and signs you in; the demo is a link to the website', async () => {
+  it('setup without phones goes to /start: finishes with the currency and signs you in; the demo is a link to the website', async () => {
     const { onDone } = open()
     await throughCode()
     await throughHousehold()
@@ -114,7 +182,7 @@ describe('Setting Njord up', () => {
     expect(screen.getByRole('link', { name: 'Open the demo in a new tab' })).toHaveAttribute('target', '_blank')
     await userEvent.selectOptions(screen.getByLabelText('Reporting currency'), 'EUR')
     await userEvent.click(screen.getByRole('button', { name: 'Finish setup' }))
-    await waitFor(() => expect(onDone).toHaveBeenCalledWith(user))
+    await waitFor(() => expect(onDone).toHaveBeenCalledWith(user, '/start'))
     expect(api.post).toHaveBeenLastCalledWith('/setup', {
       code: '7kq4-m2xp',
       people: ['Priya', 'Tom', 'Ines'],

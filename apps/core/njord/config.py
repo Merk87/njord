@@ -29,6 +29,12 @@ class Settings(BaseSettings):
     max_upload_bytes: int = 64_000_000
     # Built dashboard (apps/dashboard/dist). When set, the API process also serves it (one origin).
     static_dir: Path | None = None
+    # Set only by the desktop app, which hands the same token to its own window: it proves a request
+    # comes from that window (with loopback) for the host-only routes (njord/api/routers/host.py).
+    host_token: str | None = None
+    # Print the first-run setup code in the server's output. Off in the desktop app: its window gets
+    # the code through /api/host/setup-code, and the output may end up in a log.
+    announce_setup_code: bool = True
 
     @field_validator("db_path")
     @classmethod

@@ -2,6 +2,7 @@ import { fireEvent, render, screen } from '@testing-library/react'
 import { AskBar } from './AskBar'
 import { Logo } from './Logo'
 import { MainNav, TabBar } from './nav'
+import { Button } from '.'
 import { SegmentedControl } from './SegmentedControl'
 
 test('segmented control marks the chosen option and reports changes', () => {
@@ -11,6 +12,21 @@ test('segmented control marks the chosen option and reports changes', () => {
   expect(screen.getByRole('button', { name: 'Month' })).toHaveAttribute('aria-pressed', 'true')
   fireEvent.click(screen.getByRole('button', { name: 'Year' }))
   expect(onChange).toHaveBeenCalledWith('Year')
+})
+
+test('segmented control can switch one option off', () => {
+  const onChange = vi.fn()
+  render(<SegmentedControl label="Whose" options={[{ value: 'shared', label: 'Shared', disabled: true }, 'Alex']} value="Alex" onChange={onChange} />)
+  expect(screen.getByRole('button', { name: 'Shared' })).toBeDisabled()
+  fireEvent.click(screen.getByRole('button', { name: 'Shared' }))
+  expect(onChange).not.toHaveBeenCalled()
+})
+
+test('the strong button is the ink one, a step below the accent', () => {
+  render(<Button variant="strong">Create this account</Button>)
+  const button = screen.getByRole('button', { name: 'Create this account' })
+  expect(button).toHaveClass('bg-ink', 'text-page')
+  expect(button).not.toHaveClass('bg-accent')
 })
 
 test('main nav marks the current page and shows counts and more', () => {

@@ -60,7 +60,8 @@ def start_session(db: Session, user: User, request: Request, response: Response)
         token,
         httponly=True,
         samesite="strict",
-        secure=settings.cookie_secure,
+        # Secure whenever the session starts over HTTPS (sharing at home), not only by setting.
+        secure=settings.cookie_secure or request.url.scheme == "https",
         max_age=settings.session_ttl_hours * 3600,
         path="/api",
     )

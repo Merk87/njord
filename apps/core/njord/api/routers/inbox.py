@@ -2,6 +2,8 @@ from fastapi import APIRouter, Depends, Form, UploadFile
 from sqlalchemy.orm import Session
 
 from njord.api.deps import AuthContext, csrf_protected, get_db
+from njord.api.routers.accounts import _out
+from njord.api.schemas import AccountOut
 from njord.imports import inbox
 from njord.imports import transactions as tx_import
 from njord.imports.snapshot_csv import ImportFormatError
@@ -29,21 +31,48 @@ def _read(files: list[UploadFile]) -> list[tuple[str, bytes]]:
 def preview(
     files: list[UploadFile],
     assignments: str = Form(default="{}"),
+    formats: str = Form(default="{}"),
     _: AuthContext = Depends(csrf_protected),
     db: Session = Depends(get_db),
 ):
-    return inbox.process(db, _read(files), inbox.parse_assignments(assignments), False, None)
+    return inbox.process(
+        db,
+        _read(files),
+        inbox.parse_assignments(assignments),
+        False,
+        None,
+        inbox.parse_formats(formats),
+    )
 
 
 @router.post("/commit")
 def commit(
     files: list[UploadFile],
     assignments: str = Form(default="{}"),
+    formats: str = Form(default="{}"),
+    skip: str = Form(default="[]"),
     ctx: AuthContext = Depends(csrf_protected),
     db: Session = Depends(get_db),
 ):
     result = inbox.process(
-        db, _read(files), inbox.parse_assignments(assignments), True, ctx.user.id
+        db,
+        _read(files),
+        inbox.parse_assignments(assignments),
+        True,
+        ctx.user.id,
+        inbox.parse_formats(formats),
+        inbox.parse_skip(skip),
     )
     db.commit()
     return result
+
+
+@router.post("/accounts", response_model=AccountOut, status_code=201)
+def create_account(
+    body: inbox.ProposalIn,
+    ctx: AuthContext = Depends(csrf_protected),
+    db: Session = Depends(get_db),
+):
+    account = inbox.create_from_proposal(db, body, ctx.user.id)
+    db.commit()
+    return _out(db, account)

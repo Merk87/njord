@@ -1,4 +1,4 @@
-import { Navigate, Route, Routes } from 'react-router'
+import { Navigate, Route, Routes, useNavigate } from 'react-router'
 import { useAuth } from './auth'
 import { AppShell } from './components/shell/AppShell'
 import { HouseholdProvider } from './lib/household'
@@ -15,15 +15,27 @@ import PlanPage from './pages/plan/PlanPage'
 import SettingsPage from './pages/settings/SettingsPage'
 import TransactionsPage from './pages/transactions/TransactionsPage'
 import SignedOut from './pages/setup/SignedOut'
+import StartPage from './pages/start/StartPage'
 
 // Every screen has an address. The addresses of the pages the redesign replaced redirect to the
 // screen that took their place, so old bookmarks still land somewhere sensible.
 export default function App() {
   const { state, signedIn } = useAuth()
+  const navigate = useNavigate()
   if (state.status === 'loading') {
     return <p className="grid min-h-screen place-items-center bg-page text-muted">Loading…</p>
   }
-  if (state.status === 'anon') return <SignedOut onSignedIn={signedIn} />
+  if (state.status === 'anon') {
+    // Setup can name where to go next (Phones and other devices, when phones were chosen).
+    return (
+      <SignedOut
+        onSignedIn={(user, next) => {
+          signedIn(user)
+          if (next) navigate(next)
+        }}
+      />
+    )
+  }
 
   return (
     <HouseholdProvider>
@@ -31,6 +43,7 @@ export default function App() {
         <Routes>
           <Route path="/" element={<Overview />} />
           <Route path="/flow" element={<MoneyFlow />} />
+          <Route path="/start" element={<StartPage />} />
           <Route path="/inbox" element={<CloseMonth />} />
           <Route path="/accounts" element={<Accounts />} />
           <Route path="/accounts/:id" element={<AccountDetail />} />

@@ -81,3 +81,53 @@ def start(
     thread = threading.Thread(target=loop, name="njord-fx", daemon=True)
     thread.start()
     return stop.set
+
+
+FETCH_KEY = "fetching.automatic"
+
+
+def automatic_fetching(s: Session, default: bool) -> bool:
+    """The household's choice in Settings, or the server's setting until someone chooses."""
+    from njord.models import AppMeta
+
+    row = s.get(AppMeta, FETCH_KEY)
+    return default if row is None else row.value == "1"
+
+
+def set_automatic_fetching(s: Session, on: bool) -> None:
+    from njord.models import AppMeta
+
+    s.merge(AppMeta(key=FETCH_KEY, value="1" if on else "0"))
+    s.flush()
+
+
+class AutoFetch:
+    """Starts and stops the background refresh at any time (the Settings switch), not only at
+    start-up."""
+
+    def __init__(
+        self,
+        engine: Engine,
+        reporting: Callable[[], str],
+        every_hours: int,
+        get: Getter,
+        market_get: MarketGetter,
+    ) -> None:
+        self._engine, self._reporting, self._every = engine, reporting, every_hours
+        self._get, self._market_get = get, market_get
+        self._stop: Callable[[], None] | None = None
+
+    @property
+    def running(self) -> bool:
+        return self._stop is not None
+
+    def start(self) -> None:
+        if self._stop is None:
+            self._stop = start(
+                self._engine, self._reporting(), self._every, self._get, self._market_get
+            )
+
+    def stop(self) -> None:
+        if self._stop is not None:
+            self._stop()
+            self._stop = None

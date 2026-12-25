@@ -9,8 +9,14 @@ Priority: P1 next, P2 soon, P3 later. This file lists what is not done or has kn
 - **P2** Spending report counts only transactions in the reporting currency (it says how many were left out).
 - **P2** Flows are monthly, quarterly or annual only; there is no weekly or four-weekly frequency. Forecast is household-only and contribution-based.
 - **P3** Overpayment option "lower the payment instead of shortening the term".
-- **P3** Importer builder: give it a sample PDF or CSV from any bank and it proposes a declarative profile (never executable code, because statements are untrusted input), with a live preview of the parsed rows and the statement's own balance check as proof. Needs a second real-world format family to justify the abstraction.
+- **Done** Importer builder for CSV: Njord reads any bank's CSV once a person confirms which column is which (stored as an import format, shown with the file's own running balance as proof). See the README, "Importing statements".
+- **P3** Importer builder for PDF: the same for a bank's PDF statement. Later, per bank, from a real sample; it needs its own declarative profile (never executable code, because statements are untrusted input) and a live preview with the statement's own balance check.
+- **P2** Some card exports give the balance owed as a negative number. "Card or loan" (`balance_owed`) mixes two things, what kind of account it is and which sign the balance column uses, so such a file's balances do not add up and none are recorded. Split them: the kind, and "the balance is negative when owed".
+- **P2** Undoing an older import removes the balances it recorded, including a day a later overlapping file also gave (common for consecutive PDF statements: one month's closing balance is the next month's opening one). That day's balance is gone until the later file is imported again.
+- **P2** An import undone from an account's Imports list stays "Imported" on the Inbox and Start pages until the page is reloaded, so adding that file again there is refused. Undoing it from the Start page or the Inbox works.
+- **P3** A saved import format cannot be edited: a wrong one is deleted and mapped again, and what it imported is undone from the account's imports list. A file mixing currencies, or whose column names are not in its first ten lines, is not read.
 - **P3** A "files due this month" reminder per account.
+- **P3** A statement that adds only balances (a month with no payments) is shown as "Nothing new" and not recorded, so after two such months in a row the next file asks whose it is. A Revolut statement with no payments at all says "That account does not appear in the file" instead of "Nothing new"; it is not imported either.
 
 ## Money and reporting
 - **P2** An account that is missing an exchange rate is never flagged stale.

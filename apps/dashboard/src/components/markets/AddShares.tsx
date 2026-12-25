@@ -132,7 +132,7 @@ export default function AddShares({ places, onAdded, onClose }: { places: { id: 
         {grant && (
           <>
             <Label text="Grant date"><Input type="date" value={f.grant_date} onChange={(e) => set({ grant_date: e.target.value })} /></Label>
-            <Label text="Grant price"><Input kind="quantity" value={f.grant_price} onChange={(e) => set({ grant_price: e.target.value })} placeholder="price at grant" /></Label>
+            <Label text="Grant price per share"><Input kind="quantity" value={f.grant_price} onChange={(e) => set({ grant_price: e.target.value })} placeholder="one share at grant" /></Label>
           </>
         )}
         {schedule && (

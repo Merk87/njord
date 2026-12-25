@@ -5,6 +5,13 @@
    Colour defaults are the light palette; ThemeProvider overwrites them from src/lib/palette.ts.
    Non-colour tokens mirror src/design-tokens.ts: keep the two in step. */
 @theme {
+  /* The activity bar: a short line sliding across while Njord works */
+  --animate-working: working 1.2s ease-in-out infinite;
+  @keyframes working {
+    from { transform: translateX(-100%); }
+    to { transform: translateX(300%); }
+  }
+
   /* Surfaces and text */
   --color-page: #f4f4f7;
   --color-surface: #ffffff;
@@ -12,6 +19,7 @@
   --color-line: #e2e2ea;
   --color-ink: #17171f;
   --color-muted: #5c5c6e;
+  --color-scrim: #0a0a1070;
   /* Accent and status */
   --color-accent: #5b3df5;
   --color-ok: #0f7a55;

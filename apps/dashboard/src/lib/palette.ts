@@ -13,6 +13,8 @@ export interface Palette {
   line: string
   ink: string
   muted: string
+  // The dimming layer behind sheets and dialogs. An 8-digit hex: the last pair is the opacity.
+  scrim: string
   // One accent for actions and selection; status colours only for status
   accent: string
   ok: string
@@ -37,6 +39,7 @@ export const palette: Record<Mode, Palette> = {
     line: '#e2e2ea',
     ink: '#17171f',
     muted: '#5c5c6e',
+    scrim: '#0a0a1070', // 44% of a near-black
     accent: '#5b3df5', // Electric violet
     ok: '#0f7a55',
     danger: '#c2361f',
@@ -56,6 +59,7 @@ export const palette: Record<Mode, Palette> = {
     line: '#2e2e3a',
     ink: '#ededf3',
     muted: '#a3a3b5',
+    scrim: '#000000a0', // 63% black: the page is already dark
     accent: '#9d8cff',
     ok: '#4fd1a0',
     danger: '#ff7d6b',

@@ -10,7 +10,7 @@ from njord.accounts.types import ACCOUNT_TYPES
 from njord.api.deps import AuthContext, auth, csrf_protected, get_db
 from njord.ledger.snapshots import ESTIMATE_SOURCE, MARKET_SOURCE, SnapshotConflict, add_snapshot
 from njord.models import Account, BalanceSnapshot, Institution
-from njord.money import parse_amount
+from njord.money import parse_typed_amount
 from njord.security.audit import record_audit
 
 router = APIRouter(prefix="/checkin", tags=["checkin"])
@@ -71,7 +71,7 @@ def submit(
         account = db.get(Account, entry.account_id)
         if account is None:
             raise AccountError("unknown account")
-        parsed.append((account.id, parse_amount(entry.amount, account.currency)))
+        parsed.append((account.id, parse_typed_amount(entry.amount, account.currency)))
     saved = unchanged = 0
     try:
         for account_id, amount in parsed:

@@ -10,7 +10,7 @@ import { StepBalances } from './StepBalances'
 import { StepMonth } from './StepMonth'
 import { StepAdd, StepCheck } from './StepStatements'
 import { loadStep, saveStep } from './store'
-import { addedBy, importLabel, plural, totals, useStatements } from './useStatements'
+import { addedBy, importLabel, plural, totals, useStatements, wasImported } from './useStatements'
 
 export const STEPS = ['1', '2', '3', '4'] as const
 const MONTH = /^\d{4}-(0[1-9]|1[0-2])$/
@@ -50,8 +50,8 @@ export default function CloseMonth() {
     )
   }
 
-  const added = s.committed ? addedBy(s.committed) : null
-  const found = totals(s.preview?.files ?? [])
+  const added = s.committed ? addedBy(s.committed, s.undone) : null
+  const found = totals((s.preview?.files ?? []).filter((f) => !wasImported(f)))
   const steps: Step[] = [
     {
       id: '1',
@@ -88,24 +88,33 @@ export default function CloseMonth() {
       {step === '1' && <StepAdd s={s} status={st} compact={compact} onImported={refresh} />}
       {step === '2' && (
         <>
-          <StepCheck s={s} status={st} />
-          {s.committed && added && (
+          <StepCheck
+            s={s}
+            status={st}
+            undone={s.undone}
+            onUndone={(id) => {
+              s.markUndone(id)
+              refresh() // the month's counts changed
+            }}
+          />
+          {s.committed && added && (added.transactions > 0 || added.balances > 0) && (
             <p role="status" className="mt-3 text-sm text-ok">
               {importLabel(added)} imported.
-            </p>
-          )}
-          {s.committed && payees > 0 && (
-            <p className="mt-3 text-sm text-ink">
-              {plural(payees, 'payee')} {payees === 1 ? 'needs' : 'need'} a category.{' '}
-              <RouterLink href="/transactions?needs=category" className="font-semibold text-accent hover:underline">
-                Name them
-              </RouterLink>
             </p>
           )}
         </>
       )}
       {step === '3' && <StepBalances month={month} monthEnd={monthEnd(month)} onSaved={refresh} />}
       {step === '4' && <StepMonth month={month} status={st} members={members} onClosed={refresh} />}
+      {/* Counted in the Inbox number, so every step says where they are */}
+      {payees > 0 && (
+        <p className="mt-3 text-sm text-ink">
+          {plural(payees, 'payee')} {payees === 1 ? 'needs' : 'need'} a category.{' '}
+          <RouterLink href="/transactions?needs=category" className="font-semibold text-accent hover:underline">
+            Name them
+          </RouterLink>
+        </p>
+      )}
     </>
   )
 

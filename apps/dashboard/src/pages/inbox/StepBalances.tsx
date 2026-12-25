@@ -1,6 +1,7 @@
+import clsx from 'clsx'
 import { useEffect, useMemo, useState, type FormEvent } from 'react'
 import { api, errorText } from '../../api/client'
-import { Badge, Button, Card, EmptyState, ErrorState, ErrorText, Input, SkeletonRows } from '../../components/ui'
+import { Badge, Button, Card, EmptyState, ErrorState, ErrorText, Input, ROW, RowTable, SkeletonRows } from '../../components/ui'
 import { isValidAmount } from '../../lib/amount'
 import { monthName } from '../../lib/dates'
 import { formatMinor, plainAmount } from '../../lib/money'
@@ -71,9 +72,11 @@ export function StepBalances({ month, monthEnd, onSaved }: { month: string; mont
         )}
         {missing.length > 0 && (
           <form onSubmit={submit} className="space-y-3">
-            <ul className="divide-y divide-line">
+            {/* The account and its last balance, then the field. The field is a cell, so a reason it
+                gives takes the whole width under the row. */}
+            <RowTable columns="grid-cols-[minmax(0,1fr)_10rem]" className="divide-y divide-line">
               {missing.map((r) => (
-                <li key={r.account_id} className="flex flex-wrap items-center justify-between gap-3 py-2.5">
+                <li key={r.account_id} className={clsx(ROW, 'items-center py-2.5')}>
                   <div className="min-w-0">
                     <p className="text-sm font-semibold text-ink">{r.name}</p>
                     <p className="text-small text-muted">{r.last_minor === null ? 'No balance yet' : `${lastMonth(r)} ${formatMinor(r.last_minor, r.currency)}`}</p>
@@ -90,7 +93,7 @@ export function StepBalances({ month, monthEnd, onSaved }: { month: string; mont
                   />
                 </li>
               ))}
-            </ul>
+            </RowTable>
             <p className="text-small text-muted">Blank rows are skipped. Debts are typed as what you owe.</p>
             {error && <ErrorText>{error}</ErrorText>}
             <div className="flex flex-wrap items-center justify-between gap-2">

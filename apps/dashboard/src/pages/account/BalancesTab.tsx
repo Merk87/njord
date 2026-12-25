@@ -1,7 +1,8 @@
+import clsx from 'clsx'
 import { useState, type FormEvent } from 'react'
 import { api, errorText } from '../../api/client'
 import ForeignCard from '../../components/markets/ForeignCard'
-import { Badge, Button, Card, ConfirmDelete, EmptyState, ErrorState, ErrorText, Input, Label, SkeletonRows } from '../../components/ui'
+import { Badge, Button, Card, ConfirmDelete, EmptyState, ErrorState, ErrorText, Input, Label, ROW, RowTable, SkeletonRows } from '../../components/ui'
 import { isValidAmount } from '../../lib/amount'
 import { now } from '../../lib/clock'
 import { isoDate, longDate } from '../../lib/dates'
@@ -10,6 +11,11 @@ import { useApi } from '../../lib/useApi'
 import { useQueryState } from '../../lib/useUrlState'
 import { useHousehold } from '../../lib/household'
 import type { Account, MarketsData, Snapshot } from '../../types'
+
+// Date, where the balance came from, the amount, Delete. In a narrow box the source sits under the
+// date. Delete is as wide as its widest row: while one row asks to confirm, the amounts all move.
+const RECORD_COLUMNS = 'grid-cols-[minmax(0,1fr)_auto_auto] @md:grid-cols-[7rem_minmax(0,1fr)_auto_auto]'
+const UNDER_THE_DATE = 'col-start-1 row-start-2 justify-self-start @md:col-start-auto @md:row-start-auto'
 
 const SOURCE: Record<string, string> = { manual: 'typed', import: 'import', statement: 'statement', estimate: 'estimate', market: 'market value', csv: 'import', seed: 'demo data' }
 export const sourceWord = (s: string) => SOURCE[s] ?? s
@@ -69,16 +75,20 @@ export function BalancesTab({ account, onChanged }: { account: Account; onChange
             {!list && !history.error && <SkeletonRows rows={6} />}
             {list && list.length === 0 && <EmptyState>No balances recorded yet. Record the first one here or close a month in the Inbox.</EmptyState>}
             {list && list.length > 0 && (
-              <ul className="divide-y divide-line">
+              <RowTable columns={RECORD_COLUMNS} className="divide-y divide-line">
                 {list.map((s) => (
-                  <li key={s.id} className="flex flex-wrap items-center gap-3 py-2 text-sm">
-                    <span className="w-28 text-ink">{longDate(s.as_of)}</span>
-                    <Badge>{sourceWord(s.source)}</Badge>
-                    <span className="figure ml-auto text-ink">{formatMinor(account.kind === 'liability' ? -s.amount_minor : s.amount_minor, s.currency)}</span>
-                    <ConfirmDelete label={`Delete the balance of ${longDate(s.as_of)}`} onConfirm={() => void remove(s.id)} />
+                  <li key={s.id} className={clsx(ROW, 'items-center gap-y-1 py-2 text-sm')}>
+                    <span className="text-ink">{longDate(s.as_of)}</span>
+                    <span className={UNDER_THE_DATE}>
+                      <Badge>{sourceWord(s.source)}</Badge>
+                    </span>
+                    <span className="figure text-right text-ink">{formatMinor(account.kind === 'liability' ? -s.amount_minor : s.amount_minor, s.currency)}</span>
+                    <span className="justify-self-end">
+                      <ConfirmDelete label={`Delete the balance of ${longDate(s.as_of)}`} onConfirm={() => void remove(s.id)} />
+                    </span>
                   </li>
                 ))}
-              </ul>
+              </RowTable>
             )}
           </div>
         </Card>

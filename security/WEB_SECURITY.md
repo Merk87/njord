@@ -17,6 +17,8 @@ GET routes never change state. The one deliberate exception is the audit note wr
 
 Generated from the routers by `apps/core/tests/test_csrf.py`, which reads the same list. Three state-changing routes have no CSRF token because no session exists yet: `POST /api/auth/login` (protected by the Origin check, JSON-only bodies and the rate limiter), and `POST /api/setup` and `POST /api/setup/check`, the first run. Setup also needs the one-time setup code the server prints in its own output while nobody can sign in (eight characters from 31, about 40 bits, compared in constant time; the check and the setup share a limit of 5 attempts per 5 minutes per address), and it closes for good once the first sign-in exists. `GET /api/setup` answers only whether setup is needed.
 
+The desktop app's own window is the other exception. Routes under `/api/host/` need no session and no CSRF token: they require the app's token in an `X-Njord-Host` header and a request from loopback (`host_only`), and answer 404 otherwise. A cross-site page cannot set that header without a CORS preflight, which Njord never allows, and the Origin check still applies. `apps/core/tests/test_host.py` checks that every route under that prefix depends on `host_only`. The pairing page for adding a device is a separate listener with GET routes only, plain HTML with no script and `Content-Security-Policy: default-src 'self'`.
+
 | Method | Path | `csrf_protected` | Body |
 |---|---|---|---|
 | POST | `/api/accounts` | yes | JSON or none |
@@ -40,10 +42,15 @@ Generated from the routers by `apps/core/tests/test_csrf.py`, which reads the sa
 | POST | `/api/fx-rates/fetch` | yes | JSON or none |
 | POST | `/api/goals` | yes | JSON or none |
 | DELETE | `/api/goals/{goal_id}` | yes | JSON or none |
+| POST | `/api/imports/formats` | yes | multipart upload (one CSV) and form fields |
+| POST | `/api/imports/formats/preview` | yes | multipart upload (one CSV) and form fields |
+| DELETE | `/api/imports/formats/{format_id}` | yes | JSON or none |
 | POST | `/api/imports/snapshots/commit` | yes | multipart upload |
 | POST | `/api/imports/snapshots/preview` | yes | multipart upload |
 | POST | `/api/imports/transactions/commit` | yes | multipart upload |
 | POST | `/api/imports/transactions/preview` | yes | multipart upload |
+| DELETE | `/api/imports/{batch_id}` | yes | JSON or none |
+| POST | `/api/inbox/accounts` | yes | JSON |
 | POST | `/api/inbox/commit` | yes | multipart upload |
 | POST | `/api/inbox/preview` | yes | multipart upload |
 | POST | `/api/institutions` | yes | JSON or none |
@@ -66,6 +73,7 @@ Generated from the routers by `apps/core/tests/test_csrf.py`, which reads the sa
 | PUT | `/api/planner/items` | yes | JSON or none |
 | POST | `/api/savings/{account_id}/terms` | yes | JSON or none |
 | PUT | `/api/settings/currency` | yes | JSON or none |
+| PUT | `/api/settings/fetching` | yes | JSON or none |
 | DELETE | `/api/savings/{account_id}/terms/{term_id}` | yes | JSON or none |
 | POST | `/api/snapshots` | yes | JSON or none |
 | DELETE | `/api/snapshots/{snapshot_id}` | yes | JSON or none |
@@ -73,6 +81,14 @@ Generated from the routers by `apps/core/tests/test_csrf.py`, which reads the sa
 | POST | `/api/users` | yes | JSON or none |
 | DELETE | `/api/users/{user_id}` | yes | JSON or none |
 | PUT | `/api/users/{user_id}/password` | yes | JSON or none |
+
+Importing any bank's CSV, the start page and undo add these:
+
+- `POST /api/imports/formats/preview` and `POST /api/imports/formats` take one CSV and two form fields, `mapping` (JSON text) and `bank`. The preview changes nothing; it is a POST because it carries a file. Both refuse a file over 2 MB (`MAX_BYTES`), with more than 20,000 data rows (`MAX_ROWS`) or more than 200 columns, with 422. A bank's name already saved for the same columns gives 409.
+- `POST /api/inbox/preview` and `/commit` gain a form field `formats` (JSON text: file name to saved format id), chosen when several banks' formats share a header. The upload limits are those of the Inbox: 2 MB per file, 60 MB together, at most 100 files, and the request-size middleware's 64 MB above all. A `formats` or `assignments` value that is not the expected JSON gives 422.
+- `POST /api/inbox/accounts` creates the account a file proposed. It takes JSON (name, type, currency, bank, bank reference and owners), no upload. A name already used at that bank, or a bank reference another account already holds, gives 409.
+- `DELETE /api/imports/{batch_id}` undoes one import: 404 for an unknown import, 409 when it was already undone.
+- Two reads need the session and change nothing: `GET /api/imports/formats` (the saved formats and where each was used) and `GET /api/accounts/{account_id}/imports` (an account's imports, newest first). They are covered by the "every API route has `auth`" test below.
 
 ### Tests (`apps/core/tests/test_csrf.py`)
 

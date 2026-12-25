@@ -93,6 +93,16 @@ class ImportBatch(Base):
     row_count: Mapped[int] = mapped_column(Integer, default=0)
     created_at: Mapped[datetime] = mapped_column(DateTime, default=utc_now)
     actor_user_id: Mapped[int | None] = mapped_column(Integer, nullable=True)
+    # The account the file was imported into (a file of several accounts leaves it empty), the
+    # name the file had, and when the import was undone: the batch outlives its rows for that.
+    account_id: Mapped[int | None] = mapped_column(ForeignKey("account.id"), nullable=True)
+    file_name: Mapped[str | None] = mapped_column(String(255), nullable=True)
+    undone_at: Mapped[datetime | None] = mapped_column(DateTime, nullable=True)
+    # The bank reference this import gave its account (its first file naming one), and the one
+    # its file named. Undoing an import that gave the reference takes it back once no standing
+    # import of the account names it, so a file put in the wrong account can go to the right one.
+    ref_set: Mapped[str | None] = mapped_column(String(100), nullable=True)
+    file_ref: Mapped[str | None] = mapped_column(String(100), nullable=True)
 
 
 class BalanceSnapshot(Base):
@@ -371,3 +381,24 @@ class MonthClose(Base):
     month: Mapped[str] = mapped_column(String(7), unique=True)  # YYYY-MM
     closed_at: Mapped[datetime] = mapped_column(DateTime, default=utc_now)
     closed_by: Mapped[int | None] = mapped_column(Integer, nullable=True)  # the user who closed it
+
+
+class ImportFormat(Base):
+    """How one bank's CSV is read: its header and which column means what. Confirmed once by a
+    person, then applied to every later file with the same header. Holds no statement data."""
+
+    __tablename__ = "import_format"
+    __table_args__ = (
+        UniqueConstraint("bank", "header_key"),
+        Index("ix_import_format_header_key", "header_key"),
+        # Import batches name the format that read them by id ("tx_format:<id>/1"), so a deleted
+        # format's id is never given to another bank's.
+        {"sqlite_autoincrement": True},
+    )
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    bank: Mapped[str] = mapped_column(String(120))
+    header_key: Mapped[str] = mapped_column(String(64))
+    header: Mapped[str] = mapped_column(Text)  # JSON: the header cells as written
+    mapping: Mapped[str] = mapped_column(Text)  # JSON: a validated `Mapping`
+    created_at: Mapped[datetime] = mapped_column(DateTime, default=utc_now)
+    created_by: Mapped[int | None] = mapped_column(Integer, nullable=True)

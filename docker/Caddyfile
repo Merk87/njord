@@ -1,13 +1,40 @@
-# Njord on the home network: HTTPS with a certificate from Caddy's own local authority, so
-# passwords, the session and your figures are encrypted on the Wi-Fi. NJORD_HOST is this computer's
-# address on the network (an IP such as 192.168.1.20, or a name such as my-mac.local).
+# Njord on the home network: HTTPS, so passwords, the session and your figures are encrypted on
+# the Wi-Fi. NJORD_HOST is the address devices at home open:
+#   - a name you own (njord.example.com) with NJORD_TLS=cloudflare: a real Let's Encrypt
+#     certificate, proved through Cloudflare's DNS. No warning and nothing to install anywhere.
+#   - this computer's IP or .local name with NJORD_TLS=internal (the default): a certificate from
+#     Caddy's own local authority, which each device has to trust once.
 {
 	admin off
 	skip_install_trust
+	# A browser opening https://<an IP> sends no server name, and behind Docker's port
+	# forwarding Caddy cannot match the address either: use NJORD_HOST's certificate then.
+	default_sni {$NJORD_HOST}
+}
+
+(tls-internal) {
+	tls internal
+}
+
+(tls-cloudflare) {
+	tls {
+		dns cloudflare {env.CLOUDFLARE_API_TOKEN}
+	}
+}
+
+(njord) {
+	header -Server
+	reverse_proxy njord:8090
 }
 
 {$NJORD_HOST} {
+	import tls-{$NJORD_TLS:internal}
+	import njord
+}
+
+# On the computer that runs Njord, https://localhost always works too, with a local certificate
+# (useful while Docker Desktop's privileged port mapping is still off).
+localhost {
 	tls internal
-	header -Server
-	reverse_proxy njord:8090
+	import njord
 }
