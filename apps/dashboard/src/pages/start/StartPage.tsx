@@ -57,15 +57,17 @@ export default function StartPage() {
   const s = useStatements(month, reloadClose)
   const [asking, setAsking] = useState<{ t: InboxTarget; file: string } | null>(null)
 
-  const done = s.committed !== null
-  const shown = (done ? s.committed : s.preview)?.files ?? []
-  const cards = cardsOf(shown, s.picked, s.undone)
+  const shown = s.preview?.files ?? []
+  const cards = cardsOf(shown, s.picked, s.undone, s.unread)
   const counts = tally(cards)
+  // An import was run and nothing added since is waiting to be answered or imported.
+  const done = s.committed !== null && s.pickedFiles.length === 0 && counts.needYou === 0
   const reading = s.busy ? s.files.filter((f) => !shown.some((p) => p.name === f.name)).map((f) => f.name) : []
   const added = s.committed ? addedBy(s.committed, s.undone) : null
   const accountsIn = [...new Set(cards.filter((c) => c.state === 'imported').map((c) => c.entry.target?.account_name).filter((n): n is string => !!n))]
   const held = s.files.length
-  const canImport = !done && s.preview !== null && counts.needYou === 0 && s.pickedFiles.length > 0 && !s.busy
+  // After an import, a file that was left waiting can still be answered and imported.
+  const canImport = s.preview !== null && counts.needYou === 0 && s.pickedFiles.length > 0 && !s.busy
 
   const skip = (
     <RouterLink href="/" className={SKIP}>
@@ -121,12 +123,13 @@ export default function StartPage() {
     pick: s.pick,
     chooseBank: s.chooseBank,
     reread: s.reread,
+    keep: s.keepShown,
     created: () => {},
     undo: (t: InboxTarget, file: string) => setAsking({ t, file }),
   }
 
   let stand: ReactNode = null
-  if (s.preview && !done) {
+  if (s.preview) {
     if (counts.needYou > 0) {
       stand = (
         <p role="status" className="text-sm text-ink">
@@ -134,7 +137,7 @@ export default function StartPage() {
           {counts.leftOut > 0 && ' Files Njord cannot read are left out.'}
         </p>
       )
-    } else if (!canImport && !s.busy) {
+    } else if (!done && !canImport && !s.busy) {
       stand = <p className="text-sm text-muted">Nothing here can be imported yet. Add a statement, or look at the files left out.</p>
     }
   }
@@ -164,6 +167,7 @@ export default function StartPage() {
               <DropZone
                 onFiles={s.add}
                 busy={s.busy}
+                disabled={s.importing}
                 compact={compact}
                 tone={done ? 'quiet' : 'accent'}
                 title={held > 0 ? 'Add more statements' : compact ? 'Add every statement you have' : 'Drop every statement you have'}
@@ -185,7 +189,9 @@ export default function StartPage() {
                             : plural(held, 'file')}
                     </span>
                   </h2>
-                  <FileCardList cards={cards} reading={reading} files={s.files} variant="start" actions={actions} />
+                  <fieldset disabled={s.importing} className="min-w-0">
+                    <FileCardList cards={cards} reading={reading} files={s.files} variant="start" actions={actions} waiting={{ unread: s.unread, busy: s.busy }} />
+                  </fieldset>
                   {done && added && (added.transactions > 0 || added.balances > 0) && (
                     <p role="status" className="text-sm text-ink">
                       {importLabel(added)} added{accountsIn.length > 0 && ` to ${accountsIn.length > 1 ? `${accountsIn.slice(0, -1).join(', ')} and ${accountsIn[accountsIn.length - 1]}` : accountsIn[0]}`}.

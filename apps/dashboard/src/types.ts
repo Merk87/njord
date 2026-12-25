@@ -183,7 +183,8 @@ export interface InboxProposal { institution: string; type: string; currency: st
 export interface InboxTarget {
   key: string; kind: string; file_account: string | null; account_id: number | null; account_name: string | null
   proposal?: InboxProposal | null; suggested_account_id?: number | null
-  matched_by?: 'format' | null // 'format': the account came from where this bank's files went before, not from the file or an answer
+  matched_by?: 'format' | 'balance' | null // 'format': the account came from where this bank's files went before; 'balance': from the balance it had reached. Neither is from the file or an answer
+  possible_account_ids?: number[] // with no account_id and no error: the accounts to ask between
   // every active account, the bank's first, with who owns it and its last four digits
   choices: { id: number; name: string; institution?: string; owners?: number[]; last4?: string | null }[]
   summary: {

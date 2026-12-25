@@ -95,6 +95,42 @@ export function NewAccount({ t, file, onAssign, onCreated, strong, current }: { 
   )
 }
 
+// The file could be more than one account: one button for each, the likely one first and marked,
+// then a new account or any other. Nothing is chosen until the person does it. The demo only asks.
+export function WhoseStatement({ t, file, onAssign, onCreated }: { t: InboxTarget; file: string; onAssign: (t: InboxTarget, id: number) => void; onCreated: () => void }) {
+  const { members } = useHousehold()
+  if (isDemo()) return null
+  const likely = t.suggested_account_id ?? null
+  const possible = (t.possible_account_ids ?? [])
+    .flatMap((id) => t.choices.filter((c) => c.id === id))
+    .sort((a, b) => Number(b.id === likely) - Number(a.id === likely))
+  // The buttons above are the suggestion: the list below starts empty, with no "Use" of its own.
+  const rest = { ...t, suggested_account_id: null }
+  return (
+    <div className="min-w-0">
+      <div className="mt-3 flex flex-wrap items-center gap-2">
+        {possible.map((c) => {
+          const owners = (c.owners ?? []).flatMap((id) => members.filter((m) => m.id === id).map((m) => m.name))
+          return (
+            <Button key={c.id} variant={c.id === likely ? 'strong' : 'ghost'} className="max-w-full flex-wrap gap-x-2 text-left wrap-anywhere" onClick={() => onAssign(t, c.id)}>
+              <span>Use {c.name}</span>
+              {owners.length > 0 && <span className="font-normal">{owners.join(' and ')}</span>}
+              {c.id === likely && <span className="rounded-full border px-2 text-label">Likely</span>}
+            </Button>
+          )
+        })}
+      </div>
+      {t.proposal ? (
+        <NewAccount t={rest} file={file} onAssign={onAssign} onCreated={onCreated} />
+      ) : (
+        <div className="mt-3 flex flex-wrap items-center gap-2">
+          <AccountChoice t={rest} file={file} onAssign={onAssign} />
+        </div>
+      )}
+    </div>
+  )
+}
+
 // A CSV Njord has not seen: show it the columns once. When more than one bank's columns fit, ask
 // which bank it is first (or, if it is none of them, show the columns).
 export function UnknownCsv({
@@ -144,14 +180,19 @@ export function UnknownCsv({
   )
 }
 
-// A ready card whose account Njord took from where this bank's files went before: the person may
-// say it is another account. The card stays ready; answering assigns, and the line and control go.
+// An account Njord chose by itself, from the balance it had reached or from where this bank's files
+// went before: it says which, and the person may say it is another account. Answering assigns, and
+// the line and control go.
 export function NotThisAccount({ t, file, onAssign, onCreated }: { t: InboxTarget; file: string; onAssign: (t: InboxTarget, id: number) => void; onCreated: () => void }) {
   const [open, setOpen] = useState(false)
   const bank = t.summary.read_as
   return (
     <div className="mt-1">
-      <p className="text-small text-muted">{`Njord chose this because ${bank ? `${bank}’s` : 'this bank’s'} files have gone there before.`}</p>
+      <p className="text-small text-muted">
+        {t.matched_by === 'balance'
+          ? 'Njord chose this because the file starts at the balance this account had reached.'
+          : `Njord chose this because ${bank ? `${bank}’s` : 'this bank’s'} files have gone there before.`}
+      </p>
       {open ? (
         <div className="mt-2 flex flex-wrap items-center gap-2">
           {t.proposal ? (
@@ -165,6 +206,25 @@ export function NotThisAccount({ t, file, onAssign, onCreated }: { t: InboxTarge
           Not this account?
         </button>
       )}
+    </div>
+  )
+}
+
+// Another account was asked for and the file could not be read with it. Nothing of this file is
+// imported until that read succeeds or the person goes back to what is on screen.
+export function Unread({ t, chosen, busy, onRetry, onKeep }: { t: InboxTarget; chosen: number; busy: boolean; onRetry: () => void; onKeep: () => void }) {
+  const name = t.choices.find((c) => c.id === chosen)?.name ?? 'the account you chose'
+  return (
+    <div className="mt-1 min-w-0">
+      <p className="text-small text-warn">{`Njord could not read this file again with ${name}, so it will not be imported yet.`}</p>
+      <div className="mt-2 flex flex-wrap items-center gap-2">
+        <Button variant="ghost" disabled={busy} onClick={onRetry}>
+          Try again
+        </Button>
+        <Button variant="ghost" disabled={busy} onClick={onKeep}>
+          {t.account_name ? `Keep ${t.account_name}` : 'Choose again'}
+        </Button>
+      </div>
     </div>
   )
 }

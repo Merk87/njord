@@ -1,3 +1,4 @@
+import { useSyncExternalStore } from 'react'
 import type { InboxResult } from '../../types'
 
 // What a month close keeps while you leave it and come back ("Save and finish later").
@@ -10,15 +11,53 @@ export interface StatementsState {
   formats: Record<string, number> // the bank chosen for a file whose header several formats share
   preview: InboxResult | null
   picked: string[]
-  committed: InboxResult | null
+  unticked: string[] // files the person unticked: the default never ticks them again
+  unread: Record<string, number> // answers, by target, that no read has succeeded with yet
+  committed: InboxResult | null // what has been imported, kept while its files are held
   undone: number[] // batch ids undone from the Inbox since the commit
 }
 
+// What a read was asked to use.
+export type Read = Pick<StatementsState, 'files' | 'assign' | 'formats' | 'picked' | 'unticked'>
+// What is under way for a month. It outlives the screen that started it, so a screen that comes
+// back sees it, and signing out drops it, so that what answers afterwards is ignored.
+export interface Activity {
+  reading: Read | null // the newest read still out
+  importing: object | null // the import still out
+  error: string | null
+}
+
 const memory = new Map<string, StatementsState>()
-export const emptyStatements = (): StatementsState => ({ files: [], assign: {}, formats: {}, preview: null, picked: [], committed: null, undone: [] })
-export const loadStatements = (month: string) => memory.get(month) ?? emptyStatements()
-export const saveStatements = (month: string, state: StatementsState) => memory.set(month, state)
-export const forgetStatements = () => memory.clear()
+const activity = new Map<string, Activity>()
+const listeners = new Set<() => void>()
+const changed = () => listeners.forEach((l) => l())
+const NOTHING: StatementsState = { files: [], assign: {}, formats: {}, preview: null, picked: [], unticked: [], unread: {}, committed: null, undone: [] }
+const IDLE: Activity = { reading: null, importing: null, error: null }
+
+export const loadStatements = (month: string) => memory.get(month) ?? NOTHING
+export const saveStatements = (month: string, state: StatementsState) => {
+  memory.set(month, state)
+  changed()
+}
+export const loadActivity = (month: string) => activity.get(month) ?? IDLE
+export const saveActivity = (month: string, next: Partial<Activity>) => {
+  activity.set(month, { ...loadActivity(month), ...next })
+  changed()
+}
+export const forgetStatements = () => {
+  memory.clear()
+  activity.clear()
+  changed()
+}
+
+const subscribe = (listener: () => void) => {
+  listeners.add(listener)
+  return () => {
+    listeners.delete(listener)
+  }
+}
+export const useStored = (month: string) => useSyncExternalStore(subscribe, () => loadStatements(month))
+export const useActivity = (month: string) => useSyncExternalStore(subscribe, () => loadActivity(month))
 
 const PREFIX = 'njord-close-'
 const key = (month: string, what: string) => `${PREFIX}${month}-${what}`

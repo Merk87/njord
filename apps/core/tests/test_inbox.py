@@ -2,6 +2,10 @@ import json
 
 from api_helpers import audit_actions, make_account
 from pdf_helpers import make_pdf, revolut_pdf, statement_pdf
+from sqlalchemy import delete
+
+from njord.db import session_scope
+from njord.models import HouseholdMember, User
 
 STATEMENT_ROWS = [
     ("06 Feb", "Start balance", "", "", "1,000.00"),
@@ -67,6 +71,14 @@ def target(body, name):
     return next(t for f in body["files"] if f["name"] == name for t in f["targets"])
 
 
+def one_person(app):
+    """Make it a household of one (Alex), where today's shortcuts still choose an account."""
+    with session_scope(app.state.engine) as s:
+        sam = s.query(User).filter_by(username="sam").one().member_id
+        s.execute(delete(User).where(User.member_id == sam))
+        s.execute(delete(HouseholdMember).where(HouseholdMember.id == sam))
+
+
 def test_a_barclays_statement_for_an_unknown_account_asks_which_one(client):
     a = make_account(client, "Barclays Pay", "current")
     make_account(client, "Monzo", "current")
@@ -88,7 +100,8 @@ def test_an_assignment_imports_it_and_the_next_file_finds_its_account_alone(clie
     assert again["account_id"] == a["id"] and again["summary"]["duplicate"] == 1
 
 
-def test_a_revolut_statement_is_split_by_currency_onto_the_matching_accounts(client):
+def test_a_revolut_statement_is_split_by_currency_onto_the_matching_accounts(app, client):
+    one_person(app)
     gbp = make_account(client, "Revolut GBP", "current")
     usd = make_account(client, "Revolut USD", "current", currency="USD")
     body = post(client, "preview", [("rev.pdf", REVOLUT)]).json()
@@ -116,7 +129,8 @@ def test_a_mortgage_summary_imported_from_the_inbox_is_audited_like_one_from_its
     assert "mortgage.import" in audit_actions(app)
 
 
-def test_a_yonder_csv_goes_to_the_yonder_card_and_a_barclays_csv_to_its_account(client):
+def test_a_yonder_csv_goes_to_the_yonder_card_and_a_barclays_csv_to_its_account(app, client):
+    one_person(app)
     card = make_account(client, "Yonder card", "credit_card")
     pay = make_account(client, "Barclays Pay", "current")
     body = post(
@@ -138,7 +152,10 @@ def test_a_yonder_csv_goes_to_the_yonder_card_and_a_barclays_csv_to_its_account(
 def test_one_bad_file_does_not_stop_the_others(client):
     card = make_account(client, "Yonder card", "credit_card")
     body = post(
-        client, "commit", [("broken.pdf", b"%PDF-1.4 nonsense"), ("y.csv", YONDER.encode())]
+        client,
+        "commit",
+        [("broken.pdf", b"%PDF-1.4 nonsense"), ("y.csv", YONDER.encode())],
+        {"y.csv::": card["id"]},
     ).json()
     bad = next(f for f in body["files"] if f["name"] == "broken.pdf")
     assert bad["error"] and bad["targets"] == []
@@ -199,8 +216,10 @@ def test_a_statement_whose_rows_do_not_add_up_says_so(client):
 
 
 def test_a_csv_export_has_no_statement_figures(client):
-    make_account(client, "Yonder card", "credit_card")
-    s = target(post(client, "preview", [("y.csv", YONDER.encode())]).json(), "y.csv")["summary"]
+    card = make_account(client, "Yonder card", "credit_card")
+    answer = {"y.csv::": card["id"]}
+    body = post(client, "preview", [("y.csv", YONDER.encode())], answer).json()
+    s = target(body, "y.csv")["summary"]
     assert s["new"] == 1
     assert [s[k] for k in ("period_start", "period_end", "end_minor", "currency", "matches")] == [
         None

@@ -6,7 +6,7 @@ import type { InboxFile, InboxProposal, InboxTarget } from '../../types'
 // What a file card says, worked out from what the server found. The same cards are the start
 // page's and the Inbox's step 1; this is the one place that decides which state a file is in.
 
-export type CardState = 'reading' | 'ready' | 'review' | 'new-account' | 'pick-account' | 'unknown-csv' | 'which-bank' | 'left-out' | 'imported' | 'undone'
+export type CardState = 'reading' | 'ready' | 'review' | 'unread' | 'whose' | 'new-account' | 'pick-account' | 'unknown-csv' | 'which-bank' | 'left-out' | 'imported' | 'undone'
 
 // One card per account a file holds (a file with an error or no account has one card of its own).
 export interface CardEntry {
@@ -25,7 +25,20 @@ export function entriesOf(files: InboxFile[]): CardEntry[] {
   )
 }
 
-export function stateOf({ file, target }: CardEntry, picked: string[], undone: number[]): CardState {
+// A part that could be more than one account: Njord asks, and its file waits for the answer.
+export const asksWhose = (t: InboxTarget) => !t.error && t.account_id === null && (t.possible_account_ids?.length ?? 0) > 0
+
+// A file with several parts names each one in the file's own words (its account wording, or the
+// currency), so two questions about one file are never alike.
+export const partOf = (file: InboxFile, t: InboxTarget) => (file.targets.length > 1 ? t.file_account : null)
+export const partLine = (part: string) => `Part of this file: ${part}`
+// What a part's controls call it, where the file name alone would be the same for every part.
+export const partName = (file: InboxFile, t: InboxTarget) => [file.name, partOf(file, t)].filter(Boolean).join(', ')
+
+export const WHOSE_TITLE = 'Whose statement is this?'
+export const WHOSE_LINE = 'Njord cannot tell from the file, so this part waits until you choose.'
+
+export function stateOf({ file, target }: CardEntry, picked: string[], undone: number[], unread: Record<string, number> = {}): CardState {
   // A CSV Njord cannot read yet is a question, whatever else the server said about it.
   if (file.format_needed && !target) return file.format_needed.banks.length > 1 ? 'which-bank' : 'unknown-csv'
   if (file.error || !target) return 'left-out'
@@ -34,7 +47,10 @@ export function stateOf({ file, target }: CardEntry, picked: string[], undone: n
     if (result.status !== 'imported') return 'left-out'
     return typeof result.batch_id === 'number' && undone.includes(result.batch_id) ? 'undone' : 'imported'
   }
+  // Another account was asked for and could not be read: it is the person's to retry or give up.
+  if (unread[target.key] !== undefined) return 'unread'
   if (target.error) return 'left-out'
+  if (asksWhose(target)) return 'whose'
   if (target.account_id === null) return target.proposal ? 'new-account' : 'pick-account'
   const s = target.summary
   if (!s.can_commit || (s.new ?? 0) === 0) return 'left-out'
@@ -42,10 +58,11 @@ export function stateOf({ file, target }: CardEntry, picked: string[], undone: n
   return picked.includes(file.name) || (s.warnings ?? []).length === 0 ? 'ready' : 'review'
 }
 
-export const cardsOf = (files: InboxFile[], picked: string[], undone: number[]): Card[] => entriesOf(files).map((entry) => ({ entry, state: stateOf(entry, picked, undone) }))
+export const cardsOf = (files: InboxFile[], picked: string[], undone: number[], unread: Record<string, number> = {}): Card[] =>
+  entriesOf(files).map((entry) => ({ entry, state: stateOf(entry, picked, undone, unread) }))
 
 // Cards that stand in the way of an import. Files left out never do.
-export const needsAnswer = (state: CardState) => state === 'review' || state === 'new-account' || state === 'pick-account' || state === 'unknown-csv' || state === 'which-bank'
+export const needsAnswer = (state: CardState) => state === 'review' || state === 'unread' || state === 'whose' || state === 'new-account' || state === 'pick-account' || state === 'unknown-csv' || state === 'which-bank'
 
 export function tally(cards: Card[]) {
   return {
