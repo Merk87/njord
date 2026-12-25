@@ -22,7 +22,7 @@ describe('signing out', () => {
   it('forgets the balances and files of an unfinished month close, and keeps the theme', async () => {
     localStorage.setItem('njord-theme', 'dark')
     saveTyped('2026-11', { 1: '1234.56' })
-    saveStatements('2026-11', { files: [new File(['a'], 'a.csv')], assign: {}, formats: {}, preview: null, picked: [], committed: null, undone: [] })
+    saveStatements('2026-11', { files: [new File(['a'], 'a.csv')], assign: {}, formats: {}, preview: null, picked: [], unticked: [], unread: {}, committed: null, undone: [] })
     const { result } = renderHook(() => useAuth(), { wrapper })
     await waitFor(() => expect(result.current.state.status).toBe('authed'))
     await act(() => result.current.signOut())

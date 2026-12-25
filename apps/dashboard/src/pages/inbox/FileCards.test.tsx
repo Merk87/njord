@@ -45,6 +45,7 @@ describe('Step 1 file cards', () => {
     await add('Statement_5678_Nov.pdf')
     const pick = await screen.findByLabelText(/one I have/)
     expect(within(pick).getAllByRole('option').map((o) => o.textContent)).toEqual(['It’s one I have', 'Joint Bills ••2290 · A S', 'Alex Current ••4471 · A', 'Sam Current · S'])
+    vi.mocked(api.uploadMany).mockImplementationOnce(() => new Promise(() => {})) // the re-read stays out
     await userEvent.selectOptions(pick, '3')
     expect(screen.getByText(/Alex and Sam · ••2290/)).toBeInTheDocument()
   })

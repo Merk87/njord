@@ -1,4 +1,4 @@
-import { screen, waitFor, within } from '@testing-library/react'
+import { act, fireEvent, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { membersFixture, metaFixture } from '../../test-fixtures'
@@ -177,6 +177,39 @@ describe('Start with your statements', () => {
     expect(await screen.findByRole('button', { name: 'Importing…' })).toBeDisabled()
     finish({ files: [file('nov.pdf', { targets: [target({ result: { status: 'imported', added: 84, message: '', batch_id: 11 } })] })] })
     expect(await screen.findByRole('heading', { name: 'Your statements are in', level: 1 })).toBeInTheDocument()
+  })
+
+  it('takes no answer and no new file while importing, so the result stays with its Undo', async () => {
+    read(file('dec.pdf', { targets: [target({ key: 'dec.pdf::1', account_id: 7, account_name: 'Alex Current', matched_by: 'balance' })] }))
+    renderAt(<StartPage />, '/start')
+    await drop(upload('dec.pdf'))
+    await userEvent.click(await screen.findByRole('button', { name: 'Not this account?' }))
+    let finish!: (v: unknown) => void
+    vi.mocked(api.uploadMany).mockImplementationOnce(() => new Promise((r) => (finish = r)) as never)
+    await userEvent.click(screen.getByRole('button', { name: 'Import 1 file' }))
+    expect(screen.getByLabelText(/Account for dec\.pdf/)).toBeDisabled()
+    expect(screen.getByLabelText(/Statements/)).toBeDisabled()
+    await userEvent.selectOptions(screen.getByLabelText(/Account for dec\.pdf/), '3')
+    fireEvent.drop(screen.getByTestId('drop-zone'), { dataTransfer: { types: ['Files'], files: [upload('jan.pdf')] } })
+    expect(api.uploadMany).toHaveBeenCalledTimes(2)
+    await act(async () => finish({ files: [file('dec.pdf', { targets: [target({ key: 'dec.pdf::1', account_id: 7, account_name: 'Alex Current', result: { status: 'imported', added: 84, message: '', batch_id: 11 } })] })] }))
+    expect(screen.getByRole('article')).toHaveTextContent('Alex Current')
+    expect(screen.getByRole('button', { name: 'Undo dec.pdf' })).toBeEnabled()
+    expect(screen.queryByRole('button', { name: /^Import/ })).not.toBeInTheDocument()
+  })
+
+  it('keeps what was imported, with its Undo, beside files added afterwards', async () => {
+    read(file('nov.pdf'))
+    renderAt(<StartPage />, '/start')
+    await drop(upload('nov.pdf'))
+    read(file('nov.pdf', { targets: [target({ key: 'nov.pdf::1', result: { status: 'imported', added: 84, message: '', batch_id: 11 } })] }))
+    await userEvent.click(await screen.findByRole('button', { name: 'Import 1 file' }))
+    await screen.findByRole('heading', { name: 'Your statements are in' })
+    read(file('dec.pdf'))
+    await drop(upload('dec.pdf'))
+    expect(await screen.findByRole('button', { name: 'Import 1 file' })).toBeEnabled()
+    expect(screen.getByRole('button', { name: 'Undo nov.pdf' })).toBeInTheDocument()
+    expect(screen.getByRole('heading', { name: 'Start with your statements' })).toBeInTheDocument()
   })
 
   it('imports every ready file, then points to the Overview and quietens the drop zone', async () => {
@@ -436,5 +469,261 @@ describe('Start with your statements', () => {
     const dialog = await screen.findByRole('dialog', { name: 'Undo this import?' })
     expect(dialog).toHaveTextContent('The 84 payments and 2 balances it added are removed.')
     expect(dialog).not.toHaveTextContent(/columns/)
+  })
+
+  describe('a file that could be either person’s', () => {
+    const accounts = [
+      { id: 3, name: 'Joint Revolut', institution: 'Revolut', owners: [1, 2] },
+      { id: 4, name: 'Alex Revolut', institution: 'Revolut', owners: [1] },
+      { id: 5, name: 'Sam Revolut', institution: 'Revolut', owners: [2] },
+    ]
+    const key = 'dec.pdf::Revolut GBP'
+    const asks = (extra: Partial<InboxTarget> = {}) =>
+      file('dec.pdf', {
+        targets: [
+          target({
+            key, kind: 'Revolut statement', account_id: null, account_name: null, choices: accounts, summary: {},
+            proposal: { institution: 'Revolut', type: 'current', currency: 'GBP', name: 'Revolut GBP', ref: null },
+            possible_account_ids: [4, 5], suggested_account_id: null, ...extra,
+          }),
+        ],
+      })
+    const open = async (extra: Partial<InboxTarget> = {}) => {
+      read(asks(extra))
+      renderAt(<StartPage />, '/start')
+      await drop(upload('dec.pdf'))
+      return screen.findByRole('article', { name: 'dec.pdf' })
+    }
+    const uses = (card: HTMLElement) => within(card).getAllByRole('button', { name: /^Use / })
+
+    it('asks whose it is, with a button and its owner for each account it could be', async () => {
+      const card = await open()
+      expect(card).toHaveTextContent('Whose statement is this?')
+      expect(card).toHaveTextContent('Revolut statement')
+      expect(within(card).getByText('Needs you')).toBeInTheDocument()
+      expect(card).toHaveTextContent('Njord cannot tell from the file, so this part waits until you choose.')
+      expect(uses(card).map((b) => b.textContent)).toEqual(['Use Alex RevolutAlex', 'Use Sam RevolutSam'])
+      expect(card).not.toHaveTextContent('Likely')
+    })
+
+    it('choosing an account previews with it', async () => {
+      const card = await open()
+      await userEvent.click(within(card).getByRole('button', { name: /^Use Sam Revolut/ }))
+      await waitFor(() => expect(api.uploadMany).toHaveBeenLastCalledWith('/inbox/preview', expect.any(Array), { assignments: JSON.stringify({ [key]: 5 }) }))
+    })
+
+    it('puts the likely account first and says so', async () => {
+      const card = await open({ suggested_account_id: 5 })
+      expect(uses(card).map((b) => b.textContent)).toEqual(['Use Sam RevolutSamLikely', 'Use Alex RevolutAlex'])
+    })
+
+    it('follows the server’s order when none is likely', async () => {
+      const card = await open({ possible_account_ids: [5, 4] })
+      expect(uses(card).map((b) => b.textContent)).toEqual(['Use Sam RevolutSam', 'Use Alex RevolutAlex'])
+    })
+
+    it('also offers a new account and every open account, without repeating the suggestion', async () => {
+      const card = await open({ suggested_account_id: 5 })
+      expect(within(card).getByRole('button', { name: 'Create this account' })).toBeInTheDocument()
+      const list = within(card).getByLabelText(/one I have/)
+      expect(list).toHaveValue('')
+      expect(within(list).getAllByRole('option')).toHaveLength(4)
+      expect(uses(card)).toHaveLength(2)
+    })
+
+    it('names both owners of a joint account', async () => {
+      const card = await open({ possible_account_ids: [3, 5] })
+      expect(uses(card)[0]).toHaveTextContent('Alex and Sam')
+    })
+
+    it('cannot be imported while the question is open', async () => {
+      read(file('nov.pdf'), asks())
+      renderAt(<StartPage />, '/start')
+      await drop(upload('nov.pdf'), upload('dec.pdf'))
+      await screen.findByText('Whose statement is this?')
+      expect(screen.queryByRole('button', { name: /^Import/ })).not.toBeInTheDocument()
+    })
+
+    it('offers no “Import anyway” for another part of the same file', async () => {
+      const warned = target({ key: 'dec.pdf::Revolut EUR', account_id: 3, summary: { ...summary, warnings: ['looks like a copy'] } })
+      read(file('dec.pdf', { targets: [warned, ...asks().targets] }))
+      renderAt(<StartPage />, '/start')
+      await drop(upload('dec.pdf'))
+      await screen.findByText('Whose statement is this?')
+      expect(screen.queryByRole('button', { name: /anyway/ })).not.toBeInTheDocument()
+      expect(screen.getByText('Say whose statement the rest of this file is first.')).toBeInTheDocument()
+    })
+  })
+
+  describe('a file Njord gave to an account from its balance', () => {
+    const accounts = [
+      { id: 4, name: 'Alex Revolut', institution: 'Revolut', owners: [1] },
+      { id: 5, name: 'Sam Revolut', institution: 'Revolut', owners: [2] },
+    ]
+    const key = 'dec.pdf::Revolut GBP'
+    const why = 'Njord chose this because the file starts at the balance this account had reached.'
+    const warning = 'looks like a copy of what is already in'
+    const dec = (extra: Partial<InboxTarget> = {}) =>
+      file('dec.pdf', {
+        targets: [
+          target({
+            key, kind: 'Revolut statement', account_id: 5, account_name: 'Sam Revolut', matched_by: 'balance', choices: accounts,
+            proposal: { institution: 'Revolut', type: 'current', currency: 'GBP', name: 'Revolut GBP', ref: null }, ...extra,
+          }),
+        ],
+      })
+    const open = async (extra: Partial<InboxTarget> = {}) => {
+      read(dec(extra))
+      renderAt(<StartPage />, '/start')
+      await drop(upload('dec.pdf'))
+      return screen.findByRole('article', { name: 'dec.pdf' })
+    }
+
+    it('says why on a ready card and offers another account', async () => {
+      const card = await open()
+      expect(within(card).getByText('Ready')).toBeInTheDocument()
+      expect(within(card).getByText(why)).toBeInTheDocument()
+      expect(within(card).getByRole('button', { name: 'Not this account?' })).toBeInTheDocument()
+    })
+
+    it('says the same on a card in review', async () => {
+      const card = await open({ summary: { ...summary, warnings: [warning] } })
+      expect(within(card).getByText('Needs you')).toBeInTheDocument()
+      expect(within(card).getByText(why)).toBeInTheDocument()
+      expect(within(card).getByRole('button', { name: 'Not this account?' })).toBeInTheDocument()
+    })
+
+    it('imports into the account chosen after "Not this account?", not the one first shown', async () => {
+      const card = await open()
+      await userEvent.click(within(card).getByRole('button', { name: 'Not this account?' }))
+      const alex = { account_id: 4, account_name: 'Alex Revolut', matched_by: null }
+      read(dec(alex))
+      await userEvent.selectOptions(within(card).getByLabelText(/one I have/), '4')
+      await screen.findByText('Alex Revolut', { selector: 'p' })
+      expect(screen.queryByText(why)).not.toBeInTheDocument()
+      read(dec({ ...alex, result: { status: 'imported', added: 84, message: '', batch_id: 8 } }))
+      await userEvent.click(screen.getByRole('button', { name: 'Import 1 file' }))
+      await waitFor(() => expect(api.uploadMany).toHaveBeenLastCalledWith('/inbox/commit', expect.any(Array), { assignments: JSON.stringify({ [key]: 4 }) }))
+    })
+
+    it('keeps the words for a format match, on ready cards only', async () => {
+      const words = 'Njord chose this because this bank’s files have gone there before.'
+      const card = await open({ matched_by: 'format' })
+      expect(within(card).getByText(words)).toBeInTheDocument()
+      expect(within(card).queryByText(why)).not.toBeInTheDocument()
+      read(dec({ matched_by: 'format', summary: { ...summary, warnings: [warning] } }))
+      await drop(upload('dec.pdf'))
+      await screen.findByText(warning)
+      expect(screen.queryByText(words)).not.toBeInTheDocument()
+      expect(screen.queryByRole('button', { name: 'Not this account?' })).not.toBeInTheDocument()
+    })
+  })
+
+  describe('answers given while Njord is still reading', () => {
+    const accounts = [
+      { id: 4, name: 'Alex Revolut', institution: 'Revolut', owners: [1] },
+      { id: 5, name: 'Sam Revolut', institution: 'Revolut', owners: [2] },
+    ]
+    const gbp = 'dec.pdf::Revolut GBP'
+    const usd = 'dec.pdf::Revolut USD'
+    const part = (key: string, account?: number) =>
+      target({
+        key, kind: 'Revolut statement', choices: accounts, possible_account_ids: account ? [] : [4, 5],
+        account_id: account ?? null, account_name: accounts.find((a) => a.id === account)?.name ?? null,
+      })
+    const dec = (...targets: InboxTarget[]) => ({ files: [file('dec.pdf', { targets })] })
+    // A preview that answers only when the test says so.
+    const delayed = () => {
+      let answer!: (v: unknown) => void
+      let fail!: (e: unknown) => void
+      vi.mocked(api.uploadMany).mockImplementationOnce(() => new Promise((ok, no) => { answer = ok; fail = no }) as never)
+      return { answer: (v: unknown) => act(async () => answer(v)), fail: () => act(async () => fail(new Error('offline'))) }
+    }
+    const sent = () => JSON.parse((vi.mocked(api.uploadMany).mock.lastCall?.[2] as { assignments: string }).assignments)
+    const use = (i: number, name: string) => userEvent.click(within(screen.getAllByRole('article')[i]).getByRole('button', { name: new RegExp(`^Use ${name}`) }))
+    const add = async (...targets: InboxTarget[]) => {
+      vi.mocked(api.uploadMany).mockResolvedValueOnce(dec(...targets))
+      renderAt(<StartPage />, '/start')
+      await drop(upload('dec.pdf'))
+      await screen.findAllByText('Whose statement is this?')
+    }
+
+    it('keeps the latest choice when the earlier one is read last', async () => {
+      await add(part(gbp))
+      const alex = delayed()
+      const sam = delayed()
+      await use(0, 'Alex Revolut')
+      await use(0, 'Sam Revolut')
+      expect(sent()).toEqual({ [gbp]: 5 })
+      await sam.answer(dec(part(gbp, 5)))
+      await alex.answer(dec(part(gbp, 4)))
+      expect(screen.getByRole('article')).toHaveTextContent('Sam Revolut')
+      expect(screen.getByRole('article')).not.toHaveTextContent('Alex Revolut')
+      vi.mocked(api.uploadMany).mockResolvedValueOnce(dec(part(gbp, 5)))
+      await userEvent.click(screen.getByRole('button', { name: 'Import 1 file' }))
+      expect(sent()).toEqual({ [gbp]: 5 })
+    })
+
+    it('keeps both answers when two parts are answered in quick succession', async () => {
+      await add(part(gbp), part(usd))
+      const first = delayed()
+      const second = delayed()
+      await use(0, 'Alex Revolut')
+      await use(1, 'Sam Revolut')
+      expect(sent()).toEqual({ [gbp]: 4, [usd]: 5 })
+      // The first read is out of date: it neither shows nor lets the import start.
+      await first.answer(dec(part(gbp, 4), part(usd)))
+      expect(screen.queryByRole('button', { name: /^Import/ })).not.toBeInTheDocument()
+      await second.answer(dec(part(gbp, 4), part(usd, 5)))
+      expect(screen.queryByText('Whose statement is this?')).not.toBeInTheDocument()
+      expect(screen.getByRole('button', { name: 'Import 1 file' })).toBeEnabled()
+    })
+
+    it('says nothing of a failure that a later read has replaced', async () => {
+      await add(part(gbp))
+      const alex = delayed()
+      const sam = delayed()
+      await use(0, 'Alex Revolut')
+      await use(0, 'Sam Revolut')
+      await sam.answer(dec(part(gbp, 5)))
+      await alex.fail()
+      expect(screen.queryByText('Could not reach the server')).not.toBeInTheDocument()
+    })
+
+    it('does not bring back a file removed while it was being read', async () => {
+      await add(part(gbp))
+      const alex = delayed()
+      await use(0, 'Alex Revolut')
+      await userEvent.click(screen.getByRole('button', { name: 'Remove dec.pdf' }))
+      await alex.answer(dec(part(gbp, 4)))
+      expect(screen.queryByRole('article')).not.toBeInTheDocument()
+    })
+
+    it('takes no answer from a card whose file is being replaced, and asks again', async () => {
+      await add(part(gbp))
+      const sams = delayed()
+      await drop(upload('dec.pdf'))
+      expect(screen.queryByRole('button', { name: /^Use / })).not.toBeInTheDocument()
+      expect(screen.getByRole('article')).toHaveTextContent('Reading dec.pdf…')
+      await sams.answer(dec(part(gbp)))
+      expect(screen.getByRole('article')).toHaveTextContent('Whose statement is this?')
+      expect(api.uploadMany).toHaveBeenCalledTimes(2)
+      expect(sent()).toEqual({})
+      expect(screen.queryByRole('button', { name: /^Import/ })).not.toBeInTheDocument()
+    })
+
+    it('does not give the replacement an account that was still being made for the old file', async () => {
+      const proposal = { institution: 'Revolut', type: 'current', currency: 'GBP', name: 'Revolut GBP', ref: null }
+      await add({ ...part(gbp), proposal })
+      let made!: (v: unknown) => void
+      vi.mocked(api.post).mockImplementationOnce(() => new Promise((ok) => { made = ok }) as never)
+      await userEvent.click(screen.getByRole('button', { name: 'Create this account' }))
+      await userEvent.click(within(await screen.findByRole('dialog')).getByRole('button', { name: 'Create' }))
+      vi.mocked(api.uploadMany).mockResolvedValueOnce(dec({ ...part(gbp), proposal }))
+      await drop(upload('dec.pdf'))
+      await screen.findByText('Whose statement is this?')
+      await act(async () => made({ id: 4, name: 'Alex Revolut' }))
+      expect(api.uploadMany).toHaveBeenCalledTimes(2)
+    })
   })
 })

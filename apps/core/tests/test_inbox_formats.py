@@ -5,7 +5,15 @@ from pathlib import Path
 
 from api_helpers import make_account
 from sqlalchemy import event
-from test_inbox import BARCLAYS_CSV, BARCLAYS_STATEMENT, MORTGAGE, REVOLUT, YONDER, target
+from test_inbox import (
+    BARCLAYS_CSV,
+    BARCLAYS_STATEMENT,
+    MORTGAGE,
+    REVOLUT,
+    YONDER,
+    one_person,
+    target,
+)
 
 FIXTURES = Path(__file__).parent / "fixtures" / "synthetic" / "csv"
 HARBOUR_NOV = (FIXTURES / "harbour_split.csv").read_bytes()  # Alex's November
@@ -87,7 +95,8 @@ def imports(client, account_id: int) -> list[dict]:
 
 def test_unknown_csv_comes_back_with_the_guess_not_an_error(client):
     card = make_account(client, "Yonder card", "credit_card")
-    body = post(client, "preview", [("h.csv", HARBOUR_NOV), ("y.csv", YONDER.encode())]).json()
+    files = [("h.csv", HARBOUR_NOV), ("y.csv", YONDER.encode())]
+    body = post(client, "preview", files, {"y.csv::": card["id"]}).json()
     f = entry(body, "h.csv")
     assert f["error"] is None and f["targets"] == []
     needed = f["format_needed"]
@@ -105,7 +114,7 @@ def test_unknown_csv_comes_back_with_the_guess_not_an_error(client):
     assert entry(body, "y.csv")["format_needed"] is None
     assert target(body, "y.csv")["account_id"] == card["id"]
     # Committing leaves it alone and imports the rest.
-    done = post(client, "commit", [("h.csv", HARBOUR_NOV), ("y.csv", YONDER.encode())]).json()
+    done = post(client, "commit", files, {"y.csv::": card["id"]}).json()
     assert entry(done, "h.csv")["targets"] == [] and entry(done, "h.csv")["format_needed"]
     assert target(done, "y.csv")["result"]["status"] == "imported"
 
@@ -193,7 +202,8 @@ def test_first_file_of_a_format_asks(client):
     assert payments(client, lone["id"]) == 0
 
 
-def test_a_format_file_goes_to_its_only_account_by_itself(client):
+def test_a_format_file_goes_to_its_only_account_by_itself(app, client):
+    one_person(app)
     acct = make_account(client, "Joint Savings")
     save_format(client, HARBOUR_NOV, HARBOUR, "Harbour")
     done = post(client, "commit", [("nov.csv", HARBOUR_NOV)], {"nov.csv::": acct["id"]}).json()
@@ -207,13 +217,14 @@ def test_a_format_file_goes_to_its_only_account_by_itself(client):
     assert payments(client, acct["id"]) == 9
 
 
-def test_a_file_the_format_sent_to_an_account_can_still_become_a_new_one(client):
-    alex_id, _ = members(client)
+def test_a_file_the_format_sent_to_an_account_can_still_become_a_new_one(app, client):
+    one_person(app)
+    (alex_id,) = members(client)
     alex = owned_by(client, "Alex Current", alex_id)
     save_format(client, HARBOUR_NOV, HARBOUR, "Harbour")
     post(client, "commit", [("nov.csv", HARBOUR_NOV)], {"nov.csv::": alex["id"]})
-    # Sam's first Harbour file goes to Alex's by the format's history: "Not this account?" can
-    # offer to create Sam's, so the file proposes the account it would be.
+    # Another account's first Harbour file goes to Alex's by the format's history: "Not this account?" can
+    # offer to create its own, so the file proposes the account it would be.
     t = target(post(client, "preview", [("sam.csv", SAM_NOV)]).json(), "sam.csv")
     assert t["account_id"] == alex["id"] and t["matched_by"] == "format"
     assert t["proposal"] == {
@@ -232,14 +243,15 @@ def test_a_format_whose_balance_is_owed_proposes_a_credit_card(client):
     assert t["proposal"]["institution"] == "Kite"
 
 
-def test_two_people_one_format_always_asks(client):
-    alex_id, sam_id = members(client)
+def test_two_accounts_one_format_always_asks(app, client):
+    one_person(app)
+    (alex_id,) = members(client)
     alex = owned_by(client, "Alex Current", alex_id)
-    sam = owned_by(client, "Sam Current", sam_id)
+    sam = owned_by(client, "Sam Current", alex_id)
     save_format(client, HARBOUR_NOV, HARBOUR, "Harbour")
     done = post(client, "commit", [("alex.csv", HARBOUR_NOV)], {"alex.csv::": alex["id"]}).json()
     assert target(done, "alex.csv")["result"]["status"] == "imported"
-    # The format has served only Alex's account, so Sam's file would go there: the card says so,
+    # The format has served only Alex's account, so the other account's file would go there: the card says so,
     # and the person's answer wins.
     t = target(post(client, "preview", [("sam.csv", SAM_NOV)]).json(), "sam.csv")
     assert t["account_id"] == alex["id"] and t["matched_by"] == "format"  # R15: it says so
@@ -257,10 +269,11 @@ def test_two_people_one_format_always_asks(client):
     assert (payments(client, alex["id"]), payments(client, sam["id"])) == (6, 3)
 
 
-def test_an_undone_file_no_longer_counts_for_its_account(client):
-    alex_id, sam_id = members(client)
+def test_an_undone_file_no_longer_counts_for_its_account(app, client):
+    one_person(app)
+    (alex_id,) = members(client)
     alex = owned_by(client, "Alex Current", alex_id)
-    sam = owned_by(client, "Sam Current", sam_id)
+    sam = owned_by(client, "Sam Current", alex_id)
     save_format(client, HARBOUR_NOV, HARBOUR, "Harbour")
     post(client, "commit", [("alex.csv", HARBOUR_NOV)], {"alex.csv::": alex["id"]})
     done = post(client, "commit", [("sam.csv", SAM_NOV)], {"sam.csv::": sam["id"]}).json()
@@ -270,7 +283,8 @@ def test_an_undone_file_no_longer_counts_for_its_account(client):
     assert t["account_id"] == alex["id"]  # only Alex's account holds the format's payments now
 
 
-def test_files_of_one_format_in_one_request_ask_as_the_preview_did(client):
+def test_files_of_one_format_in_one_request_ask_as_the_preview_did(app, client):
+    one_person(app)
     acct = make_account(client, "Joint Savings")
     save_format(client, HARBOUR_NOV, HARBOUR, "Harbour")
     files = [("nov.csv", HARBOUR_NOV), ("dec.csv", DEC)]
@@ -313,7 +327,8 @@ def test_a_format_file_with_its_own_account_column_matches_by_it(client):
     assert other["result"]["status"] == "needs account"
 
 
-def test_a_file_naming_its_account_does_not_answer_for_a_blank_file_of_its_format(client):
+def test_a_file_naming_its_account_does_not_answer_for_a_blank_file_of_its_format(app, client):
+    one_person(app)
     kite = make_account(client, "Kite Current", currency="EUR")
     save_format(client, KITE_ACCOUNTS, KITE, "Kite")
     named = b"Date,Account,Description,Amount\n03/11/2026,99-88-77 33334471,Kite Cinema,-12.50\n"
@@ -348,7 +363,8 @@ def test_a_deleted_formats_id_is_never_given_to_a_new_bank(client):
     assert listed["Kite"]["used"]["files"] == 0
 
 
-def test_a_closed_account_is_never_chosen_by_itself(client):
+def test_a_closed_account_is_never_chosen_by_itself(app, client):
+    one_person(app)
     old = make_account(client, "Old Joint")
     save_format(client, HARBOUR_NOV, HARBOUR, "Harbour")
     post(client, "commit", [("nov.csv", HARBOUR_NOV)], {"nov.csv::": old["id"]})
@@ -360,10 +376,11 @@ def test_a_closed_account_is_never_chosen_by_itself(client):
     assert payments(client, old["id"]) == 6
 
 
-def test_a_closed_account_still_counts_among_those_a_format_served(client):
-    alex_id, sam_id = members(client)
+def test_a_closed_account_still_counts_among_those_a_format_served(app, client):
+    one_person(app)
+    (alex_id,) = members(client)
     alex = owned_by(client, "Alex Current", alex_id)
-    sam = owned_by(client, "Sam Current", sam_id)
+    sam = owned_by(client, "Sam Current", alex_id)
     save_format(client, HARBOUR_NOV, HARBOUR, "Harbour")
     post(client, "commit", [("sam.csv", SAM_NOV)], {"sam.csv::": sam["id"]})
     post(client, "commit", [("alex.csv", HARBOUR_NOV)], {"alex.csv::": alex["id"]})
@@ -374,7 +391,8 @@ def test_a_closed_account_still_counts_among_those_a_format_served(client):
     assert t["account_id"] is None and t["suggested_account_id"] == sam["id"]
 
 
-def test_a_target_says_when_the_format_chose_its_account(client):
+def test_a_target_says_when_the_format_chose_its_account(app, client):
+    one_person(app)
     alex = make_account(client, "Alex Current")
     pay = make_account(client, "Barclays Pay")
     save_format(client, HARBOUR_NOV, HARBOUR, "Harbour")
@@ -503,7 +521,10 @@ def test_commit_result_carries_the_batch_id(client):
         ("b.csv", BARCLAYS_CSV.encode()),  # names a bank account Njord has not seen
     ]
     body = post(
-        client, "commit", files, {statement_key: pay["id"], "h.csv::": savings["id"]}
+        client,
+        "commit",
+        files,
+        {statement_key: pay["id"], "h.csv::": savings["id"], "y.csv::": card["id"]},
     ).json()
     for name, account in (("y.csv", card), ("jan.pdf", pay), ("h.csv", savings)):
         result = target(body, name)["result"]
@@ -519,7 +540,8 @@ def test_commit_result_carries_the_batch_id(client):
     assert asked["batch_id"] is None and asked["balances_recorded"] is False
     # A file with a bad row is held back, and says nothing was recorded.
     bad = DEC.replace(b"12/12/2026", b"31/31/2026")
-    held = target(post(client, "commit", [("bad.csv", bad)]).json(), "bad.csv")
+    answer = {"bad.csv::": savings["id"]}
+    held = target(post(client, "commit", [("bad.csv", bad)], answer).json(), "bad.csv")
     assert held["account_id"] == savings["id"] and held["result"]["status"] == "blocked"
     assert held["result"]["batch_id"] is None and held["result"]["balances_recorded"] is False
 
@@ -568,7 +590,10 @@ def test_commit_results_count_the_balances_they_recorded(client):
         ("m.pdf", MORTGAGE),
     ]
     body = post(
-        client, "commit", files, {statement_key: pay["id"], "h.csv::": savings["id"]}
+        client,
+        "commit",
+        files,
+        {statement_key: pay["id"], "h.csv::": savings["id"], "y.csv::": card["id"]},
     ).json()
     result = {name: target(body, name)["result"] for name, _ in files}
     # A CSV read through a saved format: one balance a day but the newest, five here.

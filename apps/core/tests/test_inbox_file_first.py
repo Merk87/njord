@@ -7,6 +7,7 @@ from test_inbox import (
     MORTGAGE,
     REVOLUT,
     YONDER,
+    one_person,
     post,
     target,
 )
@@ -77,7 +78,8 @@ def test_revolut_and_yonder_and_mortgage_proposals(client):
     )
 
 
-def test_a_file_that_found_its_account_has_no_proposal(client):
+def test_a_file_that_found_its_account_has_no_proposal(app, client):
+    one_person(app)
     make_account(client, "Yonder card", "credit_card")
     t = target(post(client, "preview", [("y.csv", YONDER.encode())]).json(), "y.csv")
     assert t["account_id"] is not None and t["proposal"] is None

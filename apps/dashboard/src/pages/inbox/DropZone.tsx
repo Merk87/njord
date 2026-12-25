@@ -8,6 +8,7 @@ import { useEffect, useRef, useState, type ChangeEvent, type DragEvent } from 'r
 export function DropZone({
   onFiles,
   busy,
+  disabled,
   compact,
   tone,
   title = 'Add PDFs or CSVs',
@@ -15,6 +16,7 @@ export function DropZone({
 }: {
   onFiles: (files: File[]) => void
   busy?: boolean
+  disabled?: boolean // while an import runs: nothing can be added
   compact?: boolean
   tone?: 'accent' | 'quiet'
   title?: string
@@ -40,7 +42,7 @@ export function DropZone({
     depth.current = 0
     setHeld(null)
     const list = [...e.dataTransfer.files]
-    if (list.length) onFiles(list)
+    if (list.length && !disabled) onFiles(list)
   }
   useEffect(() => {
     const stop = (e: globalThis.DragEvent) => {
@@ -82,9 +84,9 @@ export function DropZone({
         </span>
         <span>
           <span className="block text-heading font-semibold text-ink">{title}</span>
-          <span className="block text-sm text-muted">{busy ? 'Reading the files…' : hint}</span>
+          <span className="block text-sm text-muted">{disabled ? 'Importing… add more when it has finished.' : busy ? 'Reading the files…' : hint}</span>
         </span>
-        <input type="file" multiple accept=".pdf,.csv,application/pdf,text/csv" onChange={onPick} className="sr-only" aria-label="Statements (PDF or CSV)" />
+        <input type="file" disabled={disabled} multiple accept=".pdf,.csv,application/pdf,text/csv" onChange={onPick} className="sr-only" aria-label="Statements (PDF or CSV)" />
       </label>
       {held !== null && (
         <p role="status" className="pointer-events-none absolute inset-0 flex items-center justify-center text-base font-medium text-ink">{`Release to add ${held} file${held === 1 ? '' : 's'}`}</p>

@@ -10,7 +10,7 @@ import { StepBalances } from './StepBalances'
 import { StepMonth } from './StepMonth'
 import { StepAdd, StepCheck } from './StepStatements'
 import { loadStep, saveStep } from './store'
-import { addedBy, importLabel, plural, totals, useStatements } from './useStatements'
+import { addedBy, importLabel, plural, totals, useStatements, wasImported } from './useStatements'
 
 export const STEPS = ['1', '2', '3', '4'] as const
 const MONTH = /^\d{4}-(0[1-9]|1[0-2])$/
@@ -51,7 +51,7 @@ export default function CloseMonth() {
   }
 
   const added = s.committed ? addedBy(s.committed, s.undone) : null
-  const found = totals(s.preview?.files ?? [])
+  const found = totals((s.preview?.files ?? []).filter((f) => !wasImported(f)))
   const steps: Step[] = [
     {
       id: '1',

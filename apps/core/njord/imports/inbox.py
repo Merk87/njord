@@ -1,20 +1,28 @@
 """One place for every statement: work out what each file is and which account it belongs to.
 
-An account is recognised by the bank's own identifier remembered from its first import (a sort
-code and number, or "Revolut GBP"); a first file from an unknown account asks which account it is
-and remembers the answer. Mortgage summaries go to the mortgage at that lender, a Yonder CSV to
-the Yonder card. Nothing is guessed when there is more than one candidate.
+A file names its account when its bank reference identifies one (a sort code and number). That
+account is remembered from its first import; a first file from an unknown account asks which
+account it is. Mortgage summaries go to the mortgage at that lender. A CSV no built-in reader
+knows is read through the format saved for its bank's columns. One that no saved format reads
+comes back with Njord's guess of its columns (`format_needed`), and one whose columns several
+banks share asks which bank it is.
 
-A CSV no built-in reader knows is read through the format saved for its bank's columns. One that
-no saved format reads comes back with Njord's guess of its columns (`format_needed`), and one whose
-columns several banks share asks which bank it is. A file read through a format that names no
-account of its own goes to an account by itself only while every earlier file of that format went
-to that one account and it is still open (`matched_by: "format"`); otherwise it asks, the open
-account of the format's latest import preselected.
+Any other file is unnamed: a Revolut statement, a Yonder CSV, a CSV with no account column or one
+that says only "Current". A person's answer for it names an open account or the file is held back,
+however many people the household has. In a household of more than one person its account is that
+answer, else the one it carries on from (`whose.py`, `matched_by: "balance"`), else Njord asks,
+offering `possible_account_ids`. The commit takes only the answer: the interface sends back the
+account the preview showed. Two files with one name in an upload are left out, as one answer
+would count for both.
+
+With one person nothing is asked that the file's candidates settle: the only Yonder card, the
+only Revolut account in that currency, or the only account every earlier file of a saved format
+went to (`matched_by: "format"`); otherwise it asks.
 """
 
 import json
 import re
+from collections import Counter
 from dataclasses import dataclass, field
 
 from pydantic import BaseModel, Field
@@ -26,7 +34,8 @@ from njord.accounts.service import AccountError
 from njord.accounts.types import ACCOUNT_TYPES
 from njord.documents.pdf_text import read_pages
 from njord.imports import transactions as tx_import
-from njord.imports.barclays_statement import parse_statement
+from njord.imports import whose
+from njord.imports.barclays_statement import Statement, parse_statement
 from njord.imports.formats import guess_mapping
 from njord.imports.mortgage_pdf import MortgageDoc, parse_mortgage
 from njord.imports.revolut_statement import is_revolut, parse_revolut
@@ -36,6 +45,7 @@ from njord.models import (
     Account,
     AccountOwner,
     BankTransaction,
+    HouseholdMember,
     ImportBatch,
     ImportFormat,
     Institution,
@@ -45,7 +55,14 @@ from njord.security.audit import record_audit
 
 MAX_FILES = 100
 MAX_TOTAL_BYTES = 60_000_000
-MAX_FORMAT_ID = 2**63 - 1  # the largest id SQLite stores
+MAX_ID = 2**63 - 1  # the largest id SQLite stores
+SAME_NAME = "Two files here are called the same. Rename one and add it again."
+# The reader of each kind of file that no saved format reads, as `whose` names it.
+PROFILE_OF = {
+    "Revolut statement": "revolut_pdf",
+    "Yonder CSV": "yonder",
+    "Barclays CSV": "barclays",
+}
 LENDER_WORDS = {"barclays": "barclays", "lloyds": "lloyds"}
 # A bank's name as an institution holds it (a saved format's bank may be longer).
 INSTITUTION_MAX = Institution.__table__.c.name.type.length
@@ -66,6 +83,11 @@ class Target:
     suggested: int | None = None  # the account to preselect when the file asks
     matched_by: str | None = None  # "format" when the format's history chose the account
     owed: bool = False  # the saved format reads the balance as money owed: a card or a loan
+    statement: Statement | None = None  # a Revolut statement's part, already parsed
+    covered: bool = False  # an unnamed file's target in a household of more than one person
+    answered: bool = False  # a covered target whose account is the person's answer
+    possible: list[int] = field(default_factory=list)  # the accounts a covered target offers
+    error: str | None = None
 
 
 @dataclass(frozen=True)
@@ -138,8 +160,12 @@ def propose(db: Session, t: Target) -> dict | None:
     """The account a file with no account of its own would be, from what the file already said.
 
     A file the format's history sent to an account proposes one too: the person may say it is not
-    that account ("Not this account?") but a new one, such as a second person's first file."""
-    if t.account is not None and t.matched_by != "format":
+    that account ("Not this account?") but a new one, such as a second person's first file. So does
+    a covered target unless a person answered; its wording names no account, so none is kept."""
+    if t.covered:
+        if t.answered:
+            return None
+    elif t.account is not None and t.matched_by != "format":
         return None
     bank = _bank(t)[:INSTITUTION_MAX]
     # A saved format says its currency and, with "Card or loan", that it is a card; a bank
@@ -161,7 +187,7 @@ def propose(db: Session, t: Target) -> dict | None:
         "type": kind,
         "currency": currency,
         "name": _unique_name(db, bank, base)[:120],
-        "ref": ref,
+        "ref": None if t.covered else ref,
     }
 
 
@@ -208,12 +234,27 @@ def _by_ref(db: Session, ref: str) -> Account | None:
     return db.scalar(select(Account).where(Account.source_ref == ref[:40]))
 
 
+def _account(db: Session, account_id: int) -> Account | None:
+    """The account an answer names, if there is one (an id SQLite cannot store names none)."""
+    return db.get(Account, account_id) if 0 < account_id <= MAX_ID else None
+
+
+def _answer(db: Session, key: str, assignments: dict) -> Account | None:
+    """The open account a person's answer names, if it names one."""
+    account = _account(db, int(assignments[key]))
+    return account if account is not None and account.status == "active" else None
+
+
 def _resolve(
     db: Session, key: str, kind: str, ref: str | None, candidates: list[Account], assignments: dict
 ) -> Target:
+    # An answer for an unnamed statement or CSV is the account or nothing, however many people
+    # the household has by now: no reference or candidate may send the file elsewhere.
+    if kind != "Mortgage summary" and key in assignments and not whose.names_account(ref):
+        return Target(key, kind, ref, _answer(db, key, assignments), candidates)
     account = _by_ref(db, ref) if ref else None
     if account is None and assignments.get(key):
-        account = db.get(Account, int(assignments[key]))
+        account = _account(db, int(assignments[key]))
     if account is None and len(candidates) == 1 and not ref:
         account = candidates[0]  # for example the only Yonder card
     if account is None and len(candidates) == 1 and ref and ref.startswith("Revolut"):
@@ -284,9 +325,9 @@ def _format_targets(
         return out
     # No identifier of its own: the person's answer, else the format's only (open) account so far.
     key = f"{name}::"
-    account = db.get(Account, int(assignments[key])) if assignments.get(key) else None
+    account = _answer(db, key, assignments) if key in assignments else None
     matched_by = None
-    if account is None and history.only is not None:
+    if key not in assignments and history.only is not None:
         account, matched_by = db.get(Account, history.only), "format"
     t = Target(
         key, kind, None, account, profile=profile, read_as=bank, currency=currency, owed=owed
@@ -294,6 +335,38 @@ def _format_targets(
     t.suggested = history.latest if account is None else None
     t.matched_by = matched_by if account is not None else None
     return [t]
+
+
+def _choose(db: Session, data: bytes, t: Target, assignments: dict, commit: bool) -> None:
+    """A covered target's account: the person's answer, else (preview only) the account the file
+    carries on from, else none, with the accounts to ask about.
+
+    A commit never looks for evidence, so it can only do what its preview showed."""
+    answered = t.key in assignments
+    if answered:
+        account = _answer(db, t.key, assignments)
+        if account is not None:
+            t.account, t.answered = account, True
+            return
+    if t.read_as:
+        profile, at_bank = t.profile, whose.at_format_bank(db, t.read_as)
+    else:
+        profile, at_bank = PROFILE_OF[t.kind], t.choices  # the bank's accounts, as `_at` found
+    currency = t.currency or "GBP"
+    among = whose.possible(db, profile, currency, t.ref, at_bank)
+    file_account = t.ref if t.use_file_account else None
+    try:
+        facts = whose.file_facts(db, data, profile, currency, file_account, t.statement)
+    except ImportFormatError:
+        facts = None  # no evidence: ask, and the chosen account's preview says what is wrong
+    # An answer that names no open account is asked again, never replaced by an automatic choice.
+    if facts and not answered and not commit:
+        t.account = whose.carries_on(db, facts, among)
+        if t.account is not None:
+            t.matched_by = "balance"
+            return
+    t.possible = [a.id for a in among.accounts]
+    t.suggested = whose.likely(db, facts, among) if facts else None
 
 
 def _targets(
@@ -308,7 +381,7 @@ def _targets(
         pages = read_pages(data)
         if is_revolut(pages):
             out = []
-            for ref in parse_revolut(pages):
+            for ref, statement in parse_revolut(pages).items():
                 currency = ref.split()[-1]
                 t = _resolve(
                     db,
@@ -319,6 +392,7 @@ def _targets(
                     assignments,
                 )
                 t.use_file_account, t.currency = True, currency
+                t.statement = statement
                 out.append(t)
             return out
         try:
@@ -352,7 +426,7 @@ def _targets(
                 assignments,
             )
         ]
-    if format_id is not None and not 0 < format_id <= MAX_FORMAT_ID:
+    if format_id is not None and not 0 < format_id <= MAX_ID:
         raise ImportFormatError("unknown format")
     profile, refs = tx_import.file_refs(data, db, format_id)
     if profile.startswith(tx_import.FORMAT_PREFIX):
@@ -533,17 +607,21 @@ def process(
     commit: bool,
     actor: int | None,
     formats: dict[str, int] | None = None,
+    skip: frozenset[str] = frozenset(),
 ) -> dict:
     """Analyse every file; with `commit`, import the ready ones. A bad file never stops the rest.
 
     `formats` names, by file name, the saved format to read a CSV with (the bank the person
-    chose for columns several banks share)."""
+    chose for columns several banks share). `skip` names, by key, the targets to leave alone: an
+    earlier import already settled them, and the rest of their file is imported now."""
     if len(files) > MAX_FILES:
         raise ImportFormatError(f"too many files (maximum {MAX_FILES})")
     formats = formats or {}
     served: dict[int, Served] = {}
     asking: list[tuple[dict, str]] = []  # every target's item and its file's bank
     results = []
+    several = db.scalar(select(func.count()).select_from(HouseholdMember)) > 1
+    names = Counter(name for name, _ in files)
     for name, data in files:
         entry: dict = {"name": name, "error": None, "targets": [], "format_needed": None}
         results.append(entry)
@@ -561,20 +639,31 @@ def process(
             entry["error"] = str(exc)
             continue
         for t in targets:
+            if t.key in skip:
+                continue
+            t.covered = several and t.mortgage is None and not whose.names_account(t.ref)
+            if t.covered:
+                # What the rules above chose by candidates or history does not count.
+                t.account = t.matched_by = t.suggested = None
+                if names[name] > 1:
+                    t.error = SAME_NAME
+                else:
+                    _choose(db, data, t, assignments, commit)
             item = {
                 "key": t.key,
                 "kind": t.kind,
                 "file_account": t.ref,
                 "account_id": t.account.id if t.account else None,
                 "account_name": t.account.name if t.account else None,
-                # "format" when only the format's history chose the account (no identifier, no
-                # answer): the card can offer another account.
+                # "balance" when the file carries on from the account, "format" when only the
+                # format's history chose it: the card can offer another account.
                 "matched_by": t.matched_by,
                 "proposal": propose(db, t),
                 "suggested_account_id": t.suggested,
+                "possible_account_ids": t.possible,  # to ask about, when no account is chosen
                 "choices": [],  # filled in below, once for every target
                 "summary": {"read_as": t.read_as},
-                "error": None,
+                "error": t.error,
             }
             try:
                 item["summary"] = _summary(db, data, t) | {"read_as": t.read_as}
@@ -614,6 +703,17 @@ def parse_formats(text: str) -> dict[str, int]:
     if not isinstance(data, dict) or not all(type(v) is int for v in data.values()):
         raise ImportFormatError("the bank choices are not valid")
     return data
+
+
+def parse_skip(text: str) -> frozenset[str]:
+    """The `skip` form field: the keys of the targets an import leaves alone."""
+    try:
+        data = json.loads(text or "[]")
+    except ValueError, RecursionError:
+        raise ImportFormatError("the parts to leave out are not valid") from None
+    if not isinstance(data, list) or not all(isinstance(k, str) for k in data):
+        raise ImportFormatError("the parts to leave out are not valid")
+    return frozenset(data)
 
 
 class OwnerShare(BaseModel):

@@ -619,9 +619,10 @@ def test_a_wide_file_is_guessed_without_a_blow_up():
             f"{1 + i % 28:02d}/{1 + i % 12:02d}/2026,Shop,-1.50,{balance // 100}.{balance % 100:02d}"
         )
     data = csv_of("\n".join(lines) + "\n")
-    started = time.perf_counter()
+    # CPU time: the limit is on the work done, not on how busy the machine running the tests is.
+    started = time.process_time()
     guess = guess_mapping(data)
-    assert time.perf_counter() - started < 2
+    assert time.process_time() - started < 2
     assert guess.mapping.amount.model_dump() == {"signed": "Amount", "flip": False}
     assert len(guess.unplaced) == width - 4
 

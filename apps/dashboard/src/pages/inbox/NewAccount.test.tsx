@@ -126,3 +126,153 @@ describe('A statement that matches no account', () => {
     expect(screen.queryByLabelText(/one I have/)).not.toBeInTheDocument()
   })
 })
+
+describe('A statement that could be either person’s, in step 2', () => {
+  const accounts = [
+    { id: 4, name: 'Alex Revolut', institution: 'Revolut', owners: [1] },
+    { id: 5, name: 'Sam Revolut', institution: 'Revolut', owners: [2] },
+  ]
+  const usdKey = 'dec.pdf::Revolut USD'
+  const gbp = { ...ready, key: 'dec.pdf::Revolut GBP', kind: 'Revolut statement', account_id: 4, account_name: 'Alex Revolut', choices: accounts }
+  const usd = proposed({
+    key: usdKey, kind: 'Revolut statement', choices: accounts, possible_account_ids: [4, 5], suggested_account_id: 5,
+    proposal: { institution: 'Revolut', type: 'current', currency: 'USD', name: 'Revolut USD', ref: null },
+  })
+  const answered = { ...gbp, key: usdKey, account_id: 5, account_name: 'Sam Revolut' }
+  const dec = new File(['%PDF-1.4'], 'dec.pdf', { type: 'application/pdf' })
+  const other = new File(['%PDF-1.4'], pdf.name, { type: 'application/pdf' })
+  const files = (...targets: object[]) => ({ files: [{ name: dec.name, error: null, targets }] })
+
+  async function toStep2(...uploads: File[]) {
+    renderAt(<CloseMonth />, '/inbox?step=1')
+    for (const f of uploads) {
+      const reads = vi.mocked(api.uploadMany).mock.calls.length
+      await userEvent.upload(await screen.findByLabelText(/Statements/), f)
+      await waitFor(() => expect(api.uploadMany).toHaveBeenCalledTimes(reads + 1))
+      await screen.findByRole('button', { name: 'Check what is new' })
+    }
+    await userEvent.click(screen.getByRole('button', { name: 'Check what is new' }))
+    return screen.findByRole('region', { name: /Check what is new/ })
+  }
+
+  it('shows the same title and buttons as the card', async () => {
+    vi.mocked(api.uploadMany).mockResolvedValueOnce(files(usd))
+    const check = await toStep2(dec)
+    expect(within(check).getByText('Whose statement is this?')).toBeInTheDocument()
+    expect(check).toHaveTextContent('Njord cannot tell from the file, so this part waits until you choose.')
+    expect(check).not.toHaveTextContent('New account:')
+    expect(within(check).getAllByRole('button', { name: /^Use / }).map((b) => b.textContent)).toEqual(['Use Sam RevolutSamLikely', 'Use Alex RevolutAlex'])
+    expect(within(check).getByRole('button', { name: 'Create this account' })).toBeInTheDocument()
+  })
+
+  it('shows an error and no question', async () => {
+    vi.mocked(api.uploadMany).mockResolvedValueOnce(files({ ...usd, possible_account_ids: [], suggested_account_id: null, error: 'Two files here are called the same.' }))
+    const check = await toStep2(dec)
+    expect(check).toHaveTextContent('Two files here are called the same.')
+    expect(check).not.toHaveTextContent(/Whose statement|New account:|Which account/)
+    expect(within(check).queryByRole('button', { name: /^Use |Create this account/ })).not.toBeInTheDocument()
+    expect(within(check).queryByRole('combobox')).not.toBeInTheDocument()
+  })
+
+  it.each([
+    ['the ready part first', [gbp, usd]],
+    ['the question first', [usd, gbp]],
+  ])('a file that was ticked is not imported while a part asks (%s)', async (_, targets) => {
+    const ok = { name: pdf.name, error: null, targets: [ready] }
+    vi.mocked(api.uploadMany)
+      .mockResolvedValueOnce(files(gbp)) // ready, so it is ticked
+      .mockResolvedValueOnce({ files: [...files(...targets).files, ok] }) // then a part of it asks
+      .mockResolvedValueOnce({ files: [] }) // the import
+    const check = await toStep2(dec, other)
+    const box = within(check).getByRole('checkbox', { name: 'Import dec.pdf' })
+    expect(box).toBeDisabled()
+    expect(box).not.toBeChecked()
+    await userEvent.click(screen.getByRole('button', { name: /^Import \d/ }))
+    expect(api.uploadMany).toHaveBeenLastCalledWith('/inbox/commit', [other], { assignments: '{}' })
+  })
+
+  it('can be ticked once the question is answered', async () => {
+    vi.mocked(api.uploadMany).mockResolvedValueOnce(files(gbp, usd)).mockResolvedValueOnce(files(gbp, answered))
+    const check = await toStep2(dec)
+    expect(within(check).getByRole('checkbox', { name: 'Import dec.pdf' })).toBeDisabled()
+    await userEvent.click(within(check).getByRole('button', { name: /^Use Sam Revolut/ }))
+    await waitFor(() => expect(within(check).getByRole('checkbox', { name: 'Import dec.pdf' })).toBeEnabled())
+    expect(within(check).getByRole('checkbox', { name: 'Import dec.pdf' })).toBeChecked()
+  })
+
+  it('offers no answer in the demo, in either step', async () => {
+    vi.mocked(isDemo).mockReturnValue(true)
+    vi.mocked(api.uploadMany).mockResolvedValueOnce(files(usd))
+    renderAt(<CloseMonth />, '/inbox?step=1')
+    await userEvent.upload(await screen.findByLabelText(/Statements/), dec)
+    const card = await screen.findByRole('article', { name: 'dec.pdf' })
+    const none = (where: HTMLElement) => {
+      expect(where).toHaveTextContent('Whose statement is this?')
+      expect(within(where).queryByRole('button', { name: /^Use |Create this account/ })).not.toBeInTheDocument()
+    }
+    none(card)
+    await userEvent.click(screen.getByRole('button', { name: 'Check what is new' }))
+    none(await screen.findByRole('region', { name: /Check what is new/ }))
+  })
+})
+
+describe('A file with several parts says which part each question is about', () => {
+  const two = [
+    { id: 4, name: 'Alex Current', institution: 'Barclays', owners: [1] },
+    { id: 5, name: 'Sam Current', institution: 'Barclays', owners: [2] },
+  ]
+  const part = (file: string, ref: string, extra = {}) => proposed({
+    key: `${file}::${ref}`, file_account: ref, choices: two, possible_account_ids: [4, 5],
+    proposal: { institution: 'Barclays', type: 'current', currency: 'GBP', name: 'Barclays account', ref: null }, ...extra,
+  })
+  const step2 = async () => {
+    await userEvent.click(screen.getByRole('button', { name: 'Check what is new' }))
+    const check = await screen.findByRole('region', { name: /Check what is new/ })
+    return within(check).getAllByRole('listitem')
+  }
+  async function add(name: string, ...targets: object[]) {
+    vi.mocked(api.uploadMany).mockResolvedValueOnce({ files: [{ name, error: null, targets }] })
+    renderAt(<CloseMonth />, '/inbox?step=1')
+    await userEvent.upload(await screen.findByLabelText(/Statements/), new File(['x'], name))
+    return screen.findAllByRole('article', { name })
+  }
+
+  it('by the account wording, so each part is answered on its own', async () => {
+    const parts = [part('both.csv', 'Current'), part('both.csv', 'Savings')]
+    const cards = await add('both.csv', ...parts)
+    const says = (where: HTMLElement[]) => {
+      expect(where[0]).toHaveTextContent('Part of this file: Current')
+      expect(where[0]).not.toHaveTextContent('Savings')
+      expect(where[1]).toHaveTextContent('Part of this file: Savings')
+      expect(within(where[1]).getByLabelText('It’s one I have (both.csv, Savings)')).toBeInTheDocument()
+    }
+    says(cards)
+    const rows = await step2()
+    says(rows)
+    await userEvent.click(within(rows[1]).getByRole('button', { name: 'Create this account' }))
+    const sheet = await screen.findByRole('dialog', { name: 'Create this account' })
+    expect(sheet).toHaveTextContent('both.csv, Savings')
+    await userEvent.click(within(sheet).getByRole('button', { name: 'Cancel' }))
+    vi.mocked(api.uploadMany).mockResolvedValueOnce({ files: [{ name: 'both.csv', error: null, targets: parts }] })
+    await userEvent.click(within(rows[1]).getByRole('button', { name: /^Use Sam Current/ }))
+    await waitFor(() => expect(api.uploadMany).toHaveBeenLastCalledWith('/inbox/preview', expect.any(Array), { assignments: JSON.stringify({ 'both.csv::Savings': 5 }) }))
+  })
+
+  it('by the currency, on new-account and whose cards alike, and still once answered', async () => {
+    const cards = await add(
+      'dec.pdf',
+      part('dec.pdf', 'Revolut GBP', { kind: 'Revolut statement' }),
+      part('dec.pdf', 'Revolut USD', { kind: 'Revolut statement', possible_account_ids: [] }),
+      { ...ready, key: 'dec.pdf::Revolut EUR', file_account: 'Revolut EUR', account_name: 'Alex Euro' },
+    )
+    const says = (where: HTMLElement[]) => ['GBP', 'USD', 'EUR'].forEach((c, i) => expect(where[i]).toHaveTextContent(`Part of this file: Revolut ${c}`))
+    says(cards)
+    says(await step2())
+  })
+
+  it('says nothing about parts when the file has only one', async () => {
+    const [card] = await add('one.csv', part('one.csv', 'Current'))
+    expect(card).not.toHaveTextContent('Part of this file')
+    expect(within(card).getByLabelText('It’s one I have (one.csv)')).toBeInTheDocument()
+  })
+})

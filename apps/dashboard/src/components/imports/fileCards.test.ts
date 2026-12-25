@@ -26,6 +26,18 @@ describe('which state a file card is in', () => {
     ).toEqual(['ready', 'new-account', 'pick-account', 'unknown-csv', 'which-bank', 'left-out', 'left-out', 'review'])
   })
 
+  it('a part that could be more than one account asks whose it is', () => {
+    const open = (extra: Partial<InboxTarget>) => file('a.pdf', { targets: [target({ account_id: null, account_name: null, ...extra })] })
+    const proposal = { institution: 'Revolut', type: 'current', currency: 'GBP', name: 'Revolut GBP', ref: null }
+    const asks = open({ possible_account_ids: [4, 5], proposal })
+    expect(states([asks])).toEqual(['whose'])
+    expect(tally(cardsOf([asks], [], []))).toEqual({ ready: 0, needYou: 1, leftOut: 0 })
+    for (const ids of [[], undefined]) {
+      expect(states([open({ possible_account_ids: ids, proposal }), open({ possible_account_ids: ids })])).toEqual(['new-account', 'pick-account'])
+    }
+    expect(states([open({ possible_account_ids: [4, 5], proposal, error: 'Two files here are called the same.' })])).toEqual(['left-out'])
+  })
+
   it('a warned file is ready once the person waves it through', () => {
     const warned = file('h.csv', { targets: [target({ summary: { ...summary, warnings: ['looks like a copy'] } })] })
     expect(states([warned], ['h.csv'])).toEqual(['ready'])

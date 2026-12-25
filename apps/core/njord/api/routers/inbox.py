@@ -50,6 +50,7 @@ def commit(
     files: list[UploadFile],
     assignments: str = Form(default="{}"),
     formats: str = Form(default="{}"),
+    skip: str = Form(default="[]"),
     ctx: AuthContext = Depends(csrf_protected),
     db: Session = Depends(get_db),
 ):
@@ -60,6 +61,7 @@ def commit(
         True,
         ctx.user.id,
         inbox.parse_formats(formats),
+        inbox.parse_skip(skip),
     )
     db.commit()
     return result

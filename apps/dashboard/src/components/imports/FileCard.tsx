@@ -1,10 +1,10 @@
 import clsx from 'clsx'
 import { isDemo } from '../../demo/mode'
-import { addedByTarget, plural } from '../../pages/inbox/useStatements'
+import { addedByTarget, plural, wasImported } from '../../pages/inbox/useStatements'
 import type { InboxFile, InboxTarget } from '../../types'
 import { Button } from '../ui'
-import { AccountChoice, NewAccount, NotThisAccount, UnknownCsv } from './CardQuestions'
-import { endsLine, kindOf, leftOutLine, period, proposalDetail, type Card, type CardState } from './fileCards'
+import { AccountChoice, NewAccount, NotThisAccount, Unread, UnknownCsv, WhoseStatement } from './CardQuestions'
+import { asksWhose, endsLine, kindOf, leftOutLine, partLine, partName, partOf, period, proposalDetail, WHOSE_LINE, WHOSE_TITLE, type Card, type CardState } from './fileCards'
 
 // What a card does with its file. The cards do not fetch anything: the page that holds them does.
 export interface CardActions {
@@ -15,12 +15,20 @@ export interface CardActions {
   reread: () => void
   created: () => void
   undo?: (t: InboxTarget, name: string) => void
+  // For a part waiting on an answer that could not be read: try it again, or give it up.
+  keep: (key: string) => void
+}
+export interface Waiting {
+  unread: Record<string, number>
+  busy: boolean
 }
 
 const BADGE: Record<CardState, { word: string; style: string }> = {
   reading: { word: 'Reading', style: 'border-line text-muted' },
   ready: { word: 'Ready', style: 'border-ok text-ok' },
   review: { word: 'Needs you', style: 'border-warn text-warn' },
+  unread: { word: 'Needs you', style: 'border-warn text-warn' },
+  whose: { word: 'Needs you', style: 'border-warn text-warn' },
   'new-account': { word: 'New account', style: 'border-ink bg-ink text-page' },
   'pick-account': { word: 'Needs you', style: 'border-warn text-warn' },
   'unknown-csv': { word: 'Needs you', style: 'border-warn text-warn' },
@@ -35,6 +43,8 @@ const MARK: Record<CardState, { style: string; path: string }> = {
   reading: { style: 'bg-surface text-muted ring-1 ring-line', path: 'M10 4.5a5.5 5.5 0 1 0 5.5 5.5' },
   ready: { style: 'bg-ok text-page', path: 'm6 10.5 2.6 2.6L14 7.5' },
   review: { style: 'bg-warn text-page', path: 'M10 5.5v5.5M10 14v.2' },
+  unread: { style: 'bg-warn text-page', path: 'M10 5.5v5.5M10 14v.2' },
+  whose: { style: 'bg-warn text-page', path: 'M10 5.5v5.5M10 14v.2' },
   'new-account': { style: 'bg-ink text-page', path: 'M10 5.5v9M5.5 10h9' },
   'pick-account': { style: 'bg-warn text-page', path: 'M10 5.5v5.5M10 14v.2' },
   'unknown-csv': { style: 'bg-warn text-page', path: 'M10 5.5v5.5M10 14v.2' },
@@ -46,6 +56,8 @@ const MARK: Record<CardState, { style: string; path: string }> = {
 
 const EDGE: Partial<Record<CardState, string>> = {
   review: 'border-l-warn',
+  unread: 'border-l-warn',
+  whose: 'border-l-warn',
   'pick-account': 'border-l-warn',
   'unknown-csv': 'border-l-warn',
   'which-bank': 'border-l-warn',
@@ -138,8 +150,10 @@ const addedLine = (t: InboxTarget) => {
 // A warned account (it looks like a copy of what is already in) is waved through for the whole
 // file. When several accounts of one file are warned, the first card has the one button and says so.
 function Review({ file, t, strong, onPick }: { file: InboxFile; t: InboxTarget; strong: boolean; onPick: () => void }) {
-  const warned = file.targets.filter((x) => x.account_id !== null && !x.error && x.summary.can_commit && (x.summary.new ?? 0) > 0 && (x.summary.warnings ?? []).length > 0)
+  const warned = file.targets.filter((x) => !x.result && x.account_id !== null && !x.error && x.summary.can_commit && (x.summary.new ?? 0) > 0 && (x.summary.warnings ?? []).length > 0)
   const name = (x: InboxTarget) => x.account_name ?? file.name
+  // Waving the file through would tick it, and a file with an open "whose" cannot be ticked.
+  if (file.targets.some(asksWhose)) return <p className="mt-3 text-small text-muted">Say whose statement the rest of this file is first.</p>
   if (warned[0] !== t) return <p className="mt-3 text-small text-muted">{`One answer for the whole file: use the button on ${name(warned[0] ?? t)}.`}</p>
   return (
     <div className="mt-3">
@@ -151,11 +165,13 @@ function Review({ file, t, strong, onPick }: { file: InboxFile; t: InboxTarget; 
 
 // One file's card: what Njord will do with it, or the one thing it cannot know. Questions are
 // answered inside the card. The same card is on the start page and in the Inbox's step 1.
-export function FileCard({ card, variant, held, actions }: { card: Card; variant: 'start' | 'inbox'; held: File | undefined; actions: CardActions }) {
+export function FileCard({ card, variant, held, actions, waiting }: { card: Card; variant: 'start' | 'inbox'; held: File | undefined; actions: CardActions; waiting: Waiting }) {
   const { entry, state } = card
   const { file, target: t } = entry
   const strong = variant === 'start'
   const badge = BADGE[state]
+  const part = t ? partOf(file, t) : null
+  const named = t ? partName(file, t) : file.name
   const done = state === 'imported' || state === 'undone'
   const bank = t ? t.choices.find((c) => c.id === t.account_id)?.institution : undefined
 
@@ -175,6 +191,10 @@ export function FileCard({ card, variant, held, actions }: { card: Card; variant
   } else if (!t) {
     title = file.error ? `Njord cannot read this ${kindOf(file.name) === 'File' ? 'file' : kindOf(file.name)}` : 'Njord found nothing in this file'
     line = file.error
+  } else if (state === 'whose') {
+    title = WHOSE_TITLE
+    sub = t.kind
+    line = WHOSE_LINE
   } else if (state === 'new-account' && t.proposal) {
     title = `New account: ${t.proposal.name}`
     sub = proposalDetail(t.proposal)
@@ -191,6 +211,8 @@ export function FileCard({ card, variant, held, actions }: { card: Card; variant
   const added = t && done ? addedLine(t) : null
   const addedText = added ? [added.tx > 0 ? `${plural(added.tx, 'payment')} added` : null, added.bal > 0 ? plural(added.bal, 'balance') : null].filter(Boolean).join(', ') || 'Nothing added' : ''
   const removedText = added ? [added.tx > 0 ? plural(added.tx, 'payment') : null, added.bal > 0 ? plural(added.bal, 'balance') : null].filter(Boolean).join(' and ') || 'payments' : ''
+  // No account yet: the card says when the file is from, not what it would add to one.
+  const unassigned = state === 'whose' || state === 'new-account' || state === 'pick-account'
   const unreadablePdf = state === 'left-out' && !t && !!file.error && kindOf(file.name) === 'PDF'
 
   return (
@@ -209,17 +231,18 @@ export function FileCard({ card, variant, held, actions }: { card: Card; variant
           {sub && ' '}
           {sub && <span className="text-sm font-normal text-muted">{`· ${sub}`}</span>}
         </p>
+        {part && <p className="text-sm font-semibold text-ink wrap-anywhere">{partLine(part)}</p>}
         {state === 'undone' && t ? (
           <p className="text-sm text-muted">
             {`The ${removedText} it added ${added && added.tx + added.bal > 1 ? 'were' : 'was'} removed. Add the file again to import it.`}
           </p>
         ) : (
           <>
-            {t && !done && state !== 'new-account' && state !== 'pick-account' && <Details t={t} state={state} />}
+            {t && !done && !unassigned && <Details t={t} state={state} />}
             {line && <p className={clsx('text-sm', state === 'left-out' && !t && file.error ? 'text-ink' : 'text-muted')}>{line}</p>}
             {unreadablePdf && <p className="text-sm text-muted">Download the CSV from your bank instead: any bank’s CSV works.</p>}
-            {t && state === 'new-account' && (t.summary.new ?? 0) > 0 && <p className="text-sm text-ink">{plural(t.summary.new ?? 0, 'payment')}</p>}
-            {t && (state === 'new-account' || state === 'pick-account') && period(t) && <p className="text-sm text-ink">{period(t)}</p>}
+            {t && (state === 'new-account' || state === 'whose') && (t.summary.new ?? 0) > 0 && <p className="text-sm text-ink">{plural(t.summary.new ?? 0, 'payment')}</p>}
+            {t && unassigned && period(t) && <p className="text-sm text-ink">{period(t)}</p>}
             {t && done && (
               <p className="text-sm text-ink">
                 {[period(t), addedText].filter(Boolean).join(' · ')}
@@ -230,10 +253,11 @@ export function FileCard({ card, variant, held, actions }: { card: Card; variant
           </>
         )}
         <p className="mt-0.5 truncate font-mono text-label text-muted">{file.name}</p>
-        {state === 'new-account' && t && <NewAccount t={t} file={file.name} onAssign={actions.assign} onCreated={actions.created} strong={strong} />}
+        {state === 'whose' && t && <WhoseStatement t={t} file={named} onAssign={actions.assign} onCreated={actions.created} />}
+        {state === 'new-account' && t && <NewAccount t={t} file={named} onAssign={actions.assign} onCreated={actions.created} strong={strong} />}
         {state === 'pick-account' && t && (
           <div className="mt-3 flex flex-wrap items-center gap-2">
-            <AccountChoice t={t} file={file.name} onAssign={actions.assign} strong={strong} />
+            <AccountChoice t={t} file={named} onAssign={actions.assign} strong={strong} />
           </div>
         )}
         {(state === 'unknown-csv' || state === 'which-bank') && file.format_needed && (
@@ -246,7 +270,10 @@ export function FileCard({ card, variant, held, actions }: { card: Card; variant
             strong={strong}
           />
         )}
-        {state === 'ready' && t && t.matched_by === 'format' && !isDemo() && <NotThisAccount t={t} file={file.name} onAssign={actions.assign} onCreated={actions.created} />}
+        {t && ((state === 'ready' && t.matched_by === 'format') || ((state === 'ready' || state === 'review') && t.matched_by === 'balance')) && !isDemo() && (
+          <NotThisAccount t={t} file={named} onAssign={actions.assign} onCreated={actions.created} />
+        )}
+        {state === 'unread' && t && <Unread t={t} chosen={waiting.unread[t.key]} busy={waiting.busy} onRetry={actions.reread} onKeep={() => actions.keep(t.key)} />}
         {state === 'review' && t && <Review file={file} t={t} strong={strong} onPick={() => actions.pick(file.name, true)} />}
       </div>
       <div className="flex flex-col items-end gap-2">
@@ -256,7 +283,8 @@ export function FileCard({ card, variant, held, actions }: { card: Card; variant
             Undo
           </Button>
         )}
-        {entry.first && state !== 'reading' && !done && (
+        {/* An imported part goes by Undo: taking its file off the screen would take Undo with it. */}
+        {entry.first && state !== 'reading' && !wasImported(file) && (
           <Button variant="ghost" className="border-transparent bg-transparent px-2.5 py-1 text-muted" aria-label={`Remove ${file.name}`} onClick={() => actions.remove(file.name)}>
             Remove
           </Button>
